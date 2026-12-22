@@ -211,6 +211,7 @@ namespace PirateRoyale.View
             }
             UpdateFx(dt);
             UpdateTracers(dt);
+            UpdatePuffs(dt);
         }
 
         public void SyncBeacon(Side? owner)
@@ -249,7 +250,7 @@ namespace PirateRoyale.View
                 else
                 {
                     pos.y = p.Kind == ProjKind.Bullet ? 0.28f : 0.38f;
-                    go.transform.localScale = Vector3.one * (p.Kind == ProjKind.Bullet ? 1.0f : p.Kind == ProjKind.Orb ? 1.5f : 1.8f);
+                    go.transform.localScale = Vector3.one * (p.Kind == ProjKind.Bullet ? 0.8f : p.Kind == ProjKind.Orb ? 1.3f : 1.5f);
                     go.transform.rotation = Quaternion.identity;
                 }
                 go.transform.position = pos;
@@ -292,8 +293,9 @@ namespace PirateRoyale.View
             go.SetActive(true);
             var r = go.GetComponentInChildren<Renderer>();
             if (r != null) r.sharedMaterial = ProjMat("tracer" + color.GetHashCode(), color);
-            go.transform.localScale = Vector3.one * 1.6f;
             go.transform.position = from;
+            go.transform.LookAt(to);
+            go.transform.localScale = new Vector3(0.09f, 0.09f, 0.55f);
             _tracers.Add(new Tracer { Go = go, Age = 0f, Dur = 0.22f, From = from, To = to });
         }
 
@@ -310,6 +312,44 @@ namespace PirateRoyale.View
             }
         }
 
+        private readonly List<GameObject> _puffPool = new List<GameObject>();
+        private struct Puff { public GameObject Go; public float Age; }
+        private readonly List<Puff> _puffs = new List<Puff>();
+
+        /// <summary>Soft muzzle-smoke puff (expanding translucent sphere) at a world position.</summary>
+        public void SpawnMuzzlePuff(Vector3 worldPos)
+        {
+            if (_puffPool.Count == 0 && projectilePrefab != null) EnsurePool(_puffPool, projectilePrefab, 24);
+            GameObject go = null;
+            foreach (var g in _puffPool) if (!g.activeSelf) { go = g; break; }
+            if (go == null) return;
+            go.SetActive(true);
+            go.transform.position = worldPos;
+            go.transform.rotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one * 0.35f;
+            var r = go.GetComponentInChildren<Renderer>();
+            if (r != null)
+            {
+                var m = ProjMat("puff", new Color(0.85f, 0.86f, 0.88f));
+                r.sharedMaterial = m;
+            }
+            _puffs.Add(new Puff { Go = go, Age = 0f });
+        }
+
+        private void UpdatePuffs(float dt)
+        {
+            for (int i = _puffs.Count - 1; i >= 0; i--)
+            {
+                var pf = _puffs[i];
+                pf.Age += dt;
+                if (pf.Age >= 0.5f) { pf.Go.SetActive(false); _puffs.RemoveAt(i); continue; }
+                float sc = 0.35f + pf.Age * 1.1f;
+                pf.Go.transform.localScale = Vector3.one * sc;
+                pf.Go.transform.position += new Vector3(0f, dt * 0.35f, 0f);
+                _puffs[i] = pf;
+            }
+        }
+
         private void SetProjColor(GameObject go, Projectile p)
         {
             var r = go.GetComponentInChildren<Renderer>();
@@ -317,7 +357,7 @@ namespace PirateRoyale.View
             Color c = p.ColorKey switch
             {
                 "orb" => new Color(0.91f, 0.47f, 0.98f),
-                "cannon" => new Color(0.99f, 0.57f, 0.14f),
+                "cannon" => new Color(0.16f, 0.16f, 0.19f),
                 "keg" => new Color(0.98f, 0.72f, 0.24f),
                 "anchor" => new Color(0.58f, 0.64f, 0.72f),
                 "kraken" => new Color(0.75f, 0.52f, 0.99f),

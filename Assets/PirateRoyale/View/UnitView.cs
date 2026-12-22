@@ -101,8 +101,17 @@ namespace PirateRoyale.View
             var modelHolder = transform.Find("Model");
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
-                if (modelHolder != null && r.transform.IsChildOf(modelHolder)) continue; // keep FBX materials/colours
                 string n = r.transform.name;
+                if (modelHolder != null && r.transform.IsChildOf(modelHolder))
+                {
+                    // FBX model: keep its materials EXCEPT sails/pennants, which take team colours
+                    // (models ship with plain white sails — colouring them is what makes the flag read).
+                    bool isSail = n.IndexOf("Sail", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isFlag = n.IndexOf("Pennant", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || (n.IndexOf("Flag", System.StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("Flagship", System.StringComparison.OrdinalIgnoreCase) < 0);
+                    if ((isSail || isFlag) && team != null) r.sharedMaterial = team;
+                    continue;
+                }
                 if (n.Contains("Hull") || n.Contains("Bow")) { r.sharedMaterial = wood; if (hull == null) hull = r.transform; }
                 else if (n.Contains("Sail")) { if (team != null) r.sharedMaterial = team; sail = r.transform; }
                 else if (n.Contains("Cannon") || n.Contains("Turret") || n.Contains("Bow Chaser") || n.Contains("Broadside") || n.Contains("Muzzle")) r.sharedMaterial = iron;

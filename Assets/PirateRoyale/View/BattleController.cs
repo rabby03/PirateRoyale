@@ -194,6 +194,7 @@ namespace PirateRoyale.View
                             }
                             if (hasMuzzle) ArenaView.ToHtml(muzzlePos, out mx, out mz);
                             Arena?.SpawnRingFx(mx, mz, ev.Side == Side.Player ? new Color(0.4f, 0.8f, 1f) : new Color(1f, 0.55f, 0.45f), 34f, 0.28f);
+                            if (isShipLike) Arena?.SpawnMuzzlePuff(hasMuzzle ? muzzlePos : ArenaView.ToUnity(ev.X, ev.Z) + Vector3.up * 0.45f);
                             if (isTower)
                             {
                                 var to = ArenaView.ToUnity(ev.Tx, ev.Tz); to.y = 0.35f;

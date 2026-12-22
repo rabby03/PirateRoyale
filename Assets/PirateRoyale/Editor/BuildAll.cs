@@ -398,6 +398,8 @@ namespace PirateRoyale.EditorTools
                     inst.transform.localScale = Vector3.one * sc;
                     inst.transform.localPosition = new Vector3(-bounds.center.x * sc, -bounds.min.y * sc, -bounds.center.z * sc);
                 }
+                // FBX bows import facing backward — flip 180° so the Front_Cannon bow faces the enemy
+                holder.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
                 holder.transform.SetParent(root.transform, false);
                 root.SetActive(false);
                 return root.transform;

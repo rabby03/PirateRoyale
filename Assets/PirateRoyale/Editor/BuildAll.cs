@@ -280,12 +280,18 @@ namespace PirateRoyale.EditorTools
             }
             if (hasModels)
             {
-                // FBX flagships for the middle (king) ships only; flanks keep the primitive ships.
                 PrefabFactory.BuildShipModelPrefab("king_ship_P", blueModel, 1.9f, 0.78f, ringMesh, font, 0.62f);
                 PrefabFactory.BuildShipModelPrefab("king_ship_E", redModel, 1.9f, 0.78f, ringMesh, font, 0.62f);
                 PrefabFactory.BuildArenaShipPrefab("king_ship", true, ringMesh, font); // fallback if a side variant is ever missing
             }
-            PrefabFactory.BuildArenaShipPrefab("flank_ship", false, ringMesh, font);
+            var blueFlank = PrefabFactory.LoadShipModel(true, "Flank");
+            var redFlank = PrefabFactory.LoadShipModel(false, "Flank");
+            if (blueFlank != null && redFlank != null)
+            {
+                PrefabFactory.BuildShipModelPrefab("flank_ship_P", blueFlank, 1.55f, 0.62f, ringMesh, font, 0.52f);
+                PrefabFactory.BuildShipModelPrefab("flank_ship_E", redFlank, 1.55f, 0.62f, ringMesh, font, 0.52f);
+            }
+            PrefabFactory.BuildArenaShipPrefab("flank_ship", false, ringMesh, font); // primitive flank (fallback / no FBX dropped in)
             if (!hasModels) PrefabFactory.BuildArenaShipPrefab("king_ship", true, ringMesh, font);
             AssetDatabase.SaveAssets();
         }
@@ -300,7 +306,7 @@ namespace PirateRoyale.EditorTools
                 var p = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Prefabs/Units/{c.Id}.prefab");
                 if (p != null) { keys.Add(c.Id); prefs.Add(p); }
             }
-            foreach (var k in new[] { "king_ship", "flank_ship", "king_ship_P", "king_ship_E" })
+            foreach (var k in new[] { "king_ship", "flank_ship", "king_ship_P", "king_ship_E", "flank_ship_P", "flank_ship_E" })
             {
                 var p = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Prefabs/Units/{k}.prefab");
                 if (p != null) { keys.Add(k); prefs.Add(p); }

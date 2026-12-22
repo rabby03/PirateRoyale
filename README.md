@@ -54,3 +54,18 @@ Batchmode equivalent:
 - `Assets/PirateRoyale/Editor` — `Build All` builder (menu `PirateRoyale/Build All`).
 
 See `AGENTS.md` for conventions and `PROGRESS.md` for phase status and flag list.
+
+## Replacing the ship models (the 3 ships per side)
+
+The middle (king) and flank ships can use your own FBX models — no code changes needed:
+
+1. Export from Blender and drop the files into `Assets/Models/Resources/` with these exact names:
+   - `PlayerPirateShip.fbx` / `EnemyPirateShip.fbx` — king (middle) ships
+   - `PlayerFlankShip.fbx` / `EnemyFlankShip.fbx` — flank ships (optional; primitives until provided)
+2. Press Play — the runtime loads them from Resources automatically (fitted by bounds).
+   Running **PirateRoyale > Build All** bakes them into the ship prefabs instead.
+3. Manual prefab swap: open `Assets/PirateRoyale/Prefabs/Units/king_ship_P` (or `_E`, `flank_ship_P/_E`),
+   delete the `ShipModel` child under `Model`, and drag your model in under `Model`.
+   Keep node names containing `Muzzle` / `Bow Chaser` / `Sail` on the gun/sails so muzzle
+   tracers and sail tinting keep working. Health bar, ring, shadow and label live outside `Model`
+   and are unaffected.

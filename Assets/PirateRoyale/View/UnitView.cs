@@ -29,12 +29,14 @@ namespace PirateRoyale.View
         /// Works without a prefab rebuild; builder-made model prefabs (existing "Model" holder) are detected and skipped.
         /// Retries until the asset loads (e.g. FBX still importing), so it pops in mid-match once ready.</summary>
         private float _nextModelTry;
-        private void EnsureKingModel(Entity e)
+        private void EnsureArenaShipModel(Entity e)
         {
             if (_modelTried) return;
-            if (!(e.IsShip && e.Role == UnitRole.King)) return;
+            if (!e.IsShip) return;
             if (transform.Find("Model") != null) { _modelTried = true; return; }
-            string path = e.Side == Side.Player ? "Models/PlayerPirateShip" : "Models/EnemyPirateShip";
+            string side = e.Side == Side.Player ? "Player" : "Enemy";
+            string kind = e.Role == UnitRole.King ? "PirateShip" : "FlankShip";
+            string path = $"Models/{side}{kind}";
             var model = Resources.Load<GameObject>(path);
             if (model == null) return; // not imported yet — Sync retries
             var holder = new GameObject("Model");
@@ -47,7 +49,7 @@ namespace PirateRoyale.View
                 if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
             }
             if (!has || bounds.size.magnitude < 0.001f) { Destroy(holder); return; }
-            const float targetLen = 1.9f;
+            float targetLen = e.Role == UnitRole.King ? 1.9f : 1.55f;
             float len = Mathf.Max(bounds.size.x, bounds.size.z);
             float sc = len > 0.001f ? targetLen / len : 1f;
             inst.transform.localScale = Vector3.one * sc;
@@ -254,15 +256,15 @@ namespace PirateRoyale.View
             if (_barGroup != null) _barGroup.gameObject.SetActive(true);
             _hasPrev = false;
             gameObject.SetActive(true);
-            EnsureKingModel(e);
+            EnsureArenaShipModel(e);
         }
 
         public void Sync(Entity e, float waveTime, Camera cam)
         {
-            if (!_modelTried && e.IsShip && e.Role == UnitRole.King && Time.unscaledTime >= _nextModelTry)
+            if (!_modelTried && e.IsShip && Time.unscaledTime >= _nextModelTry)
             {
                 _nextModelTry = Time.unscaledTime + 0.5f;
-                EnsureKingModel(e);
+                EnsureArenaShipModel(e);
             }
             bool air = e.TerrainType == Terrain.Air;
             float bob = air ? 0.52f + Mathf.Sin(waveTime * 5f + e.Id * 1.7f) * 0.07f : Mathf.Sin(waveTime * 3f + e.Id) * 0.02f;

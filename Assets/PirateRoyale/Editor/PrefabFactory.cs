@@ -325,8 +325,16 @@ namespace PirateRoyale.EditorTools
         /// <summary>Yaw correction for imported FBX ships (bow direction). 0 = as imported; flip to 180 if bows face backwards.</summary>
         public const float ShipModelYawDeg = 0f;
 
-        public static GameObject LoadShipModel(bool playerSide)
-            => AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Models/Resources/{(playerSide ? "PlayerPirateShip" : "EnemyPirateShip")}.fbx");
+        /// <summary>Drop-in ship models (manual replacement): place FBX files in Assets/Models/Resources named
+        /// PlayerPirateShip/EnemyPirateShip (king, middle) and PlayerFlankShip/EnemyFlankShip (flanks),
+        /// then run Build All — or just press Play (runtime loads them from Resources).</summary>
+        public static GameObject LoadShipModel(bool playerSide, string kind = "King")
+        {
+            string file = kind == "Flank"
+                ? (playerSide ? "PlayerFlankShip" : "EnemyFlankShip")
+                : (playerSide ? "PlayerPirateShip" : "EnemyPirateShip");
+            return AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Models/Resources/{file}.fbx");
+        }
 
         /// <summary>Instantiates an FBX ship under root, scaled/centred by its renderer bounds; returns fitted height.</summary>
         public static float AddShipModel(Transform root, GameObject model, float targetLen)

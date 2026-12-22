@@ -25,22 +25,17 @@ namespace PirateRoyale.View
         private bool _barBuilt;
 
         /// <summary>King (middle) ships: instantiate the FBX pirate ship from Resources and hide the primitive parts.
-        /// Works without a prefab rebuild; builder-made model prefabs (existing "Model" holder) are detected and skipped.</summary>
+        /// Works without a prefab rebuild; builder-made model prefabs (existing "Model" holder) are detected and skipped.
+        /// Retries until the asset loads (e.g. FBX still importing), so it pops in mid-match once ready.</summary>
+        private float _nextModelTry;
         private void EnsureKingModel(Entity e)
         {
             if (_modelTried) return;
-            _modelTried = true;
             if (!(e.IsShip && e.Role == UnitRole.King)) return;
-            if (transform.Find("Model") != null) return;
+            if (transform.Find("Model") != null) { _modelTried = true; return; }
             string path = e.Side == Side.Player ? "Models/PlayerPirateShip" : "Models/EnemyPirateShip";
             var model = Resources.Load<GameObject>(path);
-            if (model == null) return;
-            foreach (Transform child in transform)
-            {
-                string n = child.name;
-                if (n == "Shadow" || n == "Ring" || n == "BarGroup" || n == "Label") continue;
-                child.gameObject.SetActive(false);
-            }
+            if (model == null) return; // not imported yet — Sync retries
             var holder = new GameObject("Model");
             holder.transform.SetParent(transform, false);
             var inst = Instantiate(model, holder.transform);
@@ -50,16 +45,20 @@ namespace PirateRoyale.View
             {
                 if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
             }
-            if (!has) return;
+            if (!has || bounds.size.magnitude < 0.001f) { Destroy(holder); return; }
             const float targetLen = 1.9f;
             float len = Mathf.Max(bounds.size.x, bounds.size.z);
             float sc = len > 0.001f ? targetLen / len : 1f;
             inst.transform.localScale = Vector3.one * sc;
             inst.transform.localPosition = new Vector3(-bounds.center.x * sc, -bounds.min.y * sc, -bounds.center.z * sc);
+            foreach (Transform child in transform)
+            {
+                string n = child.name;
+                if (n == "Shadow" || n == "Ring" || n == "BarGroup" || n == "Label" || n == "Model") continue;
+                child.gameObject.SetActive(false);
+            }
+            _modelTried = true;
         }
-        private static Material s_barBorderMat, s_barBgMat, s_barFgMat;
-
-        private void Awake() => Collect();
 
         private static Material BarMat(ref Material slot, Color c)
         {
@@ -221,7 +220,6 @@ namespace PirateRoyale.View
             float barW = e.Role == UnitRole.King ? 0.62f : e.IsShip ? 0.52f : e.Role == UnitRole.Ship ? 0.48f : e.Role == UnitRole.Building ? 0.55f : e.Role == UnitRole.Tank ? 0.5f : 0.42f;
             float barY = e.Role == UnitRole.King ? 2.18f : e.IsShip ? 2.08f : e.Role == UnitRole.Ship ? 1.38f : e.Role == UnitRole.Building ? 1.18f : e.Role == UnitRole.Tank ? 1.32f : 1.02f;
             EnsureBar(barW, barY);
-            EnsureKingModel(e);
             if (_label != null)
             {
                 _label.transform.localPosition = new Vector3(0f, barY + 0.24f, 0f);
@@ -255,10 +253,16 @@ namespace PirateRoyale.View
             if (_barGroup != null) _barGroup.gameObject.SetActive(true);
             _hasPrev = false;
             gameObject.SetActive(true);
+            EnsureKingModel(e);
         }
 
         public void Sync(Entity e, float waveTime, Camera cam)
         {
+            if (!_modelTried && e.IsShip && e.Role == UnitRole.King && Time.unscaledTime >= _nextModelTry)
+            {
+                _nextModelTry = Time.unscaledTime + 0.5f;
+                EnsureKingModel(e);
+            }
             bool air = e.TerrainType == Terrain.Air;
             float bob = air ? 0.52f + Mathf.Sin(waveTime * 5f + e.Id * 1.7f) * 0.07f : Mathf.Sin(waveTime * 3f + e.Id) * 0.02f;
             var pos = ArenaView.ToUnity(e.X, e.Z);

@@ -39,6 +39,12 @@ namespace PirateRoyale.EditorTools
             // URP Lit/Unlit use _BaseColor (not _Color) — set both so colors actually land.
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            if (!transparent && color.a >= 1f)
+            {
+                if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 0f);
+                mat.renderQueue = -1;
+                if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 1);
+            }
             if (color.a < 1f || transparent)
             {
                 mat.SetFloat("_Surface", 1f);
@@ -76,7 +82,7 @@ namespace PirateRoyale.EditorTools
             GetOrCreateMat("placement_ok", new Color(0.29f, 0.87f, 0.5f, 0.35f), true, true);
             GetOrCreateMat("placement_bad", new Color(0.97f, 0.44f, 0.44f, 0.35f), true, true);
             GetOrCreateMat("shadow", new Color(0, 0, 0, 0.22f), true, true);
-            GetOrCreateMat("bar_bg", new Color(0.42f, 0.44f, 0.47f, 0.95f), true, true);
+            GetOrCreateMat("bar_bg", new Color(0.42f, 0.44f, 0.47f, 1f), false, true);
             GetOrCreateMat("bar_border", new Color(0.04f, 0.04f, 0.05f, 1f), false, true);
             GetOrCreateMat("bar_fg", new Color(0.2f, 0.85f, 0.32f), false, true);
             GetOrCreateMat("fx_white", new Color(1f, 1f, 1f, 0.85f), true, true);
@@ -84,6 +90,11 @@ namespace PirateRoyale.EditorTools
             GetOrCreateMat("wave_foam", new Color(0.88f, 0.95f, 1f, 0.7f), true, true);
             GetOrCreateMat("beacon_gold", new Color(0.98f, 0.8f, 0.08f));
             GetOrCreateMat("deploy_line", new Color(0.73f, 0.9f, 0.99f, 0.35f), true, true);
+            foreach (var bn in new[] { "bar_bg", "bar_fg", "bar_border" })
+            {
+                var bm = Mat(bn);
+                if (bm != null && bm.HasProperty("_Cull")) bm.SetInt("_Cull", 0);
+            }
             AssetDatabase.SaveAssets();
         }
 
@@ -185,10 +196,10 @@ namespace PirateRoyale.EditorTools
             var bar = new GameObject("BarGroup");
             bar.transform.SetParent(root.transform, false);
             bar.transform.localPosition = new Vector3(0f, barY, 0f);
-            // dark border, gray track, coloured fill — sized to stay readable at battle camera distance
-            Part(bar.transform, "Border", PrimitiveType.Quad, new Vector3(0f, 0f, 0.001f), new Vector3(barW + 0.07f, 0.19f, 1f), Mat("bar_border"));
-            Part(bar.transform, "Bg", PrimitiveType.Quad, new Vector3(0f, 0f, 0.003f), new Vector3(barW, 0.13f, 1f), Mat("bar_bg"));
-            Part(bar.transform, "Fg", PrimitiveType.Quad, new Vector3(0f, 0f, 0.005f), new Vector3(barW - 0.05f, 0.085f, 1f), Mat("bar_fg"));
+            // dark border, gray track, coloured fill — thin boxes (visible from any angle), sized for battle distance
+            Part(bar.transform, "Border", PrimitiveType.Cube, new Vector3(0f, 0f, 0f), new Vector3(barW + 0.07f, 0.19f, 0.04f), Mat("bar_border"));
+            Part(bar.transform, "Bg", PrimitiveType.Cube, new Vector3(0f, 0f, 0.002f), new Vector3(barW, 0.13f, 0.045f), Mat("bar_bg"));
+            Part(bar.transform, "Fg", PrimitiveType.Cube, new Vector3(0f, 0f, 0.004f), new Vector3(barW - 0.05f, 0.085f, 0.05f), Mat("bar_fg"));
 
             var labelGo = new GameObject("Label");
             labelGo.transform.SetParent(root.transform, false);

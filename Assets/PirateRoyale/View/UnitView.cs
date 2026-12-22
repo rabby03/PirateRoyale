@@ -81,7 +81,8 @@ namespace PirateRoyale.View
                     fr.SetPropertyBlock(mpb);
                 }
             }
-            if (_label != null) _label.text = def != null ? def.ShortLabel : (e.Role == UnitRole.King ? "KING" : "SHIP");
+            if (_label != null) { _label.text = def != null ? def.ShortLabel : (e.Role == UnitRole.King ? "KING" : "SHIP"); _label.gameObject.SetActive(true); }
+            if (_barGroup != null) _barGroup.gameObject.SetActive(true);
             _hasPrev = false;
             gameObject.SetActive(true);
         }
@@ -115,9 +116,10 @@ namespace PirateRoyale.View
             }
             _prevPos = pos; _hasPrev = true;
 
+            var billboardCam = cam != null ? cam : Camera.main;
             if (_barGroup != null)
             {
-                _barGroup.rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
+                _barGroup.rotation = billboardCam != null ? billboardCam.transform.rotation : Quaternion.Euler(-50f, 0f, 0f);
                 float pct = e.MaxHp > 0f ? Mathf.Clamp01(e.Hp / e.MaxHp) : 0f;
                 if (_fg != null)
                 {
@@ -130,9 +132,9 @@ namespace PirateRoyale.View
                 }
                 _barGroup.gameObject.SetActive(e.Hp > 0f); // always visible while alive (Clash-style)
             }
-            if (_label != null && cam != null)
+            if (_label != null && billboardCam != null)
             {
-                _label.transform.rotation = cam.transform.rotation;
+                _label.transform.rotation = billboardCam.transform.rotation;
             }
         }
     }

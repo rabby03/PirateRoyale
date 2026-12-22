@@ -127,7 +127,15 @@ namespace PirateRoyale.View
             v = GetView(poolKey, prefabKey);
             if (v == null) return null;
             var def = (e.CardId == "king_ship" || e.CardId == "flank_ship") ? null : CardDatabase.Get(e.CardId);
-            v.Bind(e, def, playerMat, enemyMat, ringPlayerMat, ringEnemyMat, poolKey);
+            GameObject shipModel = null;
+            if (Library != null && e.IsShip)
+            {
+                bool king = e.Role == UnitRole.King;
+                shipModel = e.Side == Side.Player
+                    ? (king ? Library.playerKingModel : Library.playerFlankModel)
+                    : (king ? Library.enemyKingModel : Library.enemyFlankModel);
+            }
+            v.Bind(e, def, playerMat, enemyMat, ringPlayerMat, ringEnemyMat, poolKey, shipModel);
             _views[e.Id] = v;
             return v;
         }

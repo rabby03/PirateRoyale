@@ -55,17 +55,17 @@ Batchmode equivalent:
 
 See `AGENTS.md` for conventions and `PROGRESS.md` for phase status and flag list.
 
-## Replacing the ship models (the 3 ships per side)
+## Replacing the ship models (manual, visual — no conventions)
 
-The middle (king) and flank ships can use your own FBX models — no code changes needed:
+The middle (king) and flank ships can use your own models, assigned visually in the editor:
 
-1. Export from Blender and drop the files into `Assets/Models/Resources/` with these exact names:
-   - `PlayerPirateShip.fbx` / `EnemyPirateShip.fbx` — king (middle) ships
-   - `PlayerFlankShip.fbx` / `EnemyFlankShip.fbx` — flank ships (optional; primitives until provided)
-2. Press Play — the runtime loads them from Resources automatically (fitted by bounds).
-   Running **PirateRoyale > Build All** bakes them into the ship prefabs instead.
-3. Manual prefab swap: open `Assets/PirateRoyale/Prefabs/Units/king_ship_P` (or `_E`, `flank_ship_P/_E`),
-   delete the `ShipModel` child under `Model`, and drag your model in under `Model`.
-   Keep node names containing `Muzzle` / `Bow Chaser` / `Sail` on the gun/sails so muzzle
-   tracers and sail tinting keep working. Health bar, ring, shadow and label live outside `Model`
-   and are unaffected.
+1. In the Project window select `Assets/PirateRoyale/Data/UnitPrefabLibrary`.
+2. In the Inspector, drag your model prefabs (FBX assets work) into the slots:
+   `Player King Model`, `Enemy King Model`, `Player Flank Model`, `Enemy Flank Model`.
+   Leave a slot empty to keep the built-in ship for that slot.
+3. Press Play — the assigned model replaces that ship's built-in parts at runtime
+   (fitted by bounds; health bar/ring/shadow stay). Muzzle effects use the model's
+   gun node if named with `Muzzle` / `Bow Chaser` / `Cannon` / `Gun`.
+
+Alternative: open a ship prefab (`king_ship` / `flank_ship` in `Assets/PirateRoyale/Prefabs/Units`),
+delete/replace parts directly under its root — runtime muzzle/bar code tolerates either setup.

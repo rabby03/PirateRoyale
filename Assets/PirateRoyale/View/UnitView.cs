@@ -25,20 +25,18 @@ namespace PirateRoyale.View
         private bool _barBuilt;
         private static Material s_barBorderMat, s_barBgMat, s_barFgMat;
 
-        /// <summary>King (middle) ships: instantiate the FBX pirate ship from Resources and hide the primitive parts.
-        /// Works without a prefab rebuild; builder-made model prefabs (existing "Model" holder) are detected and skipped.
-        /// Retries until the asset loads (e.g. FBX still importing), so it pops in mid-match once ready.</summary>
+        /// <summary>Arena ships (king + flanks): if a model was assigned in the Inspector
+        /// (UnitPrefabLibrary slots, passed via Bind), instantiate it under a "Model" holder and hide
+        /// the primitive parts. An existing "Model" holder (manual prefab swap) is detected and kept.</summary>
         private float _nextModelTry;
+        private GameObject _shipModel;
         private void EnsureArenaShipModel(Entity e)
         {
             if (_modelTried) return;
             if (!e.IsShip) return;
             if (transform.Find("Model") != null) { _modelTried = true; return; }
-            string side = e.Side == Side.Player ? "Player" : "Enemy";
-            string kind = e.Role == UnitRole.King ? "PirateShip" : "FlankShip";
-            string path = $"Models/{side}{kind}";
-            var model = Resources.Load<GameObject>(path);
-            if (model == null) return; // not imported yet — Sync retries
+            var model = _shipModel;
+            if (model == null) return; // no manual model assigned — built-in ship stays
             var holder = new GameObject("Model");
             holder.transform.SetParent(transform, false);
             var inst = Instantiate(model, holder.transform);
@@ -217,12 +215,13 @@ namespace PirateRoyale.View
             }
         }
 
-        public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat, string prefabKey = null)
+        public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat, string prefabKey = null, GameObject shipModel = null)
         {
             Collect();
             float barW = e.Role == UnitRole.King ? 0.62f : e.IsShip ? 0.52f : e.Role == UnitRole.Ship ? 0.48f : e.Role == UnitRole.Building ? 0.55f : e.Role == UnitRole.Tank ? 0.5f : 0.42f;
             float barY = e.Role == UnitRole.King ? 2.18f : e.IsShip ? 2.08f : e.Role == UnitRole.Ship ? 1.38f : e.Role == UnitRole.Building ? 1.18f : e.Role == UnitRole.Tank ? 1.32f : 1.02f;
             EnsureBar(barW, barY);
+            _shipModel = shipModel;
             if (_label != null)
             {
                 _label.transform.localPosition = new Vector3(0f, barY + 0.24f, 0f);
@@ -261,7 +260,7 @@ namespace PirateRoyale.View
 
         public void Sync(Entity e, float waveTime, Camera cam)
         {
-            if (!_modelTried && e.IsShip && Time.unscaledTime >= _nextModelTry)
+            if (!_modelTried && _shipModel != null && e.IsShip && Time.unscaledTime >= _nextModelTry)
             {
                 _nextModelTry = Time.unscaledTime + 0.5f;
                 EnsureArenaShipModel(e);

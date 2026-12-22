@@ -60,18 +60,18 @@ namespace PirateRoyale.UI
             _enemyCrowns = Pill(top.transform, 100f, 176f, "0", new Color(0.99f, 0.64f, 0.69f), "Enemy");
             _timerText = Pill(top.transform, 278f, 168f, "3:00", UIFactory.GoldLight, "");
             _playerCrowns = Pill(top.transform, 448f, 164f, "0", UIFactory.PlayerBlue, "You");
-            _modeBadge = Pill(top.transform, 578f, 112f, "Tilt", UIFactory.Muted, "");
+            _modeBadge = Pill(top.transform, 566f, 96f, "Tilt", UIFactory.Muted, "");
 
             // right buttons anchored to the right edge (centres from right): Top | 1x | II | Snd | Exit
-            _camBtn = SmallBtnR(top.transform, 432f, 104f, "Top");
+            _camBtn = SmallBtnR(top.transform, 396f, 100f, "Top");
             _camBtn.onClick.AddListener(() => { _gm.Controller.ToggleCamera(); _modeBadge.text = _gm.Controller.CameraRigComp != null && _gm.Controller.CameraRigComp.TopMode ? "Top" : "Tilt"; _camBtn.GetComponentInChildren<TextMeshProUGUI>().text = _gm.Controller.CameraRigComp != null && _gm.Controller.CameraRigComp.TopMode ? "2.5D" : "Top"; });
-            _speedBtn = SmallBtnR(top.transform, 322f, 80f, "1x");
+            _speedBtn = SmallBtnR(top.transform, 304f, 72f, "1x");
             _speedBtn.onClick.AddListener(() => { _gm.Controller.ToggleSpeed(); _speedBtn.GetComponentInChildren<TextMeshProUGUI>().text = _gm.Controller.Speed + "x"; });
-            _pauseBtn = SmallBtnR(top.transform, 234f, 80f, "II");
+            _pauseBtn = SmallBtnR(top.transform, 226f, 72f, "II");
             _pauseBtn.onClick.AddListener(() => { _gm.Controller.TogglePause(); _pauseBtn.GetComponentInChildren<TextMeshProUGUI>().text = _gm.Controller.Paused ? ">" : "II"; _pauseBtn.image.color = _gm.Controller.Paused ? UIFactory.Ok : new Color(0.04f, 0.13f, 0.2f); });
-            _soundBtn = SmallBtnR(top.transform, 146f, 80f, "Snd");
+            _soundBtn = SmallBtnR(top.transform, 148f, 72f, "Snd");
             _soundBtn.onClick.AddListener(() => { bool m = _gm.Audio.ToggleMute(); _soundBtn.GetComponentInChildren<TextMeshProUGUI>().text = m ? "Mute" : "Snd"; });
-            var retreat = SmallBtnR(top.transform, 58f, 104f, "Exit");
+            var retreat = SmallBtnR(top.transform, 56f, 100f, "Exit");
             retreat.onClick.AddListener(() => _gm.Controller.ExitToHub());
 
             var hintGo = UIFactory.Rect(transform, "TerrainHint");
@@ -91,7 +91,7 @@ namespace PirateRoyale.UI
 
             // ticker bottom-left above hand dock (pivot at bottom-left so it never overlaps the dock)
             var tickerGo = UIFactory.Rect(transform, "Ticker");
-            UIFactory.Anchored(tickerGo, 16f, 344f, 700f, 104f, new Vector2(0f, 0f));
+            UIFactory.Anchored(tickerGo, 16f, 356f, 640f, 104f, new Vector2(0f, 0f));
             UIFactory.Rt(tickerGo).pivot = new Vector2(0f, 0f);
             var tv = tickerGo.AddComponent<VerticalLayoutGroup>();
             tv.spacing = 6f; tv.childAlignment = TextAnchor.LowerLeft; tv.childForceExpandWidth = true; tv.childForceExpandHeight = false;

@@ -12,8 +12,8 @@ namespace PirateRoyale.View
         private float _fovFrom, _fovTo, _transT = 1f;
         private const float TransDur = 0.45f;
 
-        private static readonly Vector3 TiltPos = new Vector3(0f, 11f, -9.2f);
-        private static readonly Vector3 TiltLook = new Vector3(0f, 0f, 1.3f);
+        private static readonly Vector3 TiltPos = new Vector3(0f, 13f, -11.5f);
+        private static readonly Vector3 TiltLook = new Vector3(0f, 0f, 0.6f);
         private static readonly Vector3 TopPos = new Vector3(0f, 18.5f, -0.6f);
         private static readonly Vector3 TopLook = new Vector3(0f, 0f, 0.2f);
 

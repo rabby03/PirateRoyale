@@ -75,7 +75,7 @@ namespace PirateRoyale.EditorTools
             GetOrCreateMat("ring_enemy", new Color(0.97f, 0.44f, 0.44f, 0.9f), true, true);
             GetOrCreateMat("placement_ok", new Color(0.29f, 0.87f, 0.5f, 0.35f), true, true);
             GetOrCreateMat("placement_bad", new Color(0.97f, 0.44f, 0.44f, 0.35f), true, true);
-            GetOrCreateMat("shadow", new Color(0, 0, 0, 0.38f), true, true);
+            GetOrCreateMat("shadow", new Color(0, 0, 0, 0.22f), true, true);
             GetOrCreateMat("bar_bg", new Color(0.01f, 0.04f, 0.06f, 0.9f), true, true);
             GetOrCreateMat("bar_fg", new Color(0.29f, 0.87f, 0.5f), false, true);
             GetOrCreateMat("fx_white", new Color(1f, 1f, 1f, 0.85f), true, true);
@@ -208,7 +208,7 @@ namespace PirateRoyale.EditorTools
         {
             var root = new GameObject(id);
             root.AddComponent<UnitView>();
-            var shadow = Part(root.transform, "Shadow", PrimitiveType.Quad, new Vector3(0f, 0.02f, 0f), new Vector3(shadowW, shadowL, 1f), Mat("shadow"), new Vector3(90f, 0f, 0f));
+            var shadow = Part(root.transform, "Shadow", PrimitiveType.Quad, new Vector3(0f, 0.02f, 0f), new Vector3(shadowW * 0.8f, shadowL * 0.8f, 1f), Mat("shadow"), new Vector3(90f, 0f, 0f));
             shadow.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             var ringGo = new GameObject("Ring");
             ringGo.transform.SetParent(root.transform, false);

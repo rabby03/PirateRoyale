@@ -444,23 +444,9 @@ namespace PirateRoyale.EditorTools
             MakePalm("PalmIsland3", new Vector3(-1.15f, 0.06f, -0.3f), PrefabFactory.Mat("trunk"), PrefabFactory.Mat("leaf"), arenaGo.transform);
             MakePalm("PalmIsland4", new Vector3(1.15f, 0.06f, 0.3f), PrefabFactory.Mat("trunk"), PrefabFactory.Mat("leaf"), arenaGo.transform);
 
-            // rocky side borders with palms/barrels + corner docks (matches reference framing)
-            float[] sideZ = { -5.6f, -3.4f, -1.2f, 1.2f, 3.4f, 5.6f };
+            // side scenery (mountains/bushes/trees) is built at runtime by ArenaView.DecorateSides
             for (int s = -1; s <= 1; s += 2)
             {
-                for (int i = 0; i < sideZ.Length; i++)
-                {
-                    float zz = sideZ[i] + (i % 2 == 0 ? 0.25f : -0.2f);
-                    float xx = s * (4.35f + (i % 3) * 0.22f);
-                    float rs = 0.75f + (i % 3) * 0.28f;
-                    Prim($"Cliff{s}_{i}", PrimitiveType.Sphere, new Vector3(xx, 0.1f, zz), new Vector3(rs * 1.4f, rs * 0.75f, rs * 1.5f), PrefabFactory.Mat(i % 2 == 0 ? "rock" : "rock_dark"), arenaGo.transform);
-                    if (i % 2 == 0)
-                        Prim($"CliffTop{s}_{i}", PrimitiveType.Sphere, new Vector3(xx - s * 0.25f, 0.42f, zz + 0.3f), new Vector3(rs * 0.9f, rs * 0.55f, rs * 0.9f), PrefabFactory.Mat("rock"), arenaGo.transform);
-                    if (i % 3 == 1)
-                        MakePalm($"SidePalm{s}_{i}", new Vector3(xx - s * 0.35f, 0.35f, zz - 0.4f), PrefabFactory.Mat("trunk"), PrefabFactory.Mat("leaf"), arenaGo.transform);
-                    if (i % 3 == 2)
-                        Prim($"SideBarrel{s}_{i}", PrimitiveType.Cylinder, new Vector3(xx - s * 0.5f, 0.45f, zz + 0.45f), new Vector3(0.26f, 0.45f, 0.26f), PrefabFactory.Mat("wood"), arenaGo.transform);
-                }
                 // wooden dock planks near each corner
                 var dock1 = Prim($"Dock{s}A", PrimitiveType.Cube, new Vector3(s * 3.5f, 0.12f, -6.1f), new Vector3(1.7f, 0.1f, 0.8f), PrefabFactory.Mat("wood"), arenaGo.transform);
                 dock1.transform.localRotation = Quaternion.Euler(0f, s * 12f, 0f);

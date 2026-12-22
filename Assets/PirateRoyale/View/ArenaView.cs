@@ -33,9 +33,135 @@ namespace PirateRoyale.View
         private readonly List<GameObject> _fxPool = new List<GameObject>();
         private MaterialPropertyBlock _mpb;
 
+        private static Material s_rockMat, s_rockDarkMat, s_snowMat, s_leafMat, s_leafDarkMat, s_trunkMat;
+        private static Mesh s_coneMesh;
+        private bool _decorated;
+
+        private static Material DecoMat(ref Material slot, Color c)
+        {
+            if (slot != null) return slot;
+            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            slot = new Material(sh);
+            if (slot.HasProperty("_BaseColor")) slot.SetColor("_BaseColor", c);
+            if (slot.HasProperty("_Color")) slot.SetColor("_Color", c);
+            return slot;
+        }
+
+        private static Mesh ConeMesh()
+        {
+            if (s_coneMesh != null) return s_coneMesh;
+            const int seg = 10;
+            var verts = new System.Collections.Generic.List<Vector3> { new Vector3(0, 0.5f, 0) };
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = i / (float)seg * Mathf.PI * 2f;
+                verts.Add(new Vector3(Mathf.Cos(a) * 0.5f, -0.5f, Mathf.Sin(a) * 0.5f));
+            }
+            int bc = verts.Count; verts.Add(new Vector3(0, -0.5f, 0));
+            var tris = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < seg; i++)
+            {
+                tris.Add(0); tris.Add(1 + i + 1); tris.Add(1 + i);
+                tris.Add(bc); tris.Add(1 + i); tris.Add(1 + i + 1);
+            }
+            s_coneMesh = new Mesh { name = "DecoCone", vertices = verts.ToArray(), triangles = tris.ToArray() };
+            s_coneMesh.RecalculateNormals();
+            return s_coneMesh;
+        }
+
+        private GameObject DecoPart(PrimitiveType type, Vector3 pos, Vector3 scale, Material mat, float rotY = 0f)
+        {
+            // PrimitiveType.Cube is used as the "cone mountain" marker (no cone primitive in Unity 6).
+            GameObject go;
+            if (type == PrimitiveType.Cube)
+            {
+                go = new GameObject("DecoCone");
+                go.AddComponent<MeshFilter>().sharedMesh = ConeMesh();
+                go.AddComponent<MeshRenderer>();
+            }
+            else go = GameObject.CreatePrimitive(type);
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = Quaternion.Euler(0f, rotY, 0f);
+            go.transform.localScale = scale;
+            var r = go.GetComponent<Renderer>();
+            if (r != null) { if (mat != null) r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+            var col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            return go;
+        }
+
+        private void DecoTree(float x, float z, float s, System.Random rng)
+        {
+            float tx = x + (float)(rng.NextDouble() - 0.5) * 0.3f;
+            DecoPart(PrimitiveType.Cylinder, new Vector3(tx, 0.32f * s, z), new Vector3(0.09f * s, 0.65f * s, 0.09f * s), DecoMat(ref s_trunkMat, new Color(0.4f, 0.26f, 0.15f)));
+            var leaf = DecoMat(ref s_leafMat, new Color(0.16f, 0.52f, 0.26f));
+            var leafD = DecoMat(ref s_leafDarkMat, new Color(0.1f, 0.4f, 0.2f));
+            DecoPart(PrimitiveType.Sphere, new Vector3(tx, 0.85f * s, z), new Vector3(0.75f * s, 0.65f * s, 0.75f * s), leaf);
+            DecoPart(PrimitiveType.Sphere, new Vector3(tx + 0.28f * s, 0.68f * s, z + 0.15f * s), new Vector3(0.5f * s, 0.42f * s, 0.5f * s), leafD);
+            DecoPart(PrimitiveType.Sphere, new Vector3(tx - 0.26f * s, 0.7f * s, z - 0.12f * s), new Vector3(0.48f * s, 0.4f * s, 0.48f * s), leafD);
+        }
+
+        private void DecoBush(float x, float z, float s, System.Random rng)
+        {
+            var leaf = DecoMat(ref s_leafMat, new Color(0.16f, 0.52f, 0.26f));
+            var leafD = DecoMat(ref s_leafDarkMat, new Color(0.1f, 0.4f, 0.2f));
+            for (int i = 0; i < 3; i++)
+            {
+                float bx = x + (float)(rng.NextDouble() - 0.5) * 0.5f * s;
+                float bz = z + (float)(rng.NextDouble() - 0.5) * 0.5f * s;
+                float bs = (0.4f + (float)rng.NextDouble() * 0.25f) * s;
+                DecoPart(PrimitiveType.Sphere, new Vector3(bx, bs * 0.35f, bz), new Vector3(bs, bs * 0.65f, bs), i == 1 ? leafD : leaf);
+            }
+        }
+
+        /// <summary>Mountains, trees and bushes along both arena sides (runtime dressing, like the reference).</summary>
+        private void DecorateSides()
+        {
+            if (_decorated) return;
+            _decorated = true;
+            var rng = new System.Random(20261222);
+            var rock = DecoMat(ref s_rockMat, new Color(0.47f, 0.49f, 0.54f));
+            var rockD = DecoMat(ref s_rockDarkMat, new Color(0.36f, 0.38f, 0.42f));
+            var snow = DecoMat(ref s_snowMat, new Color(0.95f, 0.97f, 1f));
+            for (int s = -1; s <= 1; s += 2)
+            {
+                int idx = 0;
+                for (float z = -7f; z <= 7f; z += 1.35f, idx++)
+                {
+                    float zz = z + (float)(rng.NextDouble() - 0.5) * 0.5f;
+                    float xx = s * (4.85f + (float)rng.NextDouble() * 0.5f);
+                    int kind = (idx + (s > 0 ? 1 : 0)) % 3;
+                    if (kind == 0)
+                    {
+                        float mw = 1.7f + (float)rng.NextDouble() * 0.9f;
+                        float mh = 1.5f + (float)rng.NextDouble() * 1.2f;
+                        DecoPart(PrimitiveType.Cube, new Vector3(xx, mh * 0.38f, zz), new Vector3(mw, mh, mw), idx % 2 == 0 ? rock : rockD, (float)rng.NextDouble() * 180f);
+                        float capH = mh * 0.36f;
+                        DecoPart(PrimitiveType.Cube, new Vector3(xx, mh * 0.38f + mh * 0.5f - capH * 0.5f + 0.02f, zz), new Vector3(mw * 0.42f, capH, mw * 0.42f), snow, (float)rng.NextDouble() * 180f);
+                        DecoBush(xx - s * 0.7f, zz + 0.5f, 0.9f, rng);
+                    }
+                    else if (kind == 1)
+                    {
+                        DecoTree(xx, zz, 1.15f, rng);
+                        DecoTree(xx - s * 0.55f, zz + 0.65f, 0.85f, rng);
+                        DecoBush(xx + s * 0.4f, zz - 0.5f, 1f, rng);
+                    }
+                    else
+                    {
+                        DecoBush(xx, zz, 1.2f, rng);
+                        DecoBush(xx - s * 0.6f, zz + 0.55f, 0.9f, rng);
+                        float rs = 0.5f + (float)rng.NextDouble() * 0.35f;
+                        DecoPart(PrimitiveType.Sphere, new Vector3(xx + s * 0.35f, rs * 0.3f, zz - 0.45f), new Vector3(rs * 1.3f, rs * 0.75f, rs * 1.2f), rockD);
+                    }
+                }
+            }
+        }
+
         private void Awake()
         {
             _mpb = new MaterialPropertyBlock();
+            DecorateSides();
             if (waterBandsRoot != null) foreach (Transform t in waterBandsRoot) _bands.Add(t);
             if (beaconCrystalRenderer != null) _beaconMat = beaconCrystalRenderer.material;
             if (placementRing != null) placementRing.SetActive(false);

@@ -91,7 +91,7 @@ namespace PirateRoyale.UI
 
             // ticker bottom-left above hand dock (pivot at bottom-left so it never overlaps the dock)
             var tickerGo = UIFactory.Rect(transform, "Ticker");
-            UIFactory.Anchored(tickerGo, 16f, 356f, 640f, 104f, new Vector2(0f, 0f));
+            UIFactory.Anchored(tickerGo, 150f, 316f, 620f, 104f, new Vector2(0f, 0f));
             UIFactory.Rt(tickerGo).pivot = new Vector2(0f, 0f);
             var tv = tickerGo.AddComponent<VerticalLayoutGroup>();
             tv.spacing = 6f; tv.childAlignment = TextAnchor.LowerLeft; tv.childForceExpandWidth = true; tv.childForceExpandHeight = false;
@@ -133,57 +133,87 @@ namespace PirateRoyale.UI
 
         private void BuildHandDock()
         {
+            // Clash Royale-style narrower centred dock: cards on top, Next + segmented elixir bar below.
             var dock = UIFactory.Rect(transform, "HandDock");
-            UIFactory.Image(dock, new Color(0.02f, 0.078f, 0.125f, 0.97f));
+            UIFactory.Image(dock, new Color(0.07f, 0.32f, 0.72f, 0.98f));
             var drt = UIFactory.Rt(dock);
-            drt.anchorMin = new Vector2(0f, 0f); drt.anchorMax = new Vector2(1f, 0f); drt.pivot = new Vector2(0.5f, 0f);
-            drt.offsetMin = new Vector2(0f, 0f); drt.offsetMax = new Vector2(0f, 330f);
-
-            var row = UIFactory.Rect(dock.transform, "ElixirRow");
-            UIFactory.Anchored(row, 0f, 36f, 1040f, 56f, new Vector2(0.5f, 1f));
-            _elixirText = UIFactory.Text(row.transform, "5/10", 32f, new Color(0.94f, 0.67f, 0.99f), TextAlignmentOptions.Left);
-            UIFactory.Anchored(_elixirText.gameObject, -430f, 0f, 160f, 52f, new Vector2(0.5f, 0.5f));
-            var barGo = UIFactory.Rect(row.transform, "ElixirBar");
-            UIFactory.Image(barGo, new Color(0.027f, 0.098f, 0.153f));
-            UIFactory.Anchored(barGo, -80f, 0f, 620f, 26f, new Vector2(0.5f, 0.5f));
-            var ol = barGo.AddComponent<Outline>(); ol.effectColor = new Color(0.91f, 0.47f, 0.98f, 0.5f); ol.effectDistance = new Vector2(2f, -2f);
-            var fillGo = UIFactory.Rect(barGo.transform, "Fill");
-            var frt = UIFactory.Rt(fillGo);
-            frt.anchorMin = new Vector2(0f, 0f); frt.anchorMax = new Vector2(0.5f, 1f); frt.offsetMin = new Vector2(3f, 3f); frt.offsetMax = new Vector2(-3f, -3f);
-            _elixirFill = UIFactory.Image(fillGo, new Color(0.83f, 0.24f, 0.94f));
-            _nextText = UIFactory.Text(row.transform, "Next: --", 28f, new Color(0.99f, 0.9f, 0.54f), TextAlignmentOptions.Right);
-            UIFactory.Anchored(_nextText.gameObject, 380f, 0f, 300f, 52f, new Vector2(0.5f, 0.5f));
+            drt.anchorMin = new Vector2(0.5f, 0f); drt.anchorMax = new Vector2(0.5f, 0f); drt.pivot = new Vector2(0.5f, 0f);
+            drt.anchoredPosition = Vector2.zero; drt.sizeDelta = new Vector2(800f, 308f);
+            var dol = dock.AddComponent<Outline>(); dol.effectColor = new Color(0.45f, 0.75f, 1f, 0.8f); dol.effectDistance = new Vector2(3f, -3f);
 
             var gridGo = UIFactory.Rect(dock.transform, "HandGrid");
-            UIFactory.Anchored(gridGo, 0f, -105f, 1040f, 240f, new Vector2(0.5f, 1f));
+            UIFactory.Anchored(gridGo, 0f, -12f, 740f, 196f, new Vector2(0.5f, 1f));
             var gl = gridGo.AddComponent<GridLayoutGroup>();
-            gl.cellSize = new Vector2(245f, 225f); gl.spacing = new Vector2(12f, 8f);
+            gl.cellSize = new Vector2(175f, 190f); gl.spacing = new Vector2(10f, 6f);
             gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount; gl.constraintCount = 4;
             gl.childAlignment = TextAnchor.MiddleCenter;
 
             for (int i = 0; i < 4; i++)
             {
                 var go = UIFactory.Rect(gridGo.transform, "Hand" + i);
-                _handImgs[i] = UIFactory.Image(go, new Color(0.086f, 0.267f, 0.384f));
+                _handImgs[i] = UIFactory.Image(go, new Color(0.13f, 0.42f, 0.72f));
                 _handOutlines[i] = go.AddComponent<Outline>();
-                _handOutlines[i].effectColor = UIFactory.PanelBorder; _handOutlines[i].effectDistance = new Vector2(3f, -3f);
+                _handOutlines[i].effectColor = new Color(0.75f, 0.9f, 1f); _handOutlines[i].effectDistance = new Vector2(3f, -3f);
                 var view = go.AddComponent<HandCardView>();
-                view.Slot = i; view.Gm = null; // wired in Refresh (gm set at Build via closure below)
+                view.Slot = i; view.Gm = null;
                 _handViews[i] = view;
 
                 var badge = UIFactory.Rect(go.transform, "Cost");
                 UIFactory.Image(badge, UIFactory.Elixir);
-                UIFactory.Anchored(badge, -82f, 78f, 46f, 46f, new Vector2(0.5f, 0.5f));
-                _handCosts[i] = UIFactory.Text(badge.transform, "0", 30f, Color.white);
+                UIFactory.Anchored(badge, -62f, 68f, 40f, 40f, new Vector2(0.5f, 0.5f));
+                _handCosts[i] = UIFactory.Text(badge.transform, "0", 26f, Color.white);
                 UIFactory.Full(_handCosts[i].gameObject);
 
-                _handLabels[i] = UIFactory.Text(go.transform, "--", 46f, UIFactory.GoldLight);
-                UIFactory.Anchored(_handLabels[i].gameObject, 0f, 22f, 200f, 64f, new Vector2(0.5f, 0.5f));
-                _handNames[i] = UIFactory.Text(go.transform, "", 22f, UIFactory.Ink);
-                UIFactory.Anchored(_handNames[i].gameObject, 0f, -28f, 220f, 60f, new Vector2(0.5f, 0.5f));
-                // names include terrain tag via second line set in refresh
+                _handLabels[i] = UIFactory.Text(go.transform, "--", 40f, UIFactory.GoldLight);
+                UIFactory.Anchored(_handLabels[i].gameObject, 0f, 16f, 160f, 54f, new Vector2(0.5f, 0.5f));
+                _handNames[i] = UIFactory.Text(go.transform, "", 18f, UIFactory.Ink);
+                UIFactory.Anchored(_handNames[i].gameObject, 0f, -36f, 165f, 52f, new Vector2(0.5f, 0.5f));
             }
             foreach (var v in _handViews) v.Gm = _gm;
+
+            var row = UIFactory.Rect(dock.transform, "ElixirRow");
+            var rrt = UIFactory.Rt(row);
+            rrt.anchorMin = new Vector2(0.5f, 0f); rrt.anchorMax = new Vector2(0.5f, 0f); rrt.pivot = new Vector2(0.5f, 0f);
+            rrt.anchoredPosition = new Vector2(0f, 10f); rrt.sizeDelta = new Vector2(740f, 72f);
+
+            // Next-card mini box (left)
+            var nextGo = UIFactory.Rect(row.transform, "NextBox");
+            UIFactory.Image(nextGo, new Color(0.03f, 0.13f, 0.3f, 0.95f));
+            UIFactory.Anchored(nextGo, -328f, 0f, 84f, 66f, new Vector2(0.5f, 0.5f));
+            var nol = nextGo.AddComponent<Outline>(); nol.effectColor = new Color(0.99f, 0.9f, 0.54f); nol.effectDistance = new Vector2(2f, -2f);
+            var nextTitle = UIFactory.Text(nextGo.transform, "NEXT", 15f, UIFactory.Muted);
+            UIFactory.Anchored(nextTitle.gameObject, 0f, 20f, 80f, 22f, new Vector2(0.5f, 0.5f));
+            _nextText = UIFactory.Text(nextGo.transform, "--", 26f, new Color(0.99f, 0.9f, 0.54f));
+            UIFactory.Anchored(_nextText.gameObject, 0f, -12f, 80f, 34f, new Vector2(0.5f, 0.5f));
+
+            // elixir droplet + count
+            var drop = UIFactory.Rect(row.transform, "Drop");
+            UIFactory.Image(drop, UIFactory.Elixir);
+            var drpRt = UIFactory.Rt(drop);
+            drpRt.anchorMin = drpRt.anchorMax = new Vector2(0.5f, 0.5f); drpRt.pivot = new Vector2(0.5f, 0.5f);
+            drpRt.anchoredPosition = new Vector2(-262f, 0f); drpRt.sizeDelta = new Vector2(30f, 30f);
+            drpRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            _elixirText = UIFactory.Text(row.transform, "5/10", 34f, Color.white, TextAlignmentOptions.Left);
+            UIFactory.Anchored(_elixirText.gameObject, -205f, 0f, 110f, 52f, new Vector2(0.5f, 0.5f));
+
+            // segmented elixir bar
+            var barGo = UIFactory.Rect(row.transform, "ElixirBar");
+            UIFactory.Image(barGo, new Color(0.02f, 0.06f, 0.14f));
+            UIFactory.Anchored(barGo, 118f, 0f, 476f, 26f, new Vector2(0.5f, 0.5f));
+            var ol = barGo.AddComponent<Outline>(); ol.effectColor = new Color(0.91f, 0.47f, 0.98f, 0.6f); ol.effectDistance = new Vector2(2f, -2f);
+            var fillGo = UIFactory.Rect(barGo.transform, "Fill");
+            var frt = UIFactory.Rt(fillGo);
+            frt.anchorMin = new Vector2(0f, 0f); frt.anchorMax = new Vector2(0.5f, 1f); frt.offsetMin = new Vector2(3f, 3f); frt.offsetMax = new Vector2(-3f, -3f);
+            _elixirFill = UIFactory.Image(fillGo, UIFactory.Elixir);
+            for (int i = 1; i < 10; i++)
+            {
+                var tick = UIFactory.Rect(barGo.transform, "Tick" + i);
+                UIFactory.Image(tick, new Color(0.02f, 0.06f, 0.14f, 0.85f));
+                var trt2 = UIFactory.Rt(tick);
+                float f = i / 10f;
+                trt2.anchorMin = new Vector2(f, 0f); trt2.anchorMax = new Vector2(f, 1f);
+                trt2.offsetMin = new Vector2(-1.5f, 2f); trt2.offsetMax = new Vector2(1.5f, -2f);
+            }
         }
 
         private void BuildEndModal()
@@ -259,7 +289,7 @@ namespace PirateRoyale.UI
             frt.anchorMax = new Vector2(Mathf.Clamp01(sim.PlayerElixir / 10f), 1f);
 
             var next = CardDatabase.Get(sim.NextCardId ?? sim.Hand[0]);
-            _nextText.text = "Next: " + next.ShortLabel;
+            _nextText.text = next.ShortLabel;
 
             if (sim.Ticker.Count > 0) _ticker1.text = sim.Ticker[0];
             if (sim.Ticker.Count > 1) _ticker2.text = sim.Ticker[1];
@@ -289,7 +319,7 @@ namespace PirateRoyale.UI
                 _handLabels[i].text = def.ShortLabel;
                 _handNames[i].text = $"{def.Name}\n{def.Terrain}";
                 _handCosts[i].text = def.Cost.ToString();
-                _handImgs[i].color = afford ? new Color(0.086f, 0.267f, 0.384f) : new Color(0.086f, 0.267f, 0.384f, 0.45f);
+                _handImgs[i].color = afford ? new Color(0.13f, 0.42f, 0.72f) : new Color(0.13f, 0.42f, 0.72f, 0.45f);
                 _handOutlines[i].effectColor = selected ? UIFactory.Ok : UIFactory.PanelBorder;
             }
         }

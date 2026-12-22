@@ -76,7 +76,7 @@ namespace PirateRoyale.EditorTools
             GetOrCreateMat("placement_ok", new Color(0.29f, 0.87f, 0.5f, 0.35f), true, true);
             GetOrCreateMat("placement_bad", new Color(0.97f, 0.44f, 0.44f, 0.35f), true, true);
             GetOrCreateMat("shadow", new Color(0, 0, 0, 0.22f), true, true);
-            GetOrCreateMat("bar_bg", new Color(0.01f, 0.04f, 0.06f, 0.9f), true, true);
+            GetOrCreateMat("bar_bg", new Color(0.42f, 0.44f, 0.47f, 0.95f), true, true);
             GetOrCreateMat("bar_fg", new Color(0.29f, 0.87f, 0.5f), false, true);
             GetOrCreateMat("fx_white", new Color(1f, 1f, 1f, 0.85f), true, true);
             GetOrCreateMat("wave", new Color(0.22f, 0.74f, 0.97f, 0.45f), true, true);

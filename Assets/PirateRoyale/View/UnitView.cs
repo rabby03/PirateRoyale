@@ -76,7 +76,8 @@ namespace PirateRoyale.View
                 {
                     var mpb = new MaterialPropertyBlock();
                     fr.GetPropertyBlock(mpb);
-                    mpb.SetColor("_Color", e.Side == Side.Player ? new Color(0.29f, 0.87f, 0.5f) : new Color(0.97f, 0.44f, 0.44f));
+                    mpb.SetColor("_Color", e.Side == Side.Player ? new Color(0.2f, 0.85f, 0.32f) : new Color(0.95f, 0.35f, 0.3f));
+                    if (fr.sharedMaterial != null && fr.sharedMaterial.HasProperty("_BaseColor")) mpb.SetColor("_BaseColor", e.Side == Side.Player ? new Color(0.2f, 0.85f, 0.32f) : new Color(0.95f, 0.35f, 0.3f));
                     fr.SetPropertyBlock(mpb);
                 }
             }

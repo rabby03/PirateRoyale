@@ -51,6 +51,53 @@ namespace PirateRoyale.View
             return go;
         }
 
+        private bool _shipPolished;
+        private static Material s_woodMat, s_ironMat, s_goldMat, s_whiteMat;
+
+        /// <summary>Restyles ship parts at runtime (wood hull, team sail + skull, iron cannons, gold trim)
+        /// so ships look right even with older prefabs. Runs once per pooled view.</summary>
+        private void PolishShips(Entity e, Material playerMat, Material enemyMat)
+        {
+            if (_shipPolished) return;
+            _shipPolished = true;
+            var shadow = transform.Find("Shadow");
+            if (shadow != null) shadow.localScale = new Vector3(shadow.localScale.x * 0.8f, shadow.localScale.y * 0.8f, 1f);
+            if (!(e.IsShip || e.Role == UnitRole.Ship)) return;
+            var wood = BarMat(ref s_woodMat, new Color(0.52f, 0.34f, 0.17f));
+            var iron = BarMat(ref s_ironMat, new Color(0.22f, 0.23f, 0.26f));
+            var gold = BarMat(ref s_goldMat, new Color(0.95f, 0.75f, 0.2f));
+            var team = e.Side == Side.Player ? playerMat : enemyMat;
+            Transform hull = null, sail = null;
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                string n = r.transform.name;
+                if (n.Contains("Hull") || n.Contains("Bow")) { r.sharedMaterial = wood; if (hull == null) hull = r.transform; }
+                else if (n.Contains("Sail")) { if (team != null) r.sharedMaterial = team; sail = r.transform; }
+                else if (n.Contains("Cannon") || n.Contains("Turret")) r.sharedMaterial = iron;
+            }
+            if (hull != null)
+            {
+                var trim = BarBox(transform, "FixedPart_TrimRuntime", new Vector3(hull.localPosition.x, hull.localPosition.y + hull.localScale.y * 0.5f + 0.01f, hull.localPosition.z + 0.04f),
+                    new Vector3(hull.localScale.x + 0.04f, 0.045f, hull.localScale.z * 0.85f), gold);
+                trim.transform.localRotation = hull.localRotation;
+            }
+            if (sail != null)
+            {
+                float sw = sail.localScale.x;
+                float fz = sail.localPosition.z + sail.localScale.z * 0.5f + 0.015f;
+                var white = BarMat(ref s_whiteMat, new Color(0.97f, 0.98f, 0.99f));
+                var head = BarBox(transform, "FixedPart_SkullHeadRT", new Vector3(sail.localPosition.x, sail.localPosition.y + sw * 0.06f, fz), new Vector3(sw * 0.4f, sw * 0.34f, 0.03f), white);
+                head.transform.localRotation = sail.localRotation;
+                var jaw = BarBox(transform, "FixedPart_SkullJawRT", new Vector3(sail.localPosition.x, sail.localPosition.y - sw * 0.16f, fz), new Vector3(sw * 0.24f, sw * 0.15f, 0.03f), white);
+                jaw.transform.localRotation = sail.localRotation;
+                foreach (float sx in new[] { -1f, 1f })
+                {
+                    var eye = BarBox(transform, "FixedPart_SkullEyeRT", new Vector3(sail.localPosition.x + sx * sw * 0.1f, sail.localPosition.y + sw * 0.08f, fz + 0.02f), new Vector3(sw * 0.09f, sw * 0.09f, 0.02f), iron);
+                    eye.transform.localRotation = sail.localRotation;
+                }
+            }
+        }
+
         /// <summary>Builds fresh box health bars at runtime (works even before prefabs are regenerated).</summary>
         private void EnsureBar(float barW, float barY)
         {
@@ -64,11 +111,12 @@ namespace PirateRoyale.View
             }
             for (int i = _barGroup.childCount - 1; i >= 0; i--) Destroy(_barGroup.GetChild(i).gameObject);
             _barGroup.localPosition = new Vector3(0f, barY, 0f);
-            BarBox(_barGroup, "Border", Vector3.zero, new Vector3(barW + 0.07f, 0.19f, 0.04f), BarMat(ref s_barBorderMat, new Color(0.04f, 0.04f, 0.05f)));
-            BarBox(_barGroup, "Bg", new Vector3(0f, 0f, 0.002f), new Vector3(barW, 0.13f, 0.045f), BarMat(ref s_barBgMat, new Color(0.42f, 0.44f, 0.47f)));
-            var fg = BarBox(_barGroup, "Fg", new Vector3(0f, 0f, 0.004f), new Vector3(barW - 0.05f, 0.085f, 0.05f), BarMat(ref s_barFgMat, Color.white));
+            // slim dark outline (2px-equivalent), light gray track, fill inset with even padding
+            BarBox(_barGroup, "Border", Vector3.zero, new Vector3(barW + 0.035f, 0.135f, 0.04f), BarMat(ref s_barBorderMat, new Color(0.09f, 0.1f, 0.12f)));
+            BarBox(_barGroup, "Bg", new Vector3(0f, 0f, 0.002f), new Vector3(barW, 0.1f, 0.045f), BarMat(ref s_barBgMat, new Color(0.55f, 0.57f, 0.6f)));
+            var fg = BarBox(_barGroup, "Fg", new Vector3(0f, 0f, 0.004f), new Vector3(barW - 0.055f, 0.068f, 0.05f), BarMat(ref s_barFgMat, Color.white));
             _fg = fg.transform;
-            _fgFullW = barW - 0.05f;
+            _fgFullW = barW - 0.055f;
             _barGroup.gameObject.SetActive(true);
         }
 
@@ -107,18 +155,19 @@ namespace PirateRoyale.View
         public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat)
         {
             Collect();
-            float barW = e.Role == UnitRole.King ? 0.9f : e.IsShip ? 0.75f : e.Role == UnitRole.Ship ? 0.8f : e.Role == UnitRole.Tank ? 0.65f : 0.55f;
-            float barY = e.Role == UnitRole.King ? 2.4f : e.IsShip ? 2.3f : e.Role == UnitRole.Ship ? 1.6f : e.Role == UnitRole.Building ? 1.3f : e.Role == UnitRole.Tank ? 1.5f : 1.2f;
+            float barW = e.Role == UnitRole.King ? 0.62f : e.IsShip ? 0.52f : e.Role == UnitRole.Ship ? 0.48f : e.Role == UnitRole.Building ? 0.55f : e.Role == UnitRole.Tank ? 0.5f : 0.42f;
+            float barY = e.Role == UnitRole.King ? 2.18f : e.IsShip ? 2.08f : e.Role == UnitRole.Ship ? 1.38f : e.Role == UnitRole.Building ? 1.18f : e.Role == UnitRole.Tank ? 1.32f : 1.02f;
             EnsureBar(barW, barY);
             if (_label != null)
             {
-                _label.transform.localPosition = new Vector3(0f, barY + 0.32f, 0f);
-                _label.transform.localScale = Vector3.one * 0.006f;
+                _label.transform.localPosition = new Vector3(0f, barY + 0.24f, 0f);
+                _label.transform.localScale = Vector3.one * 0.0045f;
             }
             EntityId = e.Id;
             PrefabKey = e.IsShip ? e.CardId : e.CardId;
             var mat = e.Side == Side.Player ? playerMat : enemyMat;
             if (mat != null) foreach (var r in _tint) r.sharedMaterial = mat;
+            PolishShips(e, playerMat, enemyMat); // after tint so wood/iron/sail-team overrides stick
             var ring = transform.Find("Ring");
             if (ring != null)
             {

@@ -276,30 +276,17 @@ namespace PirateRoyale.EditorTools
             foreach (var c in CardDatabase.All)
             {
                 if (c.Terrain == Terrain.Spell) continue;
-                if (hasModels && c.Role == UnitRole.Ship)
-                {
-                    float len = Mathf.Clamp(c.VisualScale * 1.3f, 1.0f, 1.8f);
-                    PrefabFactory.BuildShipModelPrefab(c.Id + "_P", blueModel, len, 0.58f, ringMesh, font, 0.48f);
-                    PrefabFactory.BuildShipModelPrefab(c.Id + "_E", redModel, len, 0.58f, ringMesh, font, 0.48f);
-                    continue;
-                }
-                PrefabFactory.BuildUnitPrefab(c, ringMesh, font);
+                PrefabFactory.BuildUnitPrefab(c, ringMesh, font); // FBX models are for king (middle) ships only
             }
             if (hasModels)
             {
-                PrefabFactory.BuildShipModelPrefab("king_ship_P", blueModel, 1.9f, 0.75f, ringMesh, font, 0.62f);
-                PrefabFactory.BuildShipModelPrefab("king_ship_E", redModel, 1.9f, 0.75f, ringMesh, font, 0.62f);
-                PrefabFactory.BuildShipModelPrefab("flank_ship_P", blueModel, 1.55f, 0.6f, ringMesh, font, 0.52f);
-                PrefabFactory.BuildShipModelPrefab("flank_ship_E", redModel, 1.55f, 0.6f, ringMesh, font, 0.52f);
-                // primitive fallbacks (used if a side variant is ever missing)
-                PrefabFactory.BuildArenaShipPrefab("king_ship", true, ringMesh, font);
-                PrefabFactory.BuildArenaShipPrefab("flank_ship", false, ringMesh, font);
+                // FBX flagships for the middle (king) ships only; flanks keep the primitive ships.
+                PrefabFactory.BuildShipModelPrefab("king_ship_P", blueModel, 1.9f, 0.78f, ringMesh, font, 0.62f);
+                PrefabFactory.BuildShipModelPrefab("king_ship_E", redModel, 1.9f, 0.78f, ringMesh, font, 0.62f);
+                PrefabFactory.BuildArenaShipPrefab("king_ship", true, ringMesh, font); // fallback if a side variant is ever missing
             }
-            else
-            {
-                PrefabFactory.BuildArenaShipPrefab("king_ship", true, ringMesh, font);
-                PrefabFactory.BuildArenaShipPrefab("flank_ship", false, ringMesh, font);
-            }
+            PrefabFactory.BuildArenaShipPrefab("flank_ship", false, ringMesh, font);
+            if (!hasModels) PrefabFactory.BuildArenaShipPrefab("king_ship", true, ringMesh, font);
             AssetDatabase.SaveAssets();
         }
 
@@ -313,8 +300,7 @@ namespace PirateRoyale.EditorTools
                 var p = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Prefabs/Units/{c.Id}.prefab");
                 if (p != null) { keys.Add(c.Id); prefs.Add(p); }
             }
-            foreach (var k in new[] { "king_ship", "flank_ship", "king_ship_P", "king_ship_E", "flank_ship_P", "flank_ship_E",
-                "pirate_ship_P", "pirate_ship_E", "powder_barge_P", "powder_barge_E", "armored_galleon_P", "armored_galleon_E" })
+            foreach (var k in new[] { "king_ship", "flank_ship", "king_ship_P", "king_ship_E" })
             {
                 var p = AssetDatabase.LoadAssetAtPath<GameObject>($"{Root}/Prefabs/Units/{k}.prefab");
                 if (p != null) { keys.Add(k); prefs.Add(p); }

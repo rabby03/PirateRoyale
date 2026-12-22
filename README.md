@@ -55,17 +55,20 @@ Batchmode equivalent:
 
 See `AGENTS.md` for conventions and `PROGRESS.md` for phase status and flag list.
 
-## Replacing the ship models (manual, visual — no conventions)
+## Replacing the ship models (visual, in the scene)
 
-The middle (king) and flank ships can use your own models, assigned visually in the editor:
+The generated scene (`Assets/PirateRoyale/Scenes/Main.unity`) contains a **`ShipTemplates`**
+group with all six ships at their real spawn positions: `PlayerKing`, `PlayerFlankL/R`,
+`EnemyKing`, `EnemyFlankL/R`. They are inactive (greyed) so they don't render during Play —
+battle views clone their contents at spawn.
 
-1. In the Project window select `Assets/PirateRoyale/Data/UnitPrefabLibrary`.
-2. In the Inspector, drag your model prefabs (FBX assets work) into the slots:
-   `Player King Model`, `Enemy King Model`, `Player Flank Model`, `Enemy Flank Model`.
-   Leave a slot empty to keep the built-in ship for that slot.
-3. Press Play — the assigned model replaces that ship's built-in parts at runtime
-   (fitted by bounds; health bar/ring/shadow stay). Muzzle effects use the model's
-   gun node if named with `Muzzle` / `Bow Chaser` / `Cannon` / `Gun`.
+To use your own model for a ship:
+1. In the Hierarchy select the template (e.g. `ShipTemplates/PlayerKing`).
+2. Drag your FBX/model under it as a child (delete the built-in parts you don't want),
+   then position/rotate/scale it visually in the Scene view.
+3. Press Play — that ship spawns with your model. Health bar, ring, shadow and
+   gun effects (muzzle search by node names containing `Muzzle`/`Bow Chaser`/`Cannon`/`Gun`)
+   are provided by the runtime view and keep working.
 
-Alternative: open a ship prefab (`king_ship` / `flank_ship` in `Assets/PirateRoyale/Prefabs/Units`),
-delete/replace parts directly under its root — runtime muzzle/bar code tolerates either setup.
+Re-running **PirateRoyale > Build All** regenerates the templates from the built-in
+ship prefabs, so re-apply custom models afterwards.

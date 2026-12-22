@@ -25,40 +25,35 @@ namespace PirateRoyale.View
         private bool _barBuilt;
         private static Material s_barBorderMat, s_barBgMat, s_barFgMat;
 
-        /// <summary>Arena ships (king + flanks): if a model was assigned in the Inspector
-        /// (UnitPrefabLibrary slots, passed via Bind), instantiate it under a "Model" holder and hide
-        /// the primitive parts. An existing "Model" holder (manual prefab swap) is detected and kept.</summary>
-        private float _nextModelTry;
-        private GameObject _shipModel;
+        /// <summary>Arena ships (king + flanks): if this ship has a scene template (ShipTemplates group,
+        /// edited visually in the editor), clone its children under a "Model" holder and hide the built-in
+        /// primitive parts. Template transforms are preserved exactly as placed in the scene.</summary>
+        private Transform _shipTemplate;
         private void EnsureArenaShipModel(Entity e)
         {
             if (_modelTried) return;
+            _modelTried = true;
             if (!e.IsShip) return;
-            if (transform.Find("Model") != null) { _modelTried = true; return; }
-            var model = _shipModel;
-            if (model == null) return; // no manual model assigned — built-in ship stays
+            if (transform.Find("Model") != null) return;
+            var tmpl = _shipTemplate;
+            if (tmpl == null || tmpl.childCount == 0) return;
+            bool hasRenderable = false;
+            foreach (Transform child in tmpl)
+                if (child.GetComponentInChildren<Renderer>(true) != null) { hasRenderable = true; break; }
+            if (!hasRenderable) return;
             var holder = new GameObject("Model");
             holder.transform.SetParent(transform, false);
-            var inst = Instantiate(model, holder.transform);
-            inst.name = "ShipModel";
-            var bounds = default(Bounds); bool has = false;
-            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            foreach (Transform child in tmpl)
             {
-                if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
+                var clone = Instantiate(child.gameObject, holder.transform, false);
+                clone.SetActive(true);
             }
-            if (!has || bounds.size.magnitude < 0.001f) { Destroy(holder); return; }
-            float targetLen = e.Role == UnitRole.King ? 1.9f : 1.55f;
-            float len = Mathf.Max(bounds.size.x, bounds.size.z);
-            float sc = len > 0.001f ? targetLen / len : 1f;
-            inst.transform.localScale = Vector3.one * sc;
-            inst.transform.localPosition = new Vector3(-bounds.center.x * sc, -bounds.min.y * sc, -bounds.center.z * sc);
             foreach (Transform child in transform)
             {
                 string n = child.name;
                 if (n == "Shadow" || n == "Ring" || n == "BarGroup" || n == "Label" || n == "Model") continue;
                 child.gameObject.SetActive(false);
             }
-            _modelTried = true;
         }
 
         private static Material BarMat(ref Material slot, Color c)
@@ -215,13 +210,13 @@ namespace PirateRoyale.View
             }
         }
 
-        public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat, string prefabKey = null, GameObject shipModel = null)
+        public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat, string prefabKey = null, Transform shipTemplate = null)
         {
             Collect();
             float barW = e.Role == UnitRole.King ? 0.62f : e.IsShip ? 0.52f : e.Role == UnitRole.Ship ? 0.48f : e.Role == UnitRole.Building ? 0.55f : e.Role == UnitRole.Tank ? 0.5f : 0.42f;
             float barY = e.Role == UnitRole.King ? 2.18f : e.IsShip ? 2.08f : e.Role == UnitRole.Ship ? 1.38f : e.Role == UnitRole.Building ? 1.18f : e.Role == UnitRole.Tank ? 1.32f : 1.02f;
             EnsureBar(barW, barY);
-            _shipModel = shipModel;
+            _shipTemplate = shipTemplate;
             if (_label != null)
             {
                 _label.transform.localPosition = new Vector3(0f, barY + 0.24f, 0f);
@@ -260,11 +255,6 @@ namespace PirateRoyale.View
 
         public void Sync(Entity e, float waveTime, Camera cam)
         {
-            if (!_modelTried && _shipModel != null && e.IsShip && Time.unscaledTime >= _nextModelTry)
-            {
-                _nextModelTry = Time.unscaledTime + 0.5f;
-                EnsureArenaShipModel(e);
-            }
             bool air = e.TerrainType == Terrain.Air;
             float bob = air ? 0.52f + Mathf.Sin(waveTime * 5f + e.Id * 1.7f) * 0.07f : Mathf.Sin(waveTime * 3f + e.Id) * 0.02f;
             var pos = ArenaView.ToUnity(e.X, e.Z);

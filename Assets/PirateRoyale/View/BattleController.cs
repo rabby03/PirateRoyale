@@ -13,6 +13,9 @@ namespace PirateRoyale.View
     /// <summary>Owns the MatchSim, fixed-tick stepping, input (tap/drag/keys), view sync, pooled units and match-end flow.</summary>
     public class BattleController : MonoBehaviour
     {
+        [Header("Ship templates (edit in scene: ShipTemplates group)")]
+        public Transform playerKingTemplate, enemyKingTemplate;
+        public Transform playerFlankLTemplate, playerFlankRTemplate, enemyFlankLTemplate, enemyFlankRTemplate;
         public ArenaView Arena;
         public CameraRig CameraRigComp;
         public UnitPrefabLibrary Library;
@@ -127,15 +130,15 @@ namespace PirateRoyale.View
             v = GetView(poolKey, prefabKey);
             if (v == null) return null;
             var def = (e.CardId == "king_ship" || e.CardId == "flank_ship") ? null : CardDatabase.Get(e.CardId);
-            GameObject shipModel = null;
-            if (Library != null && e.IsShip)
+            Transform shipTemplate = null;
+            if (e.IsShip)
             {
-                bool king = e.Role == UnitRole.King;
-                shipModel = e.Side == Side.Player
-                    ? (king ? Library.playerKingModel : Library.playerFlankModel)
-                    : (king ? Library.enemyKingModel : Library.enemyFlankModel);
+                bool left = e.X < 0f;
+                if (e.Role == UnitRole.King) shipTemplate = e.Side == Side.Player ? playerKingTemplate : enemyKingTemplate;
+                else if (e.Side == Side.Player) shipTemplate = left ? playerFlankLTemplate : playerFlankRTemplate;
+                else shipTemplate = left ? enemyFlankLTemplate : enemyFlankRTemplate;
             }
-            v.Bind(e, def, playerMat, enemyMat, ringPlayerMat, ringEnemyMat, poolKey, shipModel);
+            v.Bind(e, def, playerMat, enemyMat, ringPlayerMat, ringEnemyMat, poolKey, shipTemplate);
             _views[e.Id] = v;
             return v;
         }

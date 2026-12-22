@@ -304,6 +304,7 @@ namespace PirateRoyale.View
             _isShipLike = e.IsShip || e.Role == UnitRole.Ship;
             EnsureBar(barW, barY);
             _shipTemplate = shipTemplate;
+            EnsureArenaShipModel(e); // clone template BEFORE tint/polish so sail tint + muzzle search see the model
             if (_label != null)
             {
                 _label.transform.localPosition = new Vector3(0f, barY + 0.24f, 0f);
@@ -337,7 +338,6 @@ namespace PirateRoyale.View
             if (_barGroup != null) _barGroup.gameObject.SetActive(true);
             _hasPrev = false;
             gameObject.SetActive(true);
-            EnsureArenaShipModel(e);
         }
 
         public void Sync(Entity e, float waveTime, Camera cam)

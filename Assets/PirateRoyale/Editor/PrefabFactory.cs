@@ -196,8 +196,7 @@ namespace PirateRoyale.EditorTools
             var bar = new GameObject("BarGroup");
             bar.transform.SetParent(root.transform, false);
             bar.transform.localPosition = new Vector3(0f, barY, 0f);
-            // dark border, gray track, coloured fill — thin boxes (visible from any angle), sized for battle distance
-            Part(bar.transform, "Border", PrimitiveType.Cube, new Vector3(0f, 0f, 0f), new Vector3(barW + 0.07f, 0.19f, 0.04f), Mat("bar_border"));
+            // no border: gray track + coloured fill — thin boxes (visible from any angle), sized for battle distance
             Part(bar.transform, "Bg", PrimitiveType.Cube, new Vector3(0f, 0f, 0.002f), new Vector3(barW, 0.13f, 0.045f), Mat("bar_bg"));
             Part(bar.transform, "Fg", PrimitiveType.Cube, new Vector3(0f, 0f, 0.004f), new Vector3(barW - 0.05f, 0.085f, 0.05f), Mat("bar_fg"));
 

@@ -111,8 +111,7 @@ namespace PirateRoyale.View
             }
             for (int i = _barGroup.childCount - 1; i >= 0; i--) Destroy(_barGroup.GetChild(i).gameObject);
             _barGroup.localPosition = new Vector3(0f, barY, 0f);
-            // slim dark outline (2px-equivalent), light gray track, fill inset with even padding
-            BarBox(_barGroup, "Border", Vector3.zero, new Vector3(barW + 0.035f, 0.135f, 0.04f), BarMat(ref s_barBorderMat, new Color(0.09f, 0.1f, 0.12f)));
+            // no border: light gray track with fill inset by even padding
             BarBox(_barGroup, "Bg", new Vector3(0f, 0f, 0.002f), new Vector3(barW, 0.1f, 0.045f), BarMat(ref s_barBgMat, new Color(0.55f, 0.57f, 0.6f)));
             var fg = BarBox(_barGroup, "Fg", new Vector3(0f, 0f, 0.004f), new Vector3(barW - 0.055f, 0.068f, 0.05f), BarMat(ref s_barFgMat, Color.white));
             _fg = fg.transform;

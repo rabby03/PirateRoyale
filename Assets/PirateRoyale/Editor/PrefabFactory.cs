@@ -29,13 +29,16 @@ namespace PirateRoyale.EditorTools
 {
             string path = $"{MatDir}/{name}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var wantedShader = Shader.Find(unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             if (mat == null)
             {
-                var shader = Shader.Find(unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                mat = new Material(shader) { name = name };
+                mat = new Material(wantedShader) { name = name };
                 AssetDatabase.CreateAsset(mat, path);
             }
-            mat.SetColor("_Color", color);
+            else if (wantedShader != null && mat.shader != wantedShader) mat.shader = wantedShader;
+            // URP Lit/Unlit use _BaseColor (not _Color) — set both so colors actually land.
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
             if (color.a < 1f || transparent)
             {
                 mat.SetFloat("_Surface", 1f);
@@ -53,9 +56,13 @@ namespace PirateRoyale.EditorTools
         public static void BuildMaterials()
         {
             Mats.Clear();
-            GetOrCreateMat("water", new Color(0.035f, 0.29f, 0.45f));
-            GetOrCreateMat("water_band", new Color(0.73f, 0.9f, 0.99f, 0.16f), true, true);
-            GetOrCreateMat("sand", new Color(0.84f, 0.69f, 0.4f));
+            GetOrCreateMat("water", new Color(0.02f, 0.55f, 0.74f), false, true);
+            GetOrCreateMat("water_band", new Color(0.75f, 0.95f, 1f, 0.18f), true, true);
+            GetOrCreateMat("sand", new Color(0.93f, 0.8f, 0.52f), false, true);
+            GetOrCreateMat("wood", new Color(0.52f, 0.34f, 0.17f));
+            GetOrCreateMat("iron", new Color(0.22f, 0.23f, 0.26f));
+            GetOrCreateMat("rock", new Color(0.47f, 0.5f, 0.55f));
+            GetOrCreateMat("rock_dark", new Color(0.36f, 0.38f, 0.42f));
             GetOrCreateMat("foam", new Color(0.95f, 0.99f, 1f, 0.5f), true, true);
             GetOrCreateMat("trunk", new Color(0.42f, 0.28f, 0.16f));
             GetOrCreateMat("leaf", new Color(0.16f, 0.55f, 0.28f));
@@ -163,6 +170,15 @@ namespace PirateRoyale.EditorTools
             return go;
         }
 
+        /// <summary>White skull emblem (head + jaw + dark eyes) on the front (+Z) of a sail, like the reference ships.</summary>
+        private static void AddSkullEmblem(Transform parent, float x, float y, float z, float s)
+        {
+            Part(parent, "FixedPart_SkullHead", PrimitiveType.Sphere, new Vector3(x, y + 0.04f * s, z), new Vector3(0.2f * s, 0.18f * s, 0.05f * s), Mat("sail"));
+            Part(parent, "FixedPart_SkullJaw", PrimitiveType.Cube, new Vector3(x, y - 0.09f * s, z), new Vector3(0.13f * s, 0.09f * s, 0.05f * s), Mat("sail"));
+            Part(parent, "FixedPart_SkullEyeL", PrimitiveType.Sphere, new Vector3(x - 0.05f * s, y + 0.05f * s, z + 0.02f * s), Vector3.one * 0.045f * s, Mat("iron"));
+            Part(parent, "FixedPart_SkullEyeR", PrimitiveType.Sphere, new Vector3(x + 0.05f * s, y + 0.05f * s, z + 0.02f * s), Vector3.one * 0.045f * s, Mat("iron"));
+        }
+
         private static void AddBarAndLabel(GameObject root, float barY, TMP_FontAsset font)
         {
             var bar = new GameObject("BarGroup");
@@ -221,12 +237,14 @@ namespace PirateRoyale.EditorTools
 
             if (isShipCard)
             {
-                Part(t, "BodyPart_Hull", PrimitiveType.Cube, new Vector3(0, 0.18f, 0), new Vector3(0.46f, 0.24f, 1.0f), tint);
-                ConePart(t, "BodyPart_Bow", new Vector3(0, 0.2f, 0.62f), new Vector3(0.34f, 0.3f, 0.34f), tint, new Vector3(90f, 0, 0));
+                Part(t, "FixedPart_Hull", PrimitiveType.Cube, new Vector3(0, 0.18f, 0), new Vector3(0.46f, 0.24f, 1.0f), Mat("wood"));
+                ConePart(t, "FixedPart_Bow", new Vector3(0, 0.2f, 0.62f), new Vector3(0.34f, 0.3f, 0.34f), Mat("wood"), new Vector3(90f, 0, 0));
+                Part(t, "FixedPart_Trim", PrimitiveType.Cube, new Vector3(0, 0.32f, 0.1f), new Vector3(0.5f, 0.05f, 0.9f), Mat("gold"));
                 Part(t, "FixedPart_Mast", PrimitiveType.Cylinder, new Vector3(0, 0.65f, -0.05f), new Vector3(0.05f, 0.7f, 0.05f), Mat("trunk"));
-                Part(t, "FixedPart_Sail", PrimitiveType.Cube, new Vector3(0, 0.72f, -0.02f), new Vector3(0.44f, 0.52f, 0.02f), Mat("sail"));
-                Part(t, "BodyPart_CannonL", PrimitiveType.Sphere, new Vector3(-0.28f, 0.22f, 0.1f), Vector3.one * 0.11f, tint);
-                Part(t, "BodyPart_CannonR", PrimitiveType.Sphere, new Vector3(0.28f, 0.22f, 0.1f), Vector3.one * 0.11f, tint);
+                Part(t, "BodyPart_Sail", PrimitiveType.Cube, new Vector3(0, 0.72f, -0.02f), new Vector3(0.44f, 0.52f, 0.02f), tint);
+                AddSkullEmblem(t, 0f, 0.72f, 0.005f, 1f);
+                Part(t, "FixedPart_CannonL", PrimitiveType.Sphere, new Vector3(-0.28f, 0.22f, 0.1f), Vector3.one * 0.11f, Mat("iron"));
+                Part(t, "FixedPart_CannonR", PrimitiveType.Sphere, new Vector3(0.28f, 0.22f, 0.1f), Vector3.one * 0.11f, Mat("iron"));
                 if (def.Id == "powder_barge")
                     Part(t, "BodyPart_Barrels", PrimitiveType.Cylinder, new Vector3(0, 0.38f, -0.2f), new Vector3(0.3f, 0.25f, 0.3f), Mat("gold"));
             }
@@ -296,14 +314,21 @@ namespace PirateRoyale.EditorTools
             var root = NewUnitRoot(key, 1.2f, 1.8f, king ? 0.75f : 0.6f, ringMesh);
             var tint = Mat("unit_tint");
             var gold = Mat("gold");
-            Part(root.transform, "BodyPart_Hull", PrimitiveType.Cube, new Vector3(0, 0.26f, 0), new Vector3(king ? 0.7f : 0.55f, 0.36f, king ? 1.5f : 1.2f), tint);
-            ConePart(root.transform, "BodyPart_Bow", new Vector3(0, 0.28f, king ? 0.92f : 0.74f), new Vector3(0.5f, 0.45f, 0.5f), tint, new Vector3(90f, 0, 0));
+            Part(root.transform, "FixedPart_Hull", PrimitiveType.Cube, new Vector3(0, 0.26f, 0), new Vector3(king ? 0.7f : 0.55f, 0.36f, king ? 1.5f : 1.2f), Mat("wood"));
+            ConePart(root.transform, "FixedPart_Bow", new Vector3(0, 0.28f, king ? 0.92f : 0.74f), new Vector3(0.5f, 0.45f, 0.5f), Mat("wood"), new Vector3(90f, 0, 0));
+            Part(root.transform, "FixedPart_Trim", PrimitiveType.Cube, new Vector3(0, 0.46f, 0.05f), new Vector3(king ? 0.74f : 0.59f, 0.06f, king ? 1.4f : 1.1f), Mat("gold"));
             Part(root.transform, "FixedPart_Mast", PrimitiveType.Cylinder, new Vector3(0, 1.0f, -0.1f), new Vector3(0.07f, 1.1f, 0.07f), Mat("trunk"));
-            Part(root.transform, "FixedPart_Sail", PrimitiveType.Cube, new Vector3(0, 1.1f, -0.05f), new Vector3(0.65f, 0.75f, 0.03f), Mat("sail"));
-            Part(root.transform, "BodyPart_TurretL", PrimitiveType.Sphere, new Vector3(-0.42f, 0.3f, 0.2f), Vector3.one * 0.16f, tint);
-            Part(root.transform, "BodyPart_TurretR", PrimitiveType.Sphere, new Vector3(0.42f, 0.3f, 0.2f), Vector3.one * 0.16f, tint);
+            Part(root.transform, "BodyPart_Sail", PrimitiveType.Cube, new Vector3(0, 1.1f, -0.05f), new Vector3(0.65f, 0.75f, 0.03f), tint);
+            AddSkullEmblem(root.transform, 0f, 1.1f, -0.03f, king ? 1.5f : 1.2f);
+            Part(root.transform, "FixedPart_TurretL", PrimitiveType.Sphere, new Vector3(king ? -0.42f : -0.33f, 0.32f, 0.25f), Vector3.one * 0.18f, Mat("iron"));
+            Part(root.transform, "FixedPart_TurretR", PrimitiveType.Sphere, new Vector3(king ? 0.42f : 0.33f, 0.32f, 0.25f), Vector3.one * 0.18f, Mat("iron"));
+            Part(root.transform, "FixedPart_BowCannon", PrimitiveType.Cylinder, new Vector3(0, 0.42f, 0.55f), new Vector3(0.14f, 0.4f, 0.14f), Mat("iron"), new Vector3(90f, 0, 0));
             if (king)
             {
+                // captain figure behind the sail (team-tinted like the reference king ships)
+                Part(root.transform, "BodyPart_Captain", PrimitiveType.Capsule, new Vector3(0, 0.78f, -0.38f), new Vector3(0.34f, 0.42f, 0.3f), tint);
+                Part(root.transform, "BodyPart_CaptainHead", PrimitiveType.Sphere, new Vector3(0, 1.18f, -0.38f), Vector3.one * 0.24f, tint);
+                Part(root.transform, "FixedPart_CaptainHat", PrimitiveType.Cylinder, new Vector3(0, 1.34f, -0.38f), new Vector3(0.34f, 0.08f, 0.34f), Mat("iron"));
                 Part(root.transform, "FixedPart_CrownBase", PrimitiveType.Cylinder, new Vector3(0, 1.62f, -0.1f), new Vector3(0.34f, 0.12f, 0.34f), gold);
                 for (int i = 0; i < 4; i++)
                 {

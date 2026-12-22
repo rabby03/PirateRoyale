@@ -56,20 +56,22 @@ namespace PirateRoyale.UI
             trt.anchorMin = new Vector2(0f, 1f); trt.anchorMax = new Vector2(1f, 1f); trt.pivot = new Vector2(0.5f, 1f);
             trt.offsetMin = new Vector2(0f, -100f); trt.offsetMax = new Vector2(0f, 0f);
 
-            _enemyCrowns = Pill(top.transform, 90f, "0", new Color(0.99f, 0.64f, 0.69f), "Enemy");
-            _timerText = Pill(top.transform, 320f, "3:00", UIFactory.GoldLight, "");
-            _modeBadge = Pill(top.transform, 540f, "Tilt", UIFactory.Muted, "");
-            _playerCrowns = Pill(top.transform, 740f, "0", UIFactory.PlayerBlue, "You");
+            // left pills (centres within 1080 width): Enemy | Timer | You | mode
+            _enemyCrowns = Pill(top.transform, 100f, 176f, "0", new Color(0.99f, 0.64f, 0.69f), "Enemy");
+            _timerText = Pill(top.transform, 278f, 168f, "3:00", UIFactory.GoldLight, "");
+            _playerCrowns = Pill(top.transform, 448f, 164f, "0", UIFactory.PlayerBlue, "You");
+            _modeBadge = Pill(top.transform, 578f, 112f, "Tilt", UIFactory.Muted, "");
 
-            _camBtn = SmallBtn(top.transform, 880f, "Top");
+            // right buttons anchored to the right edge (centres from right): Top | 1x | II | Snd | Exit
+            _camBtn = SmallBtnR(top.transform, 432f, 104f, "Top");
             _camBtn.onClick.AddListener(() => { _gm.Controller.ToggleCamera(); _modeBadge.text = _gm.Controller.CameraRigComp != null && _gm.Controller.CameraRigComp.TopMode ? "Top" : "Tilt"; _camBtn.GetComponentInChildren<TextMeshProUGUI>().text = _gm.Controller.CameraRigComp != null && _gm.Controller.CameraRigComp.TopMode ? "2.5D" : "Top"; });
-            _speedBtn = SmallBtn(top.transform, 980f, "1x");
+            _speedBtn = SmallBtnR(top.transform, 322f, 80f, "1x");
             _speedBtn.onClick.AddListener(() => { _gm.Controller.ToggleSpeed(); _speedBtn.GetComponentInChildren<TextMeshProUGUI>().text = _gm.Controller.Speed + "x"; });
-            _pauseBtn = SmallBtn(top.transform, 1060f, "II");
+            _pauseBtn = SmallBtnR(top.transform, 234f, 80f, "II");
             _pauseBtn.onClick.AddListener(() => { _gm.Controller.TogglePause(); _pauseBtn.GetComponentInChildren<TextMeshProUGUI>().text = _gm.Controller.Paused ? ">" : "II"; _pauseBtn.image.color = _gm.Controller.Paused ? UIFactory.Ok : new Color(0.04f, 0.13f, 0.2f); });
-            _soundBtn = SmallBtn(top.transform, 1140f, "Snd");
+            _soundBtn = SmallBtnR(top.transform, 146f, 80f, "Snd");
             _soundBtn.onClick.AddListener(() => { bool m = _gm.Audio.ToggleMute(); _soundBtn.GetComponentInChildren<TextMeshProUGUI>().text = m ? "Mute" : "Snd"; });
-            var retreat = SmallBtn(top.transform, 1220f, "Exit");
+            var retreat = SmallBtnR(top.transform, 58f, 104f, "Exit");
             retreat.onClick.AddListener(() => _gm.Controller.ExitToHub());
 
             var hintGo = UIFactory.Rect(transform, "TerrainHint");
@@ -85,10 +87,12 @@ namespace PirateRoyale.UI
             _toast = UIFactory.Text(toastGo.transform, "", 32f, UIFactory.GoldLight);
             UIFactory.Full(_toast.gameObject);
             _toast.color = new Color(_toast.color.r, _toast.color.g, _toast.color.b, 0f);
+            toastGo.SetActive(false); // show on demand only (no empty dark bar)
 
-            // ticker bottom-left above hand dock
+            // ticker bottom-left above hand dock (pivot at bottom-left so it never overlaps the dock)
             var tickerGo = UIFactory.Rect(transform, "Ticker");
-            UIFactory.Anchored(tickerGo, 16f, 340f, 760f, 110f, new Vector2(0f, 0f));
+            UIFactory.Anchored(tickerGo, 16f, 344f, 700f, 104f, new Vector2(0f, 0f));
+            UIFactory.Rt(tickerGo).pivot = new Vector2(0f, 0f);
             var tv = tickerGo.AddComponent<VerticalLayoutGroup>();
             tv.spacing = 6f; tv.childAlignment = TextAnchor.LowerLeft; tv.childForceExpandWidth = true; tv.childForceExpandHeight = false;
             _ticker1 = TickerLine(tickerGo.transform);
@@ -99,20 +103,20 @@ namespace PirateRoyale.UI
             gameObject.SetActive(false);
         }
 
-        private TextMeshProUGUI Pill(Transform parent, float x, string txt, Color c, string prefix)
+        private TextMeshProUGUI Pill(Transform parent, float centerX, float w, string txt, Color c, string prefix)
         {
             var go = UIFactory.Rect(parent, "Pill");
             UIFactory.Image(go, new Color(0.06f, 0.17f, 0.255f, 0.9f));
-            UIFactory.Anchored(go, x, 0f, 200f, 60f, new Vector2(0f, 0.5f));
-            var t = UIFactory.Text(go.transform, prefix.Length > 0 ? prefix + " " + txt : txt, 32f, c);
+            UIFactory.Anchored(go, centerX, 0f, w, 60f, new Vector2(0f, 0.5f));
+            var t = UIFactory.Text(go.transform, prefix.Length > 0 ? prefix + " " + txt : txt, 30f, c);
             UIFactory.Full(t.gameObject);
             return t;
         }
 
-        private Button SmallBtn(Transform parent, float x, string label)
+        private Button SmallBtnR(Transform parent, float distFromRight, float w, string label)
         {
-            var b = UIFactory.Button(parent, label, new Color(0.04f, 0.13f, 0.2f), UIFactory.Muted, 26f);
-            UIFactory.Anchored(b.gameObject, x - 90f, 0f, 100f, 56f, new Vector2(0f, 0.5f));
+            var b = UIFactory.Button(parent, label, new Color(0.04f, 0.13f, 0.2f), UIFactory.Muted, 25f);
+            UIFactory.Anchored(b.gameObject, -distFromRight, 0f, w, 56f, new Vector2(1f, 0.5f));
             return b;
         }
 
@@ -224,6 +228,7 @@ namespace PirateRoyale.UI
 
         public void ShowToast(string msg)
         {
+            _toast.transform.parent.gameObject.SetActive(true);
             _toast.text = msg;
             _toastT = 1.5f;
         }
@@ -240,6 +245,7 @@ namespace PirateRoyale.UI
                 _toastT -= Time.unscaledDeltaTime;
                 float a = Mathf.Clamp01(_toastT / 0.4f);
                 _toast.color = new Color(_toast.color.r, _toast.color.g, _toast.color.b, a);
+                if (_toastT <= 0f) _toast.transform.parent.gameObject.SetActive(false);
             }
             if (_gm == null || _gm.Controller == null || _gm.Controller.Sim == null || !_gm.Controller.InBattle) return;
             var sim = _gm.Controller.Sim;

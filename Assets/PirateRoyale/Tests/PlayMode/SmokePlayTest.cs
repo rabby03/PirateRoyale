@@ -49,6 +49,10 @@ namespace PirateRoyale.PlayTests
             for (int i = 0; i < 30; i++) yield return null;
             Assert.That(bc.Sim.Over, Is.False);
 
+            // capture the rendered battle view for visual verification
+            ScreenCapture.CaptureScreenshot("/tmp/opencode/battle_shot.png");
+            yield return new WaitForSecondsRealtime(1f);
+
             // sink the enemy king -> match ends -> end modal -> Harbor returns to hub
             var enemyKing = bc.Sim.Entities.Find(e => e.IsShip && e.Role == PirateRoyale.Data.UnitRole.King && e.Side == PirateRoyale.Data.Side.Enemy);
             bc.Sim.ApplyDamage(PirateRoyale.Data.Side.Player, enemyKing, 999999f);

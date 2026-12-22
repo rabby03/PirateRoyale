@@ -393,7 +393,7 @@ namespace PirateRoyale.EditorTools
             var arenaGo = new GameObject("Arena");
             var arena = arenaGo.AddComponent<ArenaView>();
             var water = PrefabFactory.Mat("water");
-            Prim("Water", PrimitiveType.Plane, Vector3.zero, new Vector3(9f, 1f, 14f), water, arenaGo.transform);
+            Prim("Water", PrimitiveType.Plane, Vector3.zero, new Vector3(13f, 1f, 19f), water, arenaGo.transform);
             var bands = new GameObject("WaterBands"); bands.transform.SetParent(arenaGo.transform, false);
             for (int i = 0; i < 12; i++)
             {
@@ -402,7 +402,22 @@ namespace PirateRoyale.EditorTools
             }
             arena.waterBandsRoot = bands.transform;
 
-            Prim("Island", PrimitiveType.Cylinder, new Vector3(0, 0.035f, 0), new Vector3(2.1f, 0.07f, 1.16f), PrefabFactory.Mat("sand"), arenaGo.transform);
+            Prim("Island", PrimitiveType.Cylinder, new Vector3(0, 0.045f, 0), new Vector3(2.7f, 0.09f, 1.5f), PrefabFactory.Mat("sand"), arenaGo.transform);
+            // rocks ringing the island + barrels + grass tufts (visual dressing like the reference)
+            for (int i = 0; i < 10; i++)
+            {
+                float a = i / 10f * Mathf.PI * 2f + 0.25f;
+                var rp = new Vector3(Mathf.Cos(a) * 1.25f, 0.08f, Mathf.Sin(a) * 0.68f);
+                float rs = 0.22f + (i % 3) * 0.09f;
+                Prim("IslandRock" + i, PrimitiveType.Sphere, rp, new Vector3(rs * 1.5f, rs * 0.9f, rs * 1.3f), PrefabFactory.Mat(i % 2 == 0 ? "rock" : "rock_dark"), arenaGo.transform);
+            }
+            Prim("IslandBarrel1", PrimitiveType.Cylinder, new Vector3(-0.55f, 0.2f, 0.28f), new Vector3(0.2f, 0.35f, 0.2f), PrefabFactory.Mat("wood"), arenaGo.transform);
+            Prim("IslandBarrel2", PrimitiveType.Cylinder, new Vector3(0.72f, 0.2f, -0.3f), new Vector3(0.2f, 0.35f, 0.2f), PrefabFactory.Mat("wood"), arenaGo.transform);
+            for (int i = 0; i < 6; i++)
+            {
+                float gx = -1.0f + i * 0.42f;
+                Prim("Grass" + i, PrimitiveType.Sphere, new Vector3(gx, 0.15f, (i % 2 == 0 ? 0.42f : -0.42f)), new Vector3(0.18f, 0.3f, 0.18f), PrefabFactory.Mat("leaf"), arenaGo.transform);
+            }
             var ringMesh = AssetDatabase.LoadAssetAtPath<Mesh>($"{Root}/Prefabs/Fx/RingMesh.asset");
             var foam = new GameObject("IslandFoam"); foam.transform.SetParent(arenaGo.transform, false);
             foam.transform.localPosition = new Vector3(0, 0.05f, 0); foam.transform.localScale = new Vector3(1.18f, 1f, 0.66f);
@@ -426,6 +441,32 @@ namespace PirateRoyale.EditorTools
 
             arena.palmLeft = MakePalm("PalmLeft", new Vector3(-0.68f, 0.06f, 0.05f), PrefabFactory.Mat("trunk"), PrefabFactory.Mat("leaf"), arenaGo.transform);
             arena.palmRight = MakePalm("PalmRight", new Vector3(0.68f, 0.06f, -0.05f), PrefabFactory.Mat("trunk"), PrefabFactory.Mat("leaf"), arenaGo.transform);
+            MakePalm("PalmIsland3", new Vector3(-1.15f, 0.06f, -0.3f), PrefabFactory.Mat("trunk"), PrefabFactory.Mat("leaf"), arenaGo.transform);
+            MakePalm("PalmIsland4", new Vector3(1.15f, 0.06f, 0.3f), PrefabFactory.Mat("trunk"), PrefabFactory.Mat("leaf"), arenaGo.transform);
+
+            // rocky side borders with palms/barrels + corner docks (matches reference framing)
+            float[] sideZ = { -5.6f, -3.4f, -1.2f, 1.2f, 3.4f, 5.6f };
+            for (int s = -1; s <= 1; s += 2)
+            {
+                for (int i = 0; i < sideZ.Length; i++)
+                {
+                    float zz = sideZ[i] + (i % 2 == 0 ? 0.25f : -0.2f);
+                    float xx = s * (4.35f + (i % 3) * 0.22f);
+                    float rs = 0.75f + (i % 3) * 0.28f;
+                    Prim($"Cliff{s}_{i}", PrimitiveType.Sphere, new Vector3(xx, 0.1f, zz), new Vector3(rs * 1.4f, rs * 0.75f, rs * 1.5f), PrefabFactory.Mat(i % 2 == 0 ? "rock" : "rock_dark"), arenaGo.transform);
+                    if (i % 2 == 0)
+                        Prim($"CliffTop{s}_{i}", PrimitiveType.Sphere, new Vector3(xx - s * 0.25f, 0.42f, zz + 0.3f), new Vector3(rs * 0.9f, rs * 0.55f, rs * 0.9f), PrefabFactory.Mat("rock"), arenaGo.transform);
+                    if (i % 3 == 1)
+                        MakePalm($"SidePalm{s}_{i}", new Vector3(xx - s * 0.35f, 0.35f, zz - 0.4f), PrefabFactory.Mat("trunk"), PrefabFactory.Mat("leaf"), arenaGo.transform);
+                    if (i % 3 == 2)
+                        Prim($"SideBarrel{s}_{i}", PrimitiveType.Cylinder, new Vector3(xx - s * 0.5f, 0.45f, zz + 0.45f), new Vector3(0.26f, 0.45f, 0.26f), PrefabFactory.Mat("wood"), arenaGo.transform);
+                }
+                // wooden dock planks near each corner
+                var dock1 = Prim($"Dock{s}A", PrimitiveType.Cube, new Vector3(s * 3.5f, 0.12f, -6.1f), new Vector3(1.7f, 0.1f, 0.8f), PrefabFactory.Mat("wood"), arenaGo.transform);
+                dock1.transform.localRotation = Quaternion.Euler(0f, s * 12f, 0f);
+                var dock2 = Prim($"Dock{s}B", PrimitiveType.Cube, new Vector3(s * 3.5f, 0.12f, 6.1f), new Vector3(1.7f, 0.1f, 0.8f), PrefabFactory.Mat("wood"), arenaGo.transform);
+                dock2.transform.localRotation = Quaternion.Euler(0f, -s * 12f, 0f);
+            }
 
             var placement = new GameObject("PlacementRing"); placement.transform.SetParent(arenaGo.transform, false);
             var pmf = placement.AddComponent<MeshFilter>(); pmf.sharedMesh = ringMesh;

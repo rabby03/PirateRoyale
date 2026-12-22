@@ -518,8 +518,8 @@ namespace PirateRoyale.EditorTools
             // battle views clone these children at runtime). Edit these in the Scene view to swap models.
             var templatesRoot = new GameObject("ShipTemplates");
             templatesRoot.transform.SetParent(arenaGo.transform, false);
-            var playerKingT = MakeShipTemplate("PlayerKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, -5.4f), 0f, templatesRoot.transform, "Assets/Models/BlueKing.fbx", 1.9f);
-            var enemyKingT = MakeShipTemplate("EnemyKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, 5.4f), 180f, templatesRoot.transform, "Assets/Models/RedKing.fbx", 1.9f);
+            var playerKingT = MakeShipTemplate("PlayerKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, -5.4f), 0f, templatesRoot.transform, "Assets/Models/BlueKing.fbx", 2.2f);
+            var enemyKingT = MakeShipTemplate("EnemyKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, 5.4f), 180f, templatesRoot.transform, "Assets/Models/RedKing.fbx", 2.2f);
             var playerFlankLT = MakeShipTemplate("PlayerFlankL", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(-2.45f, 0.05f, -4.55f), 0f, templatesRoot.transform);
             var playerFlankRT = MakeShipTemplate("PlayerFlankR", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(2.45f, 0.05f, -4.55f), 0f, templatesRoot.transform);
             var enemyFlankLT = MakeShipTemplate("EnemyFlankL", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(-2.45f, 0.05f, 4.55f), 180f, templatesRoot.transform);

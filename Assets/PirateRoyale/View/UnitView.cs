@@ -173,7 +173,13 @@ namespace PirateRoyale.View
                     bool isFlag = n.IndexOf("Pennant", System.StringComparison.OrdinalIgnoreCase) >= 0
                         || (n.IndexOf("Flag", System.StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("Flagship", System.StringComparison.OrdinalIgnoreCase) < 0);
                     if (isFlag && team != null) r.sharedMaterial = team;
-                    else if (isSail && !MaterialHasTexture(r.sharedMaterial)) r.sharedMaterial = SailMat(e.Side == Side.Player);
+                    else if (isSail)
+                    {
+                        // FBX sail slots often carry a plain gold/white material (no usable texture) — that
+                        // orange/gold wash is what we must remove. Keep only builder-baked textured mats.
+                        bool builderTextured = r.sharedMaterial != null && r.sharedMaterial.name.Contains("SailMat");
+                        if (!builderTextured) r.sharedMaterial = SailMat(e.Side == Side.Player);
+                    }
                     continue;
                 }
                 if (n.Contains("Hull") || n.Contains("Bow")) { r.sharedMaterial = wood; if (hull == null) hull = r.transform; }

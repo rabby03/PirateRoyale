@@ -21,7 +21,56 @@ namespace PirateRoyale.View
         private float _baseBarY = 0.85f;
         private float _fgFullW = 0.34f;
 
+        private bool _barBuilt;
+        private static Material s_barBorderMat, s_barBgMat, s_barFgMat;
+
         private void Awake() => Collect();
+
+        private static Material BarMat(ref Material slot, Color c)
+        {
+            if (slot != null) return slot;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            slot = new Material(sh);
+            if (slot.HasProperty("_BaseColor")) slot.SetColor("_BaseColor", c);
+            if (slot.HasProperty("_Color")) slot.SetColor("_Color", c);
+            if (slot.HasProperty("_Cull")) slot.SetInt("_Cull", 0);
+            return slot;
+        }
+
+        private static GameObject BarBox(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = scale;
+            var col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            var r = go.GetComponent<Renderer>();
+            if (r != null) r.sharedMaterial = mat;
+            return go;
+        }
+
+        /// <summary>Builds fresh box health bars at runtime (works even before prefabs are regenerated).</summary>
+        private void EnsureBar(float barW, float barY)
+        {
+            if (_barBuilt) return;
+            _barBuilt = true;
+            if (_barGroup == null)
+            {
+                var go = new GameObject("BarGroup");
+                go.transform.SetParent(transform, false);
+                _barGroup = go.transform;
+            }
+            for (int i = _barGroup.childCount - 1; i >= 0; i--) Destroy(_barGroup.GetChild(i).gameObject);
+            _barGroup.localPosition = new Vector3(0f, barY, 0f);
+            BarBox(_barGroup, "Border", Vector3.zero, new Vector3(barW + 0.07f, 0.19f, 0.04f), BarMat(ref s_barBorderMat, new Color(0.04f, 0.04f, 0.05f)));
+            BarBox(_barGroup, "Bg", new Vector3(0f, 0f, 0.002f), new Vector3(barW, 0.13f, 0.045f), BarMat(ref s_barBgMat, new Color(0.42f, 0.44f, 0.47f)));
+            var fg = BarBox(_barGroup, "Fg", new Vector3(0f, 0f, 0.004f), new Vector3(barW - 0.05f, 0.085f, 0.05f), BarMat(ref s_barFgMat, Color.white));
+            _fg = fg.transform;
+            _fgFullW = barW - 0.05f;
+            _barGroup.gameObject.SetActive(true);
+        }
 
         private void Collect()
         {
@@ -58,6 +107,14 @@ namespace PirateRoyale.View
         public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat)
         {
             Collect();
+            float barW = e.Role == UnitRole.King ? 0.9f : e.IsShip ? 0.75f : e.Role == UnitRole.Ship ? 0.8f : e.Role == UnitRole.Tank ? 0.65f : 0.55f;
+            float barY = e.Role == UnitRole.King ? 2.4f : e.IsShip ? 2.3f : e.Role == UnitRole.Ship ? 1.6f : e.Role == UnitRole.Building ? 1.3f : e.Role == UnitRole.Tank ? 1.5f : 1.2f;
+            EnsureBar(barW, barY);
+            if (_label != null)
+            {
+                _label.transform.localPosition = new Vector3(0f, barY + 0.32f, 0f);
+                _label.transform.localScale = Vector3.one * 0.006f;
+            }
             EntityId = e.Id;
             PrefabKey = e.IsShip ? e.CardId : e.CardId;
             var mat = e.Side == Side.Player ? playerMat : enemyMat;
@@ -119,7 +176,8 @@ namespace PirateRoyale.View
             var billboardCam = cam != null ? cam : Camera.main;
             if (_barGroup != null)
             {
-                _barGroup.rotation = billboardCam != null ? billboardCam.transform.rotation : Quaternion.Euler(-50f, 0f, 0f);
+                if (billboardCam != null) _barGroup.LookAt(billboardCam.transform.position);
+                else _barGroup.rotation = Quaternion.Euler(-50f, 0f, 0f);
                 float pct = e.MaxHp > 0f ? Mathf.Clamp01(e.Hp / e.MaxHp) : 0f;
                 if (_fg != null)
                 {
@@ -134,7 +192,7 @@ namespace PirateRoyale.View
             }
             if (_label != null && billboardCam != null)
             {
-                _label.transform.rotation = billboardCam.transform.rotation;
+                _label.transform.LookAt(billboardCam.transform.position);
             }
         }
     }

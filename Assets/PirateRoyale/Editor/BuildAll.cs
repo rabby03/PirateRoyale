@@ -396,7 +396,35 @@ namespace PirateRoyale.EditorTools
 
         /// <summary>Creates an editable ship template in the scene: unpacked ship prefab body parts only
         /// (no shadow/ring/bar/label/UnitView), placed/rotated at its spawn point, root inactive for editing.</summary>
-        private static Transform MakeShipTemplate(string name, string prefabPath, Vector3 pos, float yawDeg, Transform parent, string modelPath = null, float targetLen = 1.9f)
+        private static Material SailTextureMaterial(string texPrefix, string kind)
+        {
+            // Optional real textures dropped in Assets/Models/Textures (e.g. unpacked from Blender):
+            // first file matching "{prefix}*{kind}*" (png/jpg/tga) becomes the sail/flag material map.
+            string dir = "Assets/Models/Textures";
+            if (!AssetDatabase.IsValidFolder(dir)) return null;
+            foreach (string f in Directory.GetFiles(dir, texPrefix + "*" + kind + "*.*"))
+            {
+                string ext = Path.GetExtension(f).ToLowerInvariant().Replace("\\", "/");
+                if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".tga") continue;
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(f.Replace("\\", "/"));
+                if (tex == null) continue;
+                string matPath = $"Assets/Models/Materials/{texPrefix}{kind}Mat.mat";
+                if (!AssetDatabase.IsValidFolder("Assets/Models/Materials")) AssetDatabase.CreateFolder("Assets/Models", "Materials");
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                if (mat == null) { mat = new Material(sh); AssetDatabase.CreateAsset(mat, matPath); }
+                else if (mat.shader != sh) mat.shader = sh;
+                if (mat.HasProperty("_BaseColorMap")) mat.SetTexture("_BaseColorMap", tex);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+                EditorUtility.SetDirty(mat);
+                return mat;
+            }
+            return null;
+        }
+
+        private static Transform MakeShipTemplate(string name, string prefabPath, Vector3 pos, float yawDeg, Transform parent, string modelPath = null, float targetLen = 1.9f, string texPrefix = null)
         {
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
@@ -408,6 +436,24 @@ namespace PirateRoyale.EditorTools
                 // Seed the template with the user's model (fitted by bounds); fully editable in the scene afterwards.
                 var holder = new GameObject("ShipModel");
                 var inst = (GameObject)PrefabUtility.InstantiatePrefab(model, holder.transform);
+                // Apply the model's real sail/flag textures when unpacked texture files are present in the project.
+                if (!string.IsNullOrEmpty(texPrefix))
+                {
+                    var sailMat = SailTextureMaterial(texPrefix, "Sail");
+                    var flagMat = SailTextureMaterial(texPrefix, "Flag");
+                    if (sailMat != null || flagMat != null)
+                    {
+                        foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+                        {
+                            string n = r.transform.name;
+                            bool isSail = n.IndexOf("Sail", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                            bool isFlag = n.IndexOf("Pennant", System.StringComparison.OrdinalIgnoreCase) >= 0
+                                || (n.IndexOf("Flag", System.StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("Flagship", System.StringComparison.OrdinalIgnoreCase) < 0);
+                            if (isSail && sailMat != null) r.sharedMaterial = sailMat;
+                            else if (isFlag && flagMat != null) r.sharedMaterial = flagMat;
+                        }
+                    }
+                }
                 var bounds = default(Bounds); bool has = false;
                 foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
                 {
@@ -540,8 +586,8 @@ namespace PirateRoyale.EditorTools
             // battle views clone these children at runtime). Edit these in the Scene view to swap models.
             var templatesRoot = new GameObject("ShipTemplates");
             templatesRoot.transform.SetParent(arenaGo.transform, false);
-            var playerKingT = MakeShipTemplate("PlayerKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, -5.4f), 0f, templatesRoot.transform, "Assets/Models/BlueKing.fbx", 2.2f);
-            var enemyKingT = MakeShipTemplate("EnemyKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, 5.4f), 180f, templatesRoot.transform, "Assets/Models/RedKing.fbx", 2.2f);
+            var playerKingT = MakeShipTemplate("PlayerKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, -5.4f), 0f, templatesRoot.transform, "Assets/Models/BlueKing.fbx", 2.2f, "Blue");
+            var enemyKingT = MakeShipTemplate("EnemyKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, 5.4f), 180f, templatesRoot.transform, "Assets/Models/RedKing.fbx", 2.2f, "Red");
             var playerFlankLT = MakeShipTemplate("PlayerFlankL", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(-2.45f, 0.05f, -4.55f), 0f, templatesRoot.transform);
             var playerFlankRT = MakeShipTemplate("PlayerFlankR", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(2.45f, 0.05f, -4.55f), 0f, templatesRoot.transform);
             var enemyFlankLT = MakeShipTemplate("EnemyFlankL", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(-2.45f, 0.05f, 4.55f), 180f, templatesRoot.transform);

@@ -23,6 +23,7 @@ namespace PirateRoyale.View
 
         private bool _modelTried;
         private bool _barBuilt;
+        private static Material s_barBorderMat, s_barBgMat, s_barFgMat;
 
         /// <summary>King (middle) ships: instantiate the FBX pirate ship from Resources and hide the primitive parts.
         /// Works without a prefab rebuild; builder-made model prefabs (existing "Model" holder) are detected and skipped.

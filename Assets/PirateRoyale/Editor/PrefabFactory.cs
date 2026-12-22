@@ -326,7 +326,7 @@ namespace PirateRoyale.EditorTools
         public const float ShipModelYawDeg = 0f;
 
         public static GameObject LoadShipModel(bool playerSide)
-            => AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Models/{(playerSide ? "PlayerPirateShip" : "EnemyPirateShip")}.fbx");
+            => AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Models/Resources/{(playerSide ? "PlayerPirateShip" : "EnemyPirateShip")}.fbx");
 
         /// <summary>Instantiates an FBX ship under root, scaled/centred by its renderer bounds; returns fitted height.</summary>
         public static float AddShipModel(Transform root, GameObject model, float targetLen)

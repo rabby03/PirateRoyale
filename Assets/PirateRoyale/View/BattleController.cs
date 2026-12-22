@@ -93,10 +93,10 @@ namespace PirateRoyale.View
             _views.Clear();
         }
 
-        private UnitView GetView(string key)
+        private UnitView GetView(string poolKey, string prefabKey)
         {
-            if (_pool.TryGetValue(key, out var q) && q.Count > 0) return q.Dequeue();
-            if (!_prefabs.TryGetValue(key, out var prefab)) { Debug.LogWarning($"Missing prefab for {key}"); return null; }
+            if (_pool.TryGetValue(poolKey, out var q) && q.Count > 0) return q.Dequeue();
+            if (!_prefabs.TryGetValue(prefabKey, out var prefab)) { Debug.LogWarning($"Missing prefab for {prefabKey}"); return null; }
             var go = Instantiate(prefab, Arena != null ? Arena.transform : transform);
             var v = go.GetComponent<UnitView>() ?? go.AddComponent<UnitView>();
             return v;
@@ -116,16 +116,18 @@ namespace PirateRoyale.View
         private UnitView EnsureView(Entity e)
         {
             if (_views.TryGetValue(e.Id, out var v)) return v;
-            string key = e.CardId;
+            string prefabKey = e.CardId;
+            string poolKey = e.CardId;
             if (e.IsShip || e.Role == UnitRole.Ship)
             {
-                string sideKey = e.CardId + (e.Side == Side.Player ? "_P" : "_E");
-                if (_prefabs.ContainsKey(sideKey)) key = sideKey;
+                string suffix = e.Side == Side.Player ? "_P" : "_E";
+                poolKey = e.CardId + suffix; // never reuse a view across sides (side-coloured models/health)
+                if (_prefabs.ContainsKey(e.CardId + suffix)) prefabKey = e.CardId + suffix;
             }
-            v = GetView(key);
+            v = GetView(poolKey, prefabKey);
             if (v == null) return null;
             var def = (e.CardId == "king_ship" || e.CardId == "flank_ship") ? null : CardDatabase.Get(e.CardId);
-            v.Bind(e, def, playerMat, enemyMat, ringPlayerMat, ringEnemyMat, key);
+            v.Bind(e, def, playerMat, enemyMat, ringPlayerMat, ringEnemyMat, poolKey);
             _views[e.Id] = v;
             return v;
         }

@@ -21,7 +21,42 @@ namespace PirateRoyale.View
         private float _baseBarY = 0.85f;
         private float _fgFullW = 0.34f;
 
+        private bool _modelTried;
         private bool _barBuilt;
+
+        /// <summary>King (middle) ships: instantiate the FBX pirate ship from Resources and hide the primitive parts.
+        /// Works without a prefab rebuild; builder-made model prefabs (existing "Model" holder) are detected and skipped.</summary>
+        private void EnsureKingModel(Entity e)
+        {
+            if (_modelTried) return;
+            _modelTried = true;
+            if (!(e.IsShip && e.Role == UnitRole.King)) return;
+            if (transform.Find("Model") != null) return;
+            string path = e.Side == Side.Player ? "Models/PlayerPirateShip" : "Models/EnemyPirateShip";
+            var model = Resources.Load<GameObject>(path);
+            if (model == null) return;
+            foreach (Transform child in transform)
+            {
+                string n = child.name;
+                if (n == "Shadow" || n == "Ring" || n == "BarGroup" || n == "Label") continue;
+                child.gameObject.SetActive(false);
+            }
+            var holder = new GameObject("Model");
+            holder.transform.SetParent(transform, false);
+            var inst = Instantiate(model, holder.transform);
+            inst.name = "ShipModel";
+            var bounds = default(Bounds); bool has = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
+            }
+            if (!has) return;
+            const float targetLen = 1.9f;
+            float len = Mathf.Max(bounds.size.x, bounds.size.z);
+            float sc = len > 0.001f ? targetLen / len : 1f;
+            inst.transform.localScale = Vector3.one * sc;
+            inst.transform.localPosition = new Vector3(-bounds.center.x * sc, -bounds.min.y * sc, -bounds.center.z * sc);
+        }
         private static Material s_barBorderMat, s_barBgMat, s_barFgMat;
 
         private void Awake() => Collect();
@@ -68,8 +103,10 @@ namespace PirateRoyale.View
             var gold = BarMat(ref s_goldMat, new Color(0.95f, 0.75f, 0.2f));
             var team = e.Side == Side.Player ? playerMat : enemyMat;
             Transform hull = null, sail = null;
+            var modelHolder = transform.Find("Model");
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
+                if (modelHolder != null && r.transform.IsChildOf(modelHolder)) continue; // keep FBX materials/colours
                 string n = r.transform.name;
                 if (n.Contains("Hull") || n.Contains("Bow")) { r.sharedMaterial = wood; if (hull == null) hull = r.transform; }
                 else if (n.Contains("Sail")) { if (team != null) r.sharedMaterial = team; sail = r.transform; }
@@ -184,6 +221,7 @@ namespace PirateRoyale.View
             float barW = e.Role == UnitRole.King ? 0.62f : e.IsShip ? 0.52f : e.Role == UnitRole.Ship ? 0.48f : e.Role == UnitRole.Building ? 0.55f : e.Role == UnitRole.Tank ? 0.5f : 0.42f;
             float barY = e.Role == UnitRole.King ? 2.18f : e.IsShip ? 2.08f : e.Role == UnitRole.Ship ? 1.38f : e.Role == UnitRole.Building ? 1.18f : e.Role == UnitRole.Tank ? 1.32f : 1.02f;
             EnsureBar(barW, barY);
+            EnsureKingModel(e);
             if (_label != null)
             {
                 _label.transform.localPosition = new Vector3(0f, barY + 0.24f, 0f);

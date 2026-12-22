@@ -89,12 +89,13 @@ namespace PirateRoyale.UI
             _toast.color = new Color(_toast.color.r, _toast.color.g, _toast.color.b, 0f);
             toastGo.SetActive(false); // show on demand only (no empty dark bar)
 
-            // ticker bottom-left above hand dock (pivot at bottom-left so it never overlaps the dock)
+            // combat ticker: both lines at the top-left, just below the top HUD bar
             var tickerGo = UIFactory.Rect(transform, "Ticker");
-            UIFactory.Anchored(tickerGo, 16f, 158f, 620f, 104f, new Vector2(0f, 0f));
-            UIFactory.Rt(tickerGo).pivot = new Vector2(0f, 0f);
+            var tkRt = UIFactory.Rt(tickerGo);
+            tkRt.anchorMin = new Vector2(0f, 1f); tkRt.anchorMax = new Vector2(0f, 1f); tkRt.pivot = new Vector2(0f, 1f);
+            tkRt.anchoredPosition = new Vector2(16f, -108f); tkRt.sizeDelta = new Vector2(620f, 104f);
             var tv = tickerGo.AddComponent<VerticalLayoutGroup>();
-            tv.spacing = 6f; tv.childAlignment = TextAnchor.LowerLeft; tv.childForceExpandWidth = true; tv.childForceExpandHeight = false;
+            tv.spacing = 6f; tv.childAlignment = TextAnchor.UpperLeft; tv.childForceExpandWidth = true; tv.childForceExpandHeight = false;
             _ticker1 = TickerLine(tickerGo.transform);
             _ticker2 = TickerLine(tickerGo.transform);
 
@@ -289,6 +290,8 @@ namespace PirateRoyale.UI
             var next = CardDatabase.Get(sim.NextCardId ?? sim.Hand[0]);
             _nextText.text = next.ShortLabel;
 
+            _ticker1.transform.parent.gameObject.SetActive(sim.Ticker.Count > 0);
+            _ticker2.transform.parent.gameObject.SetActive(sim.Ticker.Count > 1);
             if (sim.Ticker.Count > 0) _ticker1.text = sim.Ticker[0];
             if (sim.Ticker.Count > 1) _ticker2.text = sim.Ticker[1];
 

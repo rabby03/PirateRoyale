@@ -187,7 +187,11 @@ namespace PirateRoyale.View
                             bool isShipLike = isTower || ev.AttackerCardId == "pirate_ship" || ev.AttackerCardId == "powder_barge" || ev.AttackerCardId == "armored_galleon";
                             float mx = ev.X, mz = ev.Z;
                             Vector3 muzzlePos = Vector3.zero; bool hasMuzzle = false;
-                            if (isShipLike && _views.TryGetValue(ev.EntityId, out var av)) hasMuzzle = av.TryGetMuzzleWorld(out muzzlePos);
+                            if (isShipLike && _views.TryGetValue(ev.EntityId, out var av))
+                            {
+                                av.FaceToward(ArenaView.ToUnity(ev.Tx, ev.Tz));
+                                hasMuzzle = av.TryGetMuzzleWorld(out muzzlePos);
+                            }
                             if (hasMuzzle) ArenaView.ToHtml(muzzlePos, out mx, out mz);
                             Arena?.SpawnRingFx(mx, mz, ev.Side == Side.Player ? new Color(0.4f, 0.8f, 1f) : new Color(1f, 0.55f, 0.45f), 34f, 0.28f);
                             if (isTower)

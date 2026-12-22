@@ -374,12 +374,34 @@ namespace PirateRoyale.EditorTools
 
         /// <summary>Creates an editable ship template in the scene: unpacked ship prefab body parts only
         /// (no shadow/ring/bar/label/UnitView), placed/rotated at its spawn point, root inactive for editing.</summary>
-        private static Transform MakeShipTemplate(string name, string prefabPath, Vector3 pos, float yawDeg, Transform parent)
+        private static Transform MakeShipTemplate(string name, string prefabPath, Vector3 pos, float yawDeg, Transform parent, string modelPath = null, float targetLen = 1.9f)
         {
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             root.transform.localPosition = pos;
             root.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            var model = !string.IsNullOrEmpty(modelPath) ? AssetDatabase.LoadAssetAtPath<GameObject>(modelPath) : null;
+            if (model != null)
+            {
+                // Seed the template with the user's model (fitted by bounds); fully editable in the scene afterwards.
+                var holder = new GameObject("ShipModel");
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(model, holder.transform);
+                var bounds = default(Bounds); bool has = false;
+                foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
+                }
+                if (has)
+                {
+                    float len = Mathf.Max(bounds.size.x, bounds.size.z);
+                    float sc = len > 0.001f ? targetLen / len : 1f;
+                    inst.transform.localScale = Vector3.one * sc;
+                    inst.transform.localPosition = new Vector3(-bounds.center.x * sc, -bounds.min.y * sc, -bounds.center.z * sc);
+                }
+                holder.transform.SetParent(root.transform, false);
+                root.SetActive(false);
+                return root.transform;
+            }
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
             if (prefab != null)
             {
@@ -389,11 +411,11 @@ namespace PirateRoyale.EditorTools
                 inst.transform.localRotation = Quaternion.identity;
                 inst.transform.localScale = Vector3.one;
                 var uv = inst.GetComponent<PirateRoyale.View.UnitView>();
-                if (uv != null) Object.DestroyImmediate(uv);
+                if (uv != null) UnityEngine.Object.DestroyImmediate(uv);
                 foreach (string strip in new[] { "Shadow", "Ring", "BarGroup", "Label" })
                 {
                     var c = inst.transform.Find(strip);
-                    if (c != null) Object.DestroyImmediate(c.gameObject);
+                    if (c != null) UnityEngine.Object.DestroyImmediate(c.gameObject);
                 }
             }
             root.SetActive(false); // visible/editable in Scene view, hidden in Play (runtime clones appear instead)
@@ -494,8 +516,8 @@ namespace PirateRoyale.EditorTools
             // battle views clone these children at runtime). Edit these in the Scene view to swap models.
             var templatesRoot = new GameObject("ShipTemplates");
             templatesRoot.transform.SetParent(arenaGo.transform, false);
-            var playerKingT = MakeShipTemplate("PlayerKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, -5.4f), 0f, templatesRoot.transform);
-            var enemyKingT = MakeShipTemplate("EnemyKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, 5.4f), 180f, templatesRoot.transform);
+            var playerKingT = MakeShipTemplate("PlayerKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, -5.4f), 0f, templatesRoot.transform, "Assets/Models/BlueKing.fbx", 1.9f);
+            var enemyKingT = MakeShipTemplate("EnemyKing", $"{Root}/Prefabs/Units/king_ship.prefab", new Vector3(0f, 0.05f, 5.4f), 180f, templatesRoot.transform, "Assets/Models/RedKing.fbx", 1.9f);
             var playerFlankLT = MakeShipTemplate("PlayerFlankL", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(-2.45f, 0.05f, -4.55f), 0f, templatesRoot.transform);
             var playerFlankRT = MakeShipTemplate("PlayerFlankR", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(2.45f, 0.05f, -4.55f), 0f, templatesRoot.transform);
             var enemyFlankLT = MakeShipTemplate("EnemyFlankL", $"{Root}/Prefabs/Units/flank_ship.prefab", new Vector3(-2.45f, 0.05f, 4.55f), 180f, templatesRoot.transform);

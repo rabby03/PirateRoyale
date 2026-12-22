@@ -185,6 +185,18 @@ namespace PirateRoyale.View
         }
 
         private Transform _muzzle;
+        private bool _isShipLike;
+        private float _desiredYaw;
+        private bool _hasDesiredYaw;
+
+        /// <summary>Yaw this ship toward a target (used when firing, so the bow gun faces the enemy).</summary>
+        public void FaceToward(Vector3 worldTarget)
+        {
+            var d = worldTarget - transform.position; d.y = 0f;
+            if (d.sqrMagnitude < 0.0001f) return;
+            _desiredYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            _hasDesiredYaw = true;
+        }
 
         /// <summary>World position of the heavy gun muzzle (FBX "Bow Chaser / Muzzle" node), if this ship has one.</summary>
         public bool TryGetMuzzleWorld(out Vector3 pos)
@@ -197,7 +209,8 @@ namespace PirateRoyale.View
         private void FindMuzzle()
         {
             if (_muzzle != null) return;
-            string[] priority = { "Muzzle", "Bow Chaser", "Broadside", "Cannon", "Gun" };
+            // Fire only from the front cannon (per design); no broadside/other guns.
+            string[] priority = { "Front_Cannon", "Front Cannon" };
             var all = GetComponentsInChildren<Transform>(true);
             foreach (string kw in priority)
             {
@@ -215,6 +228,7 @@ namespace PirateRoyale.View
             Collect();
             float barW = e.Role == UnitRole.King ? 0.62f : e.IsShip ? 0.52f : e.Role == UnitRole.Ship ? 0.48f : e.Role == UnitRole.Building ? 0.55f : e.Role == UnitRole.Tank ? 0.5f : 0.42f;
             float barY = e.Role == UnitRole.King ? 2.18f : e.IsShip ? 2.08f : e.Role == UnitRole.Ship ? 1.38f : e.Role == UnitRole.Building ? 1.18f : e.Role == UnitRole.Tank ? 1.32f : 1.02f;
+            _isShipLike = e.IsShip || e.Role == UnitRole.Ship;
             EnsureBar(barW, barY);
             _shipTemplate = shipTemplate;
             if (_label != null)
@@ -267,7 +281,14 @@ namespace PirateRoyale.View
             }
             transform.position = pos;
 
-            if (_hasPrev)
+            if (_isShipLike && _hasDesiredYaw)
+            {
+                float cur = transform.eulerAngles.y;
+                float delta = Mathf.DeltaAngle(cur, _desiredYaw);
+                float step = Mathf.Clamp01(Time.deltaTime * 7f);
+                transform.rotation = Quaternion.Euler(0f, cur + delta * step, 0f);
+            }
+            else if (_hasPrev)
             {
                 var d = pos - _prevPos; d.y = 0f;
                 if (d.sqrMagnitude > 0.0000001f)

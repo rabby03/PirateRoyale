@@ -28,10 +28,10 @@ namespace PirateRoyale.View
             TopMode = top;
             transform.position = top ? TopPos : TiltPos;
             transform.LookAt(top ? TopLook : TiltLook);
-            if (Cam != null) Cam.fieldOfView = top ? 52f : 55f;
+            if (Cam != null) Cam.fieldOfView = top ? 52f : 60f;
             _fromPos = _toPos = transform.position;
             _lookFrom = _lookTo = top ? TopLook : TiltLook;
-            _fovFrom = _fovTo = Cam != null ? Cam.fieldOfView : 55f;
+            _fovFrom = _fovTo = Cam != null ? Cam.fieldOfView : 60f;
             _transT = 1f;
         }
 
@@ -41,7 +41,7 @@ namespace PirateRoyale.View
             TopMode = top;
             _fromPos = transform.position; _toPos = top ? TopPos : TiltPos;
             _lookFrom = CurrentLookTarget(); _lookTo = top ? TopLook : TiltLook;
-            _fovFrom = Cam != null ? Cam.fieldOfView : 55f; _fovTo = top ? 52f : 55f;
+            _fovFrom = Cam != null ? Cam.fieldOfView : 60f; _fovTo = top ? 52f : 60f;
             _transT = 0f;
         }
 

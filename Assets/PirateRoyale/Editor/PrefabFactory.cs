@@ -89,7 +89,7 @@ namespace PirateRoyale.EditorTools
             GetOrCreateMat("wave", new Color(0.22f, 0.74f, 0.97f, 0.45f), true, true);
             GetOrCreateMat("wave_foam", new Color(0.88f, 0.95f, 1f, 0.7f), true, true);
             GetOrCreateMat("beacon_gold", new Color(0.98f, 0.8f, 0.08f));
-            GetOrCreateMat("deploy_line", new Color(0.73f, 0.9f, 0.99f, 0.35f), true, true);
+            GetOrCreateMat("deploy_line", new Color(0.55f, 0.78f, 0.88f, 0.18f), true, true);
             foreach (var bn in new[] { "bar_bg", "bar_fg", "bar_border" })
             {
                 var bm = Mat(bn);

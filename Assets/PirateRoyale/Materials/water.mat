@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: water
-  m_Shader: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
+  m_Shader: {fileID: 4800000, guid: 7c7a2e3f1b8a4f4ca6f9c0d2e8b6a4d1, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -96,6 +96,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Absorption: 0.58
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
@@ -103,6 +104,7 @@ Material:
     - _BlendModePreserveSpecular: 1
     - _BlendOp: 0
     - _BumpScale: 1
+    - _CausticsStrength: 0.93
     - _ClearCoatMask: 0
     - _ClearCoatSmoothness: 0
     - _Cull: 2
@@ -112,27 +114,43 @@ Material:
     - _DstBlend: 0
     - _DstBlendAlpha: 0
     - _EnvironmentReflections: 1
+    - _FoamStrength: 0.106
+    - _GlintStrength: 0.553
     - _GlossMapScale: 0
     - _Glossiness: 0
     - _GlossyReflections: 0
-    - _Metallic: 0
+    - _Metallic: 0.173
     - _OcclusionStrength: 1
     - _Parallax: 0.005
     - _QueueOffset: 0
     - _ReceiveShadows: 1
+    - _ReflectionStrength: 0.492
+    - _RefractionStrength: 0.3
+    - _RippleStrength: 0.6
     - _SampleGI: 0
-    - _Smoothness: 0.5
+    - _ShorelineWidth: 0.8
+    - _Smoothness: 0.537
     - _SmoothnessTextureChannel: 0
+    - _SparkleStrength: 0.589
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _SrcBlendAlpha: 1
+    - _SubsurfaceStrength: 0.66
     - _Surface: 0
+    - _WaveHeight: 0.1
+    - _WaveScale: 0.1
+    - _WaveSpeed: 0.72
     - _WorkflowMode: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.02, g: 0.55, b: 0.74, a: 1}
+    - _BaseColor: {r: 0.03, g: 0.3, b: 0.42, a: 1}
     - _Color: {r: 0.02, g: 0.55, b: 0.74, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _FoamColor: {r: 0.72, g: 0.98, b: 0.98, a: 1}
+    - _HorizonColor: {r: 0.22, g: 0.72, b: 0.82, a: 1}
+    - _ShallowColor: {r: 0.1, g: 0.66, b: 0.68, a: 1}
+    - _SkyColor: {r: 0.62, g: 0.9, b: 0.94, a: 1}
     - _SpecColor: {r: 0.2, g: 0.2, b: 0.2, a: 1}
+    - _SurfaceColor: {r: 0.015, g: 0.58, b: 0.72, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

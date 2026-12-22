@@ -921,6 +921,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   EntityId: 0
   PrefabKey: 
+  _barHeightOffset: 0.2
 --- !u!1 &5349225695503884676
 GameObject:
   m_ObjectHideFlags: 0

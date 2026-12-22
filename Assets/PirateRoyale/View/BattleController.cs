@@ -162,6 +162,17 @@ namespace PirateRoyale.View
                         if (ev.Heavy) CameraRigComp?.AddShake(0.35f);
                         Arena?.SpawnRingFx(ev.X, ev.Z, ev.CardId == "sea_kraken" ? new Color(0.75f, 0.52f, 0.99f) : Color.white, 90f, 0.5f);
                         break;
+                    case SimEventType.Shot:
+                        // muzzle flash at the attacker; arena ships (instant damage) get a visible tracer + cannon sound
+                        Arena?.SpawnRingFx(ev.X, ev.Z, ev.Side == Side.Player ? new Color(0.4f, 0.8f, 1f) : new Color(1f, 0.55f, 0.45f), 34f, 0.28f);
+                        if (ev.AttackerCardId == "king_ship" || ev.AttackerCardId == "flank_ship")
+                        {
+                            Arena?.SpawnTracer(ev.X, ev.Z, ev.Tx, ev.Tz, new Color(0.99f, 0.72f, 0.25f));
+                            Audio?.Cannon();
+                        }
+                        else if (ev.ProjKindInt == 3) Audio?.Cannon();
+                        else if (ev.ProjKindInt == 1) Audio?.Musket();
+                        break;
                     case SimEventType.ProjectileHit:
                         Arena?.SpawnRingFx(ev.X, ev.Z, ColorFromKey(ev.CardId), Mathf.Max(30f, ev.Amount), 0.35f);
                         if (ev.Heavy) CameraRigComp?.AddShake(0.25f);

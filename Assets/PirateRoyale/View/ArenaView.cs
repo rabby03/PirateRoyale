@@ -210,6 +210,7 @@ namespace PirateRoyale.View
                 beaconCrystal.position = p;
             }
             UpdateFx(dt);
+            UpdateTracers(dt);
         }
 
         public void SyncBeacon(Side? owner)
@@ -223,6 +224,7 @@ namespace PirateRoyale.View
 
         public void SyncProjectiles(MatchSim sim, BalanceData bal)
         {
+            if (_projPool.Count == 0 && projectilePrefab != null) EnsurePool(_projPool, projectilePrefab, 48);
             int idx = 0;
             foreach (var p in sim.Projectiles)
             {
@@ -247,13 +249,60 @@ namespace PirateRoyale.View
                 else
                 {
                     pos.y = p.Kind == ProjKind.Bullet ? 0.28f : 0.38f;
-                    go.transform.localScale = Vector3.one * (p.Kind == ProjKind.Bullet ? 0.7f : 1.1f);
+                    go.transform.localScale = Vector3.one * (p.Kind == ProjKind.Bullet ? 1.0f : p.Kind == ProjKind.Orb ? 1.5f : 1.8f);
                     go.transform.rotation = Quaternion.identity;
                 }
                 go.transform.position = pos;
                 SetProjColor(go, p);
             }
             for (int i = idx; i < _projPool.Count; i++) _projPool[i].SetActive(false);
+        }
+
+        private static readonly Dictionary<string, Material> s_projMats = new Dictionary<string, Material>();
+        private static Material ProjMat(string key, Color c)
+        {
+            if (s_projMats.TryGetValue(key, out var m)) return m;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            m = new Material(sh);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+            if (m.HasProperty("_Cull")) m.SetInt("_Cull", 0);
+            s_projMats[key] = m;
+            return m;
+        }
+
+        private readonly List<GameObject> _tracerPool = new List<GameObject>();
+        private struct Tracer { public GameObject Go; public float Age, Dur; public Vector3 From, To; }
+        private readonly List<Tracer> _tracers = new List<Tracer>();
+
+        /// <summary>Client-side tracer for instant-hit ship shots (muzzle-visible cannon fire).</summary>
+        public void SpawnTracer(float fx, float fz, float tx, float tz, Color color)
+        {
+            if (_tracerPool.Count == 0 && projectilePrefab != null) EnsurePool(_tracerPool, projectilePrefab, 16);
+            GameObject go = null;
+            foreach (var g in _tracerPool) if (!g.activeSelf) { go = g; break; }
+            if (go == null) return;
+            go.SetActive(true);
+            var r = go.GetComponentInChildren<Renderer>();
+            if (r != null) r.sharedMaterial = ProjMat("tracer" + color.GetHashCode(), color);
+            go.transform.localScale = Vector3.one * 1.6f;
+            var from = ToUnity(fx, fz); from.y = 0.45f;
+            var to = ToUnity(tx, tz); to.y = 0.3f;
+            go.transform.position = from;
+            _tracers.Add(new Tracer { Go = go, Age = 0f, Dur = 0.22f, From = from, To = to });
+        }
+
+        private void UpdateTracers(float dt)
+        {
+            for (int i = _tracers.Count - 1; i >= 0; i--)
+            {
+                var t = _tracers[i];
+                t.Age += dt;
+                float k = t.Age / t.Dur;
+                if (k >= 1f) { t.Go.SetActive(false); _tracers.RemoveAt(i); continue; }
+                t.Go.transform.position = Vector3.Lerp(t.From, t.To, k) + new Vector3(0f, Mathf.Sin(k * Mathf.PI) * 0.25f, 0f);
+                _tracers[i] = t;
+            }
         }
 
         private void SetProjColor(GameObject go, Projectile p)
@@ -269,7 +318,7 @@ namespace PirateRoyale.View
                 "kraken" => new Color(0.75f, 0.52f, 0.99f),
                 _ => new Color(0.99f, 0.88f, 0.28f)
             };
-            r.GetComponent<Renderer>().material.color = c;
+            r.sharedMaterial = ProjMat(p.ColorKey ?? "bullet", c);
         }
 
         public void SyncWaves(MatchSim sim)

@@ -19,7 +19,7 @@ namespace PirateRoyale.Core
         public float Range(float min, float max) => (float)(min + (max - min) * NextDouble());
     }
 
-    public enum SimEventType { Spawn, Hit, Death, Deploy, SpellCast, ProjectileHit, ShipSunk, Capture, MatchEnd, Overtime, SuddenDeath, Ticker }
+    public enum SimEventType { Spawn, Hit, Death, Deploy, SpellCast, ProjectileHit, ShipSunk, Capture, MatchEnd, Overtime, SuddenDeath, Ticker, Shot }
     public enum MatchOutcome { None, Victory, Defeat }
     public enum DeployFail { None, MatchOver, InvalidTerrain, NotEnoughElixir, UnknownCard, BadSlot }
 
@@ -32,6 +32,9 @@ namespace PirateRoyale.Core
         public float X, Z, Amount;
         public string Text;
         public bool Heavy; // screen-shake worthy
+        public string AttackerCardId;
+        public float Tx, Tz;
+        public int ProjKindInt; // (int)ProjKind of the attacker, 0 = melee/instant
     }
 
     public class Entity
@@ -515,6 +518,7 @@ namespace PirateRoyale.Core
             float dmgMul = dual ? Bal.DualShotDamageFactor : 1f;
             bool firstAttack = !e.HasAttacked;
             e.HasAttacked = true;
+            Events.Add(new SimEvent { Type = SimEventType.Shot, Side = e.Side, EntityId = e.Id, CardId = e.CardId, AttackerCardId = e.CardId, X = e.X, Z = e.Z, Tx = target.X, Tz = target.Z, ProjKindInt = (int)e.Proj, Heavy = e.IsShip });
 
             if (e.Proj != ProjKind.None)
             {

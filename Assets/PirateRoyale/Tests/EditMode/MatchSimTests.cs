@@ -477,6 +477,35 @@ namespace PirateRoyale.Tests
             }
         }
 
+        [Test] public void Cannon_PostFiresProjectiles()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Player, "cannon_post", 0f, 0f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "trained_shark", 100f, -60f, -1, out _);
+            bool sawCannonball = false;
+            for (int i = 0; i < 240 && !sawCannonball; i++)
+            {
+                sim.Tick();
+                sawCannonball = sim.Projectiles.Any(p => p.Side == Side.Player && p.Kind == ProjKind.Cannon);
+            }
+            Assert.That(sawCannonball, Is.True, "Cannon Post fires cannon projectiles");
+        }
+
+        [Test] public void Ships_EmitShotEvents()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            shark.X = 0f; shark.Z = 400f; // park it in front of the player king (range 245)
+            bool sawShot = false;
+            for (int i = 0; i < 180 && !sawShot; i++)
+            {
+                sim.Tick();
+                sawShot = sim.Events.Any(ev => ev.Type == SimEventType.Shot && ev.AttackerCardId == "king_ship");
+            }
+            Assert.That(sawShot, Is.True, "king ship emits Shot events (drives muzzle flash/tracer/cannon sound)");
+        }
+
         [Test] public void Codex_CountComputed()
         {
             Assert.That(CardDatabase.All.Count, Is.EqualTo(27));

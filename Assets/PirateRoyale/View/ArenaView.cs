@@ -223,6 +223,28 @@ namespace PirateRoyale.View
             if (beaconRingRenderer != null && beaconRingRenderer.material != null) beaconRingRenderer.material.color = c;
         }
 
+        /// <summary>Builds all effect pools if empty (call after prefab fields are assigned; safe anytime).</summary>
+        public void EnsurePools()
+        {
+            if (_projPool.Count == 0 && projectilePrefab != null) EnsurePool(_projPool, projectilePrefab, 48);
+            if (_wavePool.Count == 0 && wavePrefab != null) EnsurePool(_wavePool, wavePrefab, 4);
+            if (_fxPool.Count == 0 && ringFxPrefab != null) EnsurePool(_fxPool, ringFxPrefab, 24);
+            if (_tracerPool.Count == 0 && projectilePrefab != null) EnsurePool(_tracerPool, projectilePrefab, 16);
+            if (_puffPool.Count == 0 && projectilePrefab != null) EnsurePool(_puffPool, projectilePrefab, 24);
+            if (projectilePrefab == null) Debug.LogWarning("[ArenaView] projectilePrefab is null — cannonballs/tracers/puffs cannot spawn. Check BattleController.Library assignment.");
+        }
+
+        /// <summary>Visible projectile/tracer/puff count (diagnostics + tests).</summary>
+        public int ActiveEffectsCount
+        {
+            get
+            {
+                int n = _tracers.Count + _puffs.Count;
+                foreach (var g in _projPool) if (g.activeSelf) n++;
+                return n;
+            }
+        }
+
         public void SyncProjectiles(MatchSim sim, BalanceData bal)
         {
             if (_projPool.Count == 0 && projectilePrefab != null) EnsurePool(_projPool, projectilePrefab, 48);
@@ -250,7 +272,7 @@ namespace PirateRoyale.View
                 else
                 {
                     pos.y = p.Kind == ProjKind.Bullet ? 0.28f : 0.38f;
-                    go.transform.localScale = Vector3.one * (p.Kind == ProjKind.Bullet ? 0.8f : p.Kind == ProjKind.Orb ? 1.3f : 1.5f);
+                    go.transform.localScale = Vector3.one * (p.Kind == ProjKind.Bullet ? 0.9f : p.Kind == ProjKind.Orb ? 1.4f : 2.0f);
                     go.transform.rotation = Quaternion.identity;
                 }
                 go.transform.position = pos;
@@ -295,8 +317,8 @@ namespace PirateRoyale.View
             if (r != null) r.sharedMaterial = ProjMat("tracer" + color.GetHashCode(), color);
             go.transform.position = from;
             go.transform.LookAt(to);
-            go.transform.localScale = new Vector3(0.09f, 0.09f, 0.55f);
-            _tracers.Add(new Tracer { Go = go, Age = 0f, Dur = 0.22f, From = from, To = to });
+            go.transform.localScale = new Vector3(0.16f, 0.16f, 0.9f);
+            _tracers.Add(new Tracer { Go = go, Age = 0f, Dur = 0.34f, From = from, To = to });
         }
 
         private void UpdateTracers(float dt)
@@ -342,8 +364,8 @@ namespace PirateRoyale.View
             {
                 var pf = _puffs[i];
                 pf.Age += dt;
-                if (pf.Age >= 0.5f) { pf.Go.SetActive(false); _puffs.RemoveAt(i); continue; }
-                float sc = 0.35f + pf.Age * 1.1f;
+                if (pf.Age >= 0.65f) { pf.Go.SetActive(false); _puffs.RemoveAt(i); continue; }
+                float sc = 0.4f + pf.Age * 1.5f;
                 pf.Go.transform.localScale = Vector3.one * sc;
                 pf.Go.transform.position += new Vector3(0f, dt * 0.35f, 0f);
                 _puffs[i] = pf;

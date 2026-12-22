@@ -53,6 +53,20 @@ namespace PirateRoyale.PlayTests
             ScreenCapture.CaptureScreenshot("/tmp/opencode/battle_shot.png");
             yield return new WaitForSecondsRealtime(1f);
 
+            // cannon fire must be visible: park an enemy in front of the player king and
+            // assert a tracer/puff/cannonball effect becomes active
+            var enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
+            if (enemyUnit == null)
+            {
+                bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
+                enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
+            }
+            Assert.That(enemyUnit, Is.Not.Null, "enemy unit to test cannon fire");
+            enemyUnit.X = 0f; enemyUnit.Z = 400f; // in front of player king (range 245 html)
+            float fxDeadline = Time.realtimeSinceStartup + 6f;
+            while (bc.Arena.ActiveEffectsCount == 0 && Time.realtimeSinceStartup < fxDeadline) yield return null;
+            Assert.That(bc.Arena.ActiveEffectsCount, Is.GreaterThan(0), "king shot produces visible tracer/puff/projectile");
+
             // sink the enemy king -> match ends -> end modal -> Harbor returns to hub
             var enemyKing = bc.Sim.Entities.Find(e => e.IsShip && e.Role == PirateRoyale.Data.UnitRole.King && e.Side == PirateRoyale.Data.Side.Enemy);
             bc.Sim.ApplyDamage(PirateRoyale.Data.Side.Player, enemyKing, 999999f);

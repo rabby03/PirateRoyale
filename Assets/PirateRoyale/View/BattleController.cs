@@ -76,6 +76,13 @@ namespace PirateRoyale.View
             Sim = new MatchSim(Balance, deck, null, seed, mode, tier, levels);
             InBattle = true; Paused = false; Speed = 1; SelectedSlot = -1; IsDragging = false;
             RewardApplied = false; _endTimer = -1f; _acc = 0f;
+            if (Arena != null && Library != null)
+            {
+                Arena.projectilePrefab = Library.projectilePrefab;
+                Arena.wavePrefab = Library.wavePrefab;
+                Arena.ringFxPrefab = Library.ringFxPrefab;
+            }
+            Arena?.EnsurePools();
             Arena?.ClearDynamic();
             Arena?.SyncBeacon(null);
             OnEnterBattle?.Invoke();
@@ -86,6 +93,13 @@ namespace PirateRoyale.View
         {
             InBattle = false; Sim = null; SelectedSlot = -1; IsDragging = false;
             ClearViews();
+            if (Arena != null && Library != null)
+            {
+                Arena.projectilePrefab = Library.projectilePrefab;
+                Arena.wavePrefab = Library.wavePrefab;
+                Arena.ringFxPrefab = Library.ringFxPrefab;
+            }
+            Arena?.EnsurePools();
             Arena?.ClearDynamic();
             OnExitToHub?.Invoke();
         }

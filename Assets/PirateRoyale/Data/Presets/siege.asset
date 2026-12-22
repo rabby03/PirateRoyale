@@ -12,14 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 0}
   m_Name: siege
   m_EditorClassIdentifier: PirateRoyale.Data:PirateRoyale.Data:DeckPreset
-  presetId: siege
-  presetName: Siege
-  cardIds:
-  - reef_giant
-  - armored_galleon
-  - pirate_mortar
-  - cannon_post
-  - harpoon_ballista
-  - wooden_dock
-  - iron_anchor
-  - musketeer
+  presetId: 
+  presetName: 
+  cardIds: []

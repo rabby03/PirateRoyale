@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 0}
   m_Name: Corsair
   m_EditorClassIdentifier: PirateRoyale.Data:PirateRoyale.Data:AiTier
-  tier: 1
-  tierName: Corsair
-  regen: 0.39
-  thinkInterval: 2.5
+  tier: 0
+  tierName: 
+  regen: 0.34
+  thinkInterval: 3.3
   firstThinkDelay: 2

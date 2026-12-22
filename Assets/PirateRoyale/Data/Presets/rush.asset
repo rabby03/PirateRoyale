@@ -12,14 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 0}
   m_Name: rush
   m_EditorClassIdentifier: PirateRoyale.Data:PirateRoyale.Data:DeckPreset
-  presetId: rush
-  presetName: Rush
-  cardIds:
-  - skelly_crew
-  - parrot_bomb
-  - gull_gliders
-  - surf_goblin
-  - barrel_float
-  - powder_barge
-  - bat_corsairs
-  - tidal_wave
+  presetId: 
+  presetName: 
+  cardIds: []

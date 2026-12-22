@@ -12,14 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 0}
   m_Name: balanced
   m_EditorClassIdentifier: PirateRoyale.Data:PirateRoyale.Data:DeckPreset
-  presetId: balanced
-  presetName: Balanced
-  cardIds:
-  - parrot_bomb
-  - trained_shark
-  - reef_giant
-  - pirate_ship
-  - cannon_post
-  - iron_anchor
-  - tidal_wave
-  - skelly_crew
+  presetId: 
+  presetName: 
+  cardIds: []

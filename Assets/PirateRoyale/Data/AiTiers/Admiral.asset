@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 0}
   m_Name: Admiral
   m_EditorClassIdentifier: PirateRoyale.Data:PirateRoyale.Data:AiTier
-  tier: 2
-  tierName: Admiral
-  regen: 0.44
-  thinkInterval: 1.8
+  tier: 0
+  tierName: 
+  regen: 0.34
+  thinkInterval: 3.3
   firstThinkDelay: 2

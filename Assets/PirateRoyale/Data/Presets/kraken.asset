@@ -12,14 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 0}
   m_Name: kraken
   m_EditorClassIdentifier: PirateRoyale.Data:PirateRoyale.Data:DeckPreset
-  presetId: kraken
-  presetName: Kraken
-  cardIds:
-  - sea_kraken
-  - sea_witch
-  - triton_merc
-  - tidal_wave
-  - iron_anchor
-  - powder_barrel
-  - turtle_shield
-  - pirate_ship
+  presetId: 
+  presetName: 
+  cardIds: []

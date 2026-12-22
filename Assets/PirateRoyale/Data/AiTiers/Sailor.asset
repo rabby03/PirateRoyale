@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Sailor
   m_EditorClassIdentifier: PirateRoyale.Data:PirateRoyale.Data:AiTier
   tier: 0
-  tierName: Sailor
+  tierName: 
   regen: 0.34
   thinkInterval: 3.3
   firstThinkDelay: 2

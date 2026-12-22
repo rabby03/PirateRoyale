@@ -1,0 +1,16 @@
+{
+    "name": "PirateRoyale.Core",
+    "rootNamespace": "PirateRoyale.Core",
+    "references": [
+        "PirateRoyale.Data"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

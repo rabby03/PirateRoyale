@@ -1,0 +1,25 @@
+{
+    "name": "PirateRoyale.Tests",
+    "rootNamespace": "PirateRoyale.Tests",
+    "references": [
+        "PirateRoyale.Core",
+        "PirateRoyale.Data",
+        "PirateRoyale.Services",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

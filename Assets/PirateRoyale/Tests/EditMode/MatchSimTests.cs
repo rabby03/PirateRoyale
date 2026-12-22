@@ -1,0 +1,471 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using PirateRoyale.Core;
+using PirateRoyale.Data;
+using PirateRoyale.Services;
+
+namespace PirateRoyale.Tests
+{
+    public class MatchSimTests
+    {
+        private static MatchSim NewSim(BalanceData bal = null, uint seed = 7, MatchMode mode = MatchMode.Standard,
+            AiTierId tier = AiTierId.Sailor, string[] enemyDeck = null)
+        {
+            var sim = new MatchSim(bal ?? BalanceData.Default, CardDatabase.DefaultDeck, enemyDeck, seed, mode, tier);
+            sim.PlayerElixir = 10f; sim.EnemyElixir = 10f;
+            return sim;
+        }
+
+        private static void StepSec(MatchSim sim, float sec)
+        {
+            int n = (int)Math.Round(sec / MatchSim.TickDt);
+            for (int i = 0; i < n; i++) sim.Tick();
+        }
+
+        private static Entity Find(MatchSim sim, string cardId, Side side)
+            => sim.Entities.FirstOrDefault(e => e.CardId == cardId && e.Side == side && e.Hp > 0);
+
+        private static string[] Eight(string id) => Enumerable.Repeat(id, 8).ToArray();
+
+        [Test] public void Elixir_RegenAndCap()
+        {
+            var sim = NewSim();
+            sim.PlayerElixir = 5f;
+            StepSec(sim, 10f);
+            Assert.That(sim.PlayerElixir, Is.EqualTo(8.8f).Within(0.05f));
+            StepSec(sim, 10f);
+            Assert.That(sim.PlayerElixir, Is.EqualTo(10f));
+        }
+
+        [Test] public void Elixir_OvertimeRate()
+        {
+            var sim = NewSim();
+            sim.TimeRemaining = 59f; sim.PlayerElixir = 0f;
+            StepSec(sim, 10f);
+            Assert.That(sim.Overtime, Is.True);
+            Assert.That(sim.PlayerElixir, Is.EqualTo(7.2f).Within(0.1f));
+        }
+
+        [Test] public void Elixir_BeaconBonus_PlayerAndAi()
+        {
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            sim.PlayerElixir = 0f; sim.EnemyElixir = 0f; sim.BeaconOwner = Side.Enemy;
+            StepSec(sim, 10f);
+            Assert.That(sim.PlayerElixir, Is.EqualTo(3.8f).Within(0.08f), "player no enemy-beacon bonus");
+            Assert.That(sim.EnemyElixir, Is.EqualTo(4.2f).Within(0.08f), "AI gets beacon bonus (finished feature)");
+        }
+
+        [Test] public void Elixir_BeaconSiegeBonus()
+        {
+            var sim = NewSim(mode: MatchMode.BeaconSiege, enemyDeck: Eight("sea_kraken"));
+            sim.PlayerElixir = 0f; sim.BeaconOwner = Side.Player; sim.EnemyElixir = 0f;
+            StepSec(sim, 10f);
+            Assert.That(sim.PlayerElixir, Is.EqualTo(5.3f).Within(0.08f));
+        }
+
+        [Test] public void Deploy_Zones()
+        {
+            var sim = NewSim();
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", 0f, -200f, -1, out var f1), Is.False);
+            Assert.That(f1, Is.EqualTo(DeployFail.InvalidTerrain));
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", 0f, 100f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Player, "cannon_post", 300f, 0f, -1, out var f2), Is.False);
+            Assert.That(f2, Is.EqualTo(DeployFail.InvalidTerrain));
+            Assert.That(sim.TryDeploy(Side.Player, "cannon_post", 0f, 0f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Player, "powder_barrel", 0f, -600f, -1, out _), Is.True, "spells anywhere");
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, 200f, -1, out _), Is.False);
+        }
+
+        [Test] public void Deploy_BoundsClampAndGroupOffsets()
+        {
+            var sim = NewSim();
+            Assert.That(sim.TryDeploy(Side.Player, "skelly_crew", 395f, 0f, -1, out _), Is.True);
+            var xs = sim.Entities.Where(e => e.CardId == "skelly_crew").Select(e => e.X).ToList();
+            Assert.That(xs.Count, Is.EqualTo(3));
+            Assert.That(xs.Max(), Is.EqualTo(400f));
+            Assert.That(xs.Distinct().Count(), Is.GreaterThan(1), "group offsets spread units");
+        }
+
+        [Test] public void CardCycle_HandQueue()
+        {
+            var sim = NewSim();
+            Assert.That(sim.Hand.ToArray(), Is.EqualTo(new[] { "parrot_bomb", "trained_shark", "reef_giant", "pirate_ship" }));
+            Assert.That(sim.NextCardId, Is.EqualTo("cannon_post"));
+            Assert.That(sim.TryPlayHandSlot(0, 0f, 200f, out _), Is.True);
+            Assert.That(sim.Hand[0], Is.EqualTo("cannon_post"));
+            Assert.That(sim.Queue[sim.Queue.Count - 1], Is.EqualTo("parrot_bomb"));
+            Assert.That(sim.NextCardId, Is.EqualTo("iron_anchor"));
+        }
+
+        [Test] public void Combat_MeleeSplash55()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Player, "surf_goblin", 0f, 0f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "trained_shark", 20f, 0f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "buccaneer", 30f, 10f, -1, out _);
+            var gob = Find(sim, "surf_goblin", Side.Player);
+            var primary = Find(sim, "trained_shark", Side.Enemy);
+            var secondary = Find(sim, "buccaneer", Side.Enemy);
+            float p0 = primary.Hp, s0 = secondary.Hp;
+            for (int i = 0; i < 120 && !gob.HasAttacked; i++) sim.Tick();
+            Assert.That(gob.HasAttacked, Is.True);
+            Assert.That(p0 - primary.Hp, Is.EqualTo(165f).Within(2f));
+            Assert.That(s0 - secondary.Hp, Is.EqualTo(165f * 0.55f).Within(4f));
+        }
+
+        [Test] public void Combat_TankStunReductionAndShellArmor()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Enemy, "croc_raider", 0f, -100f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "turtle_shield", 100f, -100f, -1, out _);
+            var croc = Find(sim, "croc_raider", Side.Enemy);
+            var turtle = Find(sim, "turtle_shield", Side.Enemy);
+            float c0 = croc.Hp, t0 = turtle.Hp;
+            sim.ApplyDamage(Side.Player, croc, 100f, stun: 1f);
+            Assert.That(c0 - croc.Hp, Is.EqualTo(85f).Within(0.5f));
+            sim.ApplyDamage(Side.Player, turtle, 100f);
+            Assert.That(t0 - turtle.Hp, Is.EqualTo(80f).Within(0.5f), "shellArmor -20%");
+        }
+
+        [Test] public void Combat_SlowStunBurnStatus()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -400f, -1, out _);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            float z0 = shark.Z;
+            sim.ApplyDamage(Side.Player, shark, 0f, slow: 0.35f);
+            Assert.That(shark.SlowT, Is.GreaterThan(2f));
+            StepSec(sim, 1f);
+            float slowed = shark.Z - z0;
+            Assert.That(slowed, Is.EqualTo(92f * 0.55f).Within(6f));
+
+            sim.ApplyDamage(Side.Player, shark, 0f, burn: 2f);
+            float hp0 = shark.Hp;
+            StepSec(sim, 1f);
+            float burned = hp0 - shark.Hp;
+            Assert.That(burned, Is.InRange(20f, 30f), "burn ~24/s");
+
+            sim.ApplyDamage(Side.Player, shark, 0f, stun: 1f);
+            float z1 = shark.Z; float cd1 = shark.Cd;
+            StepSec(sim, 0.5f);
+            Assert.That(shark.Z, Is.EqualTo(z1), "stun skips update");
+            Assert.That(shark.Cd, Is.EqualTo(cd1));
+        }
+
+        [Test] public void Combat_ShipsIgnoreBurnAndStun()
+        {
+            var sim = NewSim();
+            var king = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Player);
+            float hp0 = king.Hp;
+            sim.ApplyDamage(Side.Enemy, king, 10f, stun: 2f, burn: 2f);
+            Assert.That(king.StunT, Is.EqualTo(0f));
+            StepSec(sim, 1f);
+            Assert.That(king.Hp, Is.EqualTo(hp0 - 10f).Within(30f), "no burn tick on ships (enemy may shoot)");
+        }
+
+        [Test] public void Combat_DualShotTwoShots60()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Player, "musketeer", 0f, 0f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "trained_shark", 100f, 0f, -1, out _);
+            var mus = Find(sim, "musketeer", Side.Player);
+            int maxShots = 0;
+            for (int i = 0; i < 180 && !mus.HasAttacked; i++)
+            {
+                sim.Tick();
+                maxShots = Math.Max(maxShots, sim.Projectiles.Count(p => p.Side == Side.Player));
+            }
+            Assert.That(mus.HasAttacked, Is.True);
+            Assert.That(maxShots, Is.GreaterThanOrEqualTo(2));
+            Assert.That(sim.Projectiles.Where(p => p.Side == Side.Player).All(p => Math.Abs(p.Dmg - 118f * 0.6f) < 0.5f) ||
+                        sim.Projectiles.Count == 0, Is.True, "dual shots at 60% damage");
+            // If projectiles already landed, check enemy hp reflects two 60% hits (still > single-hit path)
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            if (shark != null && sim.Projectiles.Count(p => p.Side == Side.Player) == 0)
+                Assert.That(460f - shark.Hp, Is.GreaterThan(118f), "two shots dealt more than one full hit");
+        }
+
+        [Test] public void Combat_ExplodeOnFirstAttack()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Player, "powder_barge", 0f, 0f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "reef_giant", 30f, 0f, -1, out _);
+            var barge = sim.Entities.First(e => e.CardId == "powder_barge");
+            var giant = Find(sim, "reef_giant", Side.Enemy);
+            float g0 = giant.Hp;
+            for (int i = 0; i < 120 && !barge.Awarded; i++) sim.Tick();
+            Assert.That(barge.Awarded, Is.True, "barge dies after first attack");
+            Assert.That(g0 - giant.Hp, Is.InRange(300f, 340f));
+        }
+
+        [Test] public void Combat_HealAura()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Player, "wooden_dock", 0f, 0f, -1, out _);
+            sim.TryDeploy(Side.Player, "trained_shark", 0f, 20f, -1, out _);
+            var shark = Find(sim, "trained_shark", Side.Player);
+            shark.Hp -= 100f;
+            float hp0 = shark.Hp;
+            StepSec(sim, 1f);
+            Assert.That(shark.Hp - hp0, Is.InRange(20f, 32f), "healAura 28/s");
+        }
+
+        [Test] public void Combat_DeathSpawnAndBuildingLifetime()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Player, "pelican_drop", 0f, 100f, -1, out _);
+            var pel = Find(sim, "pelican_drop", Side.Player);
+            float x = pel.X, z = pel.Z;
+            sim.ApplyDamage(Side.Enemy, pel, 99999f);
+            sim.Tick();
+            var skels = sim.Entities.Where(e => e.CardId == "skelly_crew" && e.Side == Side.Player).ToList();
+            Assert.That(skels.Count, Is.EqualTo(3));
+            Assert.That(skels.All(s => Math.Abs(s.X - x) < 80f && Math.Abs(s.Z - z) < 80f), Is.True);
+
+            var sim2 = NewSim();
+            sim2.TryDeploy(Side.Player, "cannon_post", 0f, 0f, -1, out _);
+            var post = Find(sim2, "cannon_post", Side.Player);
+            post.LifeT = 0.1f;
+            StepSec(sim2, 0.3f);
+            Assert.That(sim2.Entities.Any(e => e.Id == post.Id), Is.False, "building expires after lifeT");
+        }
+
+        [Test] public void Beacon_CaptureProgress()
+        {
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            sim.TryDeploy(Side.Player, "cannon_post", 0f, 0f, -1, out _);
+            StepSec(sim, 1f);
+            Assert.That(sim.BeaconProg, Is.InRange(20f, 28f));
+            StepSec(sim, 2f);
+            Assert.That(sim.BeaconOwner, Is.EqualTo(Side.Player));
+            Assert.That(sim.BeaconProg, Is.LessThanOrEqualTo(100f));
+        }
+
+        [Test] public void Win_KingSunkEndsImmediately()
+        {
+            var sim = NewSim();
+            var king = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy);
+            sim.ApplyDamage(Side.Player, king, 99999f);
+            sim.Tick();
+            Assert.That(sim.Over, Is.True);
+            Assert.That(sim.Outcome, Is.EqualTo(MatchOutcome.Victory));
+            Assert.That(sim.PlayerCrowns, Is.EqualTo(1));
+        }
+
+        [Test] public void Win_TimerCrownsSuddenDeathTieLoses()
+        {
+            var sim = NewSim();
+            var flank = sim.Entities.First(e => e.Role == UnitRole.Flank && e.Side == Side.Enemy);
+            flank.Hp = 0f;
+            sim.Tick();
+            sim.TimeRemaining = 0.01f;
+            sim.Tick();
+            Assert.That(sim.Outcome, Is.EqualTo(MatchOutcome.Victory));
+
+            var sim2 = NewSim();
+            sim2.TimeRemaining = 0.01f;
+            sim2.Tick();
+            Assert.That(sim2.SuddenDeath, Is.True);
+            Assert.That(sim2.TimeRemaining, Is.InRange(29f, 30f));
+            sim2.TimeRemaining = 0.01f;
+            sim2.Tick();
+            Assert.That(sim2.Outcome, Is.EqualTo(MatchOutcome.Defeat), "tie at end of sudden death = player loses");
+        }
+
+        [Test] public void Win_BeaconSiegeHold()
+        {
+            var sim = NewSim(mode: MatchMode.BeaconSiege);
+            sim.BeaconOwner = Side.Player; sim.BeaconHoldPlayer = 59.9f;
+            StepSec(sim, 0.5f);
+            Assert.That(sim.Over, Is.True);
+            Assert.That(sim.Outcome, Is.EqualTo(MatchOutcome.Victory));
+        }
+
+        [Test] public void Spell_KegFallsBeforeImpact_Fix()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            float hp0 = shark.Hp;
+            sim.TryDeploy(Side.Player, "powder_barrel", 0f, -100f, -1, out _);
+            StepSec(sim, 0.2f);
+            Assert.That(hp0 - shark.Hp, Is.LessThan(50f), "no instant hit during fall (fix on)");
+            StepSec(sim, 0.5f);
+            Assert.That(hp0 - shark.Hp, Is.GreaterThan(180f), "keg hits after fall, 225 dmg");
+
+            var balOff = BalanceData.Default; balOff.FixSpellFallDelay = false;
+            var sim2 = NewSim(balOff);
+            sim2.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
+            var shark2 = Find(sim2, "trained_shark", Side.Enemy);
+            float hp2 = shark2.Hp;
+            sim2.TryDeploy(Side.Player, "powder_barrel", 0f, -100f, -1, out _);
+            sim2.Tick();
+            Assert.That(hp2 - shark2.Hp, Is.GreaterThan(150f), "fix off restores instant HTML behaviour");
+        }
+
+        [Test] public void Spell_AnchorStuns()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            sim.TryDeploy(Side.Player, "iron_anchor", 0f, -100f, -1, out _);
+            StepSec(sim, 0.6f);
+            Assert.That(shark.StunT, Is.GreaterThan(0.5f), "anchor stun 1.4s");
+            Assert.That(shark.Hp, Is.LessThan(460f - 200f));
+        }
+
+        [Test] public void Spell_KrakenRingPullAndDamage()
+        {
+            var sim = NewSim();
+            // enemy on ring angle 0: centre (0,-100) + (77.5, 0)
+            sim.TryDeploy(Side.Enemy, "trained_shark", 77.5f, -100f, -1, out _);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            float hp0 = shark.Hp;
+            float dist0 = MatchSim.Dist(shark.X, shark.Z, 0f, -100f);
+            sim.TryDeploy(Side.Player, "sea_kraken", 0f, -100f, -1, out _);
+            sim.Tick(); sim.Tick();
+            Assert.That(hp0 - shark.Hp, Is.InRange(80f, 120f), "one tentacle: round(360/5*1.3)=94");
+            float dist1 = MatchSim.Dist(shark.X, shark.Z, 0f, -100f);
+            Assert.That(dist0 - dist1, Is.InRange(35f, 55f), "kraken pull 45 toward centre");
+            Assert.That(shark.StunT, Is.GreaterThan(1f));
+        }
+
+        [Test] public void Spell_TidalWaveFullArenaFix()
+        {
+            var sim = NewSim();
+            sim.TryDeploy(Side.Player, "tidal_wave", 0f, 0f, -1, out _);
+            StepSec(sim, 1.2f);
+            Assert.That(sim.Waves.Count, Is.EqualTo(1), "fix on: wave still travelling past mid-arena after 1.2s");
+            Assert.That(sim.Waves[0].Z, Is.LessThan(-50f));
+
+            var balOff = BalanceData.Default; balOff.FixTidalWaveFullArena = false;
+            var sim2 = NewSim(balOff);
+            sim2.TryDeploy(Side.Player, "tidal_wave", 0f, 0f, -1, out _);
+            StepSec(sim2, 1.2f);
+            Assert.That(sim2.Waves.Count, Is.EqualTo(0), "fix off: original 1.0s life");
+        }
+
+        [Test] public void LevelScale_ScalesHpAndDamage()
+        {
+            var levels = new System.Collections.Generic.Dictionary<string, int> { ["trained_shark"] = 3 };
+            var sim = new MatchSim(BalanceData.Default, CardDatabase.DefaultDeck, null, 3, MatchMode.Standard, AiTierId.Sailor, levels);
+            sim.PlayerElixir = 10f;
+            sim.TryDeploy(Side.Player, "trained_shark", 0f, 0f, -1, out _);
+            var shark = Find(sim, "trained_shark", Side.Player);
+            Assert.That(shark.MaxHp, Is.EqualTo(460f * 1.2f).Within(1f));
+            Assert.That(shark.Dmg, Is.EqualTo(126f).Within(1f));
+        }
+
+        [Test] public void AiVsAi_SeededMatchesFinishNoExceptions()
+        {
+            foreach (var mode in new[] { MatchMode.Standard, MatchMode.BeaconSiege })
+            {
+                for (uint seed = 1; seed <= 100; seed++)
+                {
+                    var sim = new MatchSim(BalanceData.Default, CardDatabase.DefaultDeck, null, seed * 7919u + (mode == MatchMode.BeaconSiege ? 13u : 0u), mode, AiTierId.Admiral);
+                    float playerAiCd = 0f;
+                    int guard = 0;
+                    const float dt = 0.2f;
+                    while (!sim.Over && guard++ < 6000)
+                    {
+                        playerAiCd -= dt;
+                        if (playerAiCd <= 0f) { playerAiCd = 1.8f; sim.AiThinkPlayer(); }
+                        sim.Step(dt);
+                    }
+                    Assert.That(sim.Over, Is.True, $"match finished mode={mode} seed={seed}");
+                    Assert.That(sim.Outcome, Is.Not.EqualTo(MatchOutcome.None));
+                }
+            }
+        }
+
+        // ---------- meta / profile ----------
+        private static string TempPath() => Path.Combine(Path.GetTempPath(), "pr_test_" + Guid.NewGuid().ToString("N") + ".json");
+
+        [Test] public void Profile_DefaultsAndRewards()
+        {
+            string path = TempPath();
+            try
+            {
+                var svc = new ProfileService(path);
+                var p = svc.Profile;
+                Assert.That(p.Level, Is.EqualTo(1)); Assert.That(p.Trophies, Is.EqualTo(1200));
+                Assert.That(p.Gold, Is.EqualTo(1500)); Assert.That(p.Gems, Is.EqualTo(200));
+                Assert.That(p.Chests.ToArray(), Is.EqualTo(new[] { "wooden", "golden", null, null }));
+                var r = svc.ApplyMatchResult(true, 2, false, 2, () => 0.1);
+                Assert.That(r.TrophyDelta, Is.EqualTo(30));
+                Assert.That(r.Gold, Is.EqualTo(220 + 80));
+                Assert.That(p.Chests[2], Is.EqualTo("golden"), "30% golden on win");
+                var r2 = svc.ApplyMatchResult(false, 0, true, 0, () => 0.9);
+                Assert.That(r2.TrophyDelta, Is.EqualTo(-16));
+                Assert.That(r2.Gold, Is.EqualTo(80 + 80), "island mode +80");
+                p.Xp = 90;
+                svc.ApplyMatchResult(true, 0, false, 0, () => 0.9);
+                Assert.That(p.Level, Is.EqualTo(2));
+                Assert.That(p.Xp, Is.EqualTo(35));
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
+        }
+
+        [Test] public void Profile_ChestsUpgradesQuests()
+        {
+            string path = TempPath();
+            try
+            {
+                var svc = new ProfileService(path);
+                var chest = svc.RewardChest("wooden", () => 0.5);
+                Assert.That(chest.Gold, Is.EqualTo(160)); Assert.That(chest.Gems, Is.EqualTo(5));
+                Assert.That(svc.Profile.Gold, Is.EqualTo(1660));
+                Assert.That(svc.Profile.CardLevel(chest.CardId), Is.EqualTo(2));
+                Assert.That(svc.BuyChest("golden"), Is.True);
+                Assert.That(svc.Profile.Gems, Is.EqualTo(200 + 5 + 25 - 80));
+
+                Assert.That(svc.UpgradeCost("skelly_crew"), Is.EqualTo(200));
+                Assert.That(svc.UpgradeCard("skelly_crew"), Is.True);
+                Assert.That(svc.Profile.CardLevel("skelly_crew"), Is.EqualTo(2));
+
+                var q = svc.Profile.Quests.First(x => x.id == "wins");
+                q.cur = 2;
+                Assert.That(svc.ClaimQuest("wins"), Is.True);
+                Assert.That(svc.ClaimQuest("wins"), Is.False, "claimed once");
+
+                Assert.That(svc.SetDeck(CardDatabase.DefaultDeck), Is.True);
+                Assert.That(svc.SetDeck(new[] { "skelly_crew", "skelly_crew" }), Is.False);
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
+        }
+
+        [Test] public void Profile_SaveLoadRoundTripAndQuestReset()
+        {
+            string path = TempPath();
+            try
+            {
+                long now = 1700000000L;
+                var svc = new ProfileService(path) { UnixNow = () => now };
+                svc.Profile.Gold = 777;
+                svc.Profile.Quests[0].cur = 2; svc.Profile.Quests[0].claimed = true;
+                svc.Profile.QuestResetUnix = now;
+                svc.Save();
+
+                var svc2 = new ProfileService(path) { UnixNow = () => now };
+                Assert.That(svc2.Profile.Gold, Is.EqualTo(777));
+                svc2.Profile.QuestResetUnix = now;
+                svc2.Profile.Quests[0].cur = 2; svc2.Profile.Quests[0].claimed = true;
+
+                now += 25 * 3600;
+                Assert.That(svc2.MaybeResetQuests(), Is.True);
+                Assert.That(svc2.Profile.Quests[0].claimed, Is.False);
+                Assert.That(svc2.Profile.Quests[0].cur, Is.EqualTo(0));
+            }
+            finally { if (File.Exists(path)) File.Delete(path); }
+        }
+
+        [Test] public void Codex_CountComputed()
+        {
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(27));
+            Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(87));
+        }
+    }
+}

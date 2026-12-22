@@ -1,0 +1,644 @@
+using System;
+using System.Collections.Generic;
+using PirateRoyale.Data;
+
+namespace PirateRoyale.Core
+{
+    /// <summary>Deterministic seeded RNG (xorshift64*), no allocations.</summary>
+    public class SeedRandom
+    {
+        private ulong _s;
+        public SeedRandom(uint seed) { _s = seed == 0 ? 0x9E3779B97F4A7C15UL : seed; }
+        public ulong NextUInt64()
+        {
+            ulong x = _s; x ^= x >> 12; x ^= x << 25; x ^= x >> 27; _s = x;
+            return x * 0x2545F4914F6CDD1DUL;
+        }
+        public double NextDouble() => (NextUInt64() >> 11) * (1.0 / 9007199254740992.0);
+        public int NextInt(int maxExclusive) => maxExclusive <= 0 ? 0 : (int)(NextUInt64() % (ulong)maxExclusive);
+        public float Range(float min, float max) => (float)(min + (max - min) * NextDouble());
+    }
+
+    public enum SimEventType { Spawn, Hit, Death, Deploy, SpellCast, ProjectileHit, ShipSunk, Capture, MatchEnd, Overtime, SuddenDeath, Ticker }
+    public enum MatchOutcome { None, Victory, Defeat }
+    public enum DeployFail { None, MatchOver, InvalidTerrain, NotEnoughElixir, UnknownCard, BadSlot }
+
+    public struct SimEvent
+    {
+        public SimEventType Type;
+        public Side Side;
+        public int EntityId;
+        public string CardId;
+        public float X, Z, Amount;
+        public string Text;
+        public bool Heavy; // screen-shake worthy
+    }
+
+    public class Entity
+    {
+        public int Id;
+        public string CardId;
+        public Side Side;
+        public UnitRole Role;
+        public Terrain TerrainType;
+        public bool IsShip;          // arena tower ships only (HTML isShip)
+        public float X, Z;
+        public float Hp, MaxHp, Dmg, Range, Speed, AtkCd, Cd;
+        public ProjKind Proj;
+        public float Splash, Slow;   // Slow = slow amount carried by this unit's hits
+        public bool DualShot, ShellArmor;
+        public float HealAura, LifeT, SlowT, BurnT, StunT;
+        public string DeathSpawn;
+        public bool Awarded;
+        public bool HasAttacked;
+        public bool Alive => Hp > 0f;
+    }
+
+    public enum SpellProjKind { Unit, Keg, Anchor, KrakenTentacle }
+    public class Projectile
+    {
+        public Side Side;
+        public SpellProjKind SpellKind;
+        public ProjKind Kind;
+        public float X, Z, Tx, Tz, Y, Spd, Dmg, Radius, Stun, Burn, Slow, Pull, FallT;
+        public float Cx, Cz; // spell centre (kraken pull target)
+        public string ColorKey;
+    }
+
+    public class WaveSpell
+    {
+        public Side Side;
+        public float Z, Dir, Dmg, Kb, Slow, Life, Speed;
+        public readonly HashSet<int> HitIds = new HashSet<int>();
+    }
+
+    /// <summary>
+    /// Plain C# match simulation ported from the HTML stepMatch/deploy logic.
+    /// Coordinates are HTML units (x 900, z 1400, player +z). Tick is fixed 1/60 via Tick().
+    /// Events accumulate in <see cref="Events"/> and are cleared at the start of the next Step;
+    /// consumers should drain (process + Clear) after each step.
+    /// </summary>
+    public class MatchSim
+    {
+        public const float TickDt = 1f / 60f;
+        public readonly BalanceData Bal;
+        public readonly MatchMode Mode;
+        public readonly AiTierData Ai;
+        public readonly SeedRandom Rng;
+
+        public float TimeRemaining;
+        public bool Over, Overtime, SuddenDeath;
+        public MatchOutcome Outcome;
+        public string EndReason;
+        public float PlayerElixir, EnemyElixir;
+        public float BeaconProg;               // -100..100, player positive
+        public Side? BeaconOwner;              // null = neutral
+        public float BeaconHoldPlayer, BeaconHoldEnemy;
+        public readonly List<Entity> Entities = new List<Entity>();
+        public readonly List<Projectile> Projectiles = new List<Projectile>();
+        public readonly List<WaveSpell> Waves = new List<WaveSpell>();
+        public readonly List<string> Hand = new List<string>();
+        public readonly List<string> Queue = new List<string>();
+        public readonly List<string> EnemyDeck = new List<string>();
+        public readonly List<SimEvent> Events = new List<SimEvent>();
+        public readonly List<string> Ticker = new List<string>();
+        public float EnemyAiCd;
+        public int DeployedCount, ElixirSpent;
+        public float DmgDealt;
+        public int ShipsSunk;                  // enemy arena ships sunk by player
+        public float Elapsed;
+
+        private readonly Dictionary<string, int> _playerLevels;
+        private int _nextId = 1;
+
+        public MatchSim(BalanceData bal, string[] playerDeck, string[] enemyDeck, uint seed,
+            MatchMode mode, AiTierId aiTier, IReadOnlyDictionary<string, int> playerLevels = null)
+        {
+            Bal = bal ?? BalanceData.Default;
+            Mode = mode;
+            Ai = AiTierData.Of(aiTier, Bal);
+            Rng = new SeedRandom(seed);
+            _playerLevels = playerLevels != null ? new Dictionary<string, int>(playerLevels) : new Dictionary<string, int>();
+            TimeRemaining = Bal.MatchDuration;
+            PlayerElixir = Bal.StartElixir;
+            EnemyElixir = Bal.StartElixir;
+            EnemyAiCd = Ai.FirstDelay;
+            Elapsed = 0f;
+
+            var deck = (playerDeck != null && playerDeck.Length >= 4) ? playerDeck : CardDatabase.DefaultDeck;
+            for (int i = 0; i < deck.Length && i < 4; i++) Hand.Add(deck[i]);
+            for (int i = 4; i < deck.Length; i++) Queue.Add(deck[i]);
+
+            if (enemyDeck != null && enemyDeck.Length == 8) EnemyDeck.AddRange(enemyDeck);
+            else
+            {
+                var ids = new List<string>();
+                foreach (var c in CardDatabase.All) ids.Add(c.Id);
+                for (int i = ids.Count - 1; i > 0; i--) { int j = Rng.NextInt(i + 1); (ids[i], ids[j]) = (ids[j], ids[i]); }
+                for (int i = 0; i < 8; i++) EnemyDeck.Add(ids[i]);
+            }
+
+            AddArenaShips();
+            AddTicker("Battle started! Drag or tap a card to deploy.");
+        }
+
+        private void AddArenaShips()
+        {
+            var b = Bal;
+            AddShip(Side.Player, UnitRole.King, 0f, b.KingZ, b.PlayerKingHp, b.PlayerKingDmg, b.PlayerKingRange, b.PlayerKingCd);
+            AddShip(Side.Player, UnitRole.Flank, -b.FlankX, b.FlankZ, b.PlayerFlankHp, b.PlayerFlankDmg, b.PlayerFlankRange, b.PlayerFlankCd);
+            AddShip(Side.Player, UnitRole.Flank, b.FlankX, b.FlankZ, b.PlayerFlankHp, b.PlayerFlankDmg, b.PlayerFlankRange, b.PlayerFlankCd);
+            AddShip(Side.Enemy, UnitRole.King, 0f, -b.KingZ, b.EnemyKingHp, b.EnemyKingDmg, b.EnemyKingRange, b.EnemyKingCd);
+            AddShip(Side.Enemy, UnitRole.Flank, -b.FlankX, -b.FlankZ, b.EnemyFlankHp, b.EnemyFlankDmg, b.EnemyFlankRange, b.EnemyFlankCd);
+            AddShip(Side.Enemy, UnitRole.Flank, b.FlankX, -b.FlankZ, b.EnemyFlankHp, b.EnemyFlankDmg, b.EnemyFlankRange, b.EnemyFlankCd);
+        }
+
+        private void AddShip(Side side, UnitRole role, float x, float z, float hp, float dmg, float range, float cd)
+        {
+            Entities.Add(new Entity
+            {
+                Id = _nextId++, CardId = role == UnitRole.King ? "king_ship" : "flank_ship", Side = side, Role = role,
+                TerrainType = Terrain.Water, IsShip = true, X = x, Z = z, Hp = hp, MaxHp = hp, Dmg = dmg,
+                Range = range, Speed = 0f, AtkCd = cd, Cd = 0f, LifeT = 9999f
+            });
+        }
+
+        public string NextCardId => Queue.Count > 0 ? Queue[0] : (Hand.Count > 0 ? Hand[0] : null);
+        public int Crowns(Side side)
+        {
+            int n = 0;
+            foreach (var e in Entities) if (e.IsShip && e.Side == side && e.Hp <= 0f) n++;
+            return n;
+        }
+        public int PlayerCrowns => Crowns(Side.Enemy);
+        public int EnemyCrowns => Crowns(Side.Player);
+
+        private void AddTicker(string msg)
+        {
+            Ticker.Insert(0, msg);
+            if (Ticker.Count > 2) Ticker.RemoveRange(2, Ticker.Count - 2);
+            Events.Add(new SimEvent { Type = SimEventType.Ticker, Text = msg });
+        }
+
+        private void Emit(SimEventType t, Side side, int id = 0, string card = null, float x = 0f, float z = 0f, float amount = 0f, string text = null, bool heavy = false)
+        {
+            Events.Add(new SimEvent { Type = t, Side = side, EntityId = id, CardId = card, X = x, Z = z, Amount = amount, Text = text, Heavy = heavy });
+        }
+
+        // ---------------- deployment ----------------
+        public bool IsValidPosition(CardData def, float x, float z, Side side)
+        {
+            if (def == null) return false;
+            if (def.Terrain == Terrain.Spell) return true;
+            if (side == Side.Player && z < Bal.PlayerDeployMinZ) return false;
+            if (side == Side.Enemy && z > Bal.EnemyDeployMaxZ) return false;
+            if (def.Terrain == Terrain.Island)
+            {
+                float v = (x / Bal.IslandDeployRx) * (x / Bal.IslandDeployRx) + (z / Bal.IslandDeployRz) * (z / Bal.IslandDeployRz);
+                return Math.Sqrt(v) <= Bal.IslandDeployRadius;
+            }
+            return true;
+        }
+
+        public bool TryDeploy(Side side, string cardId, float x, float z, int handSlot, out DeployFail fail)
+        {
+            fail = DeployFail.None;
+            if (Over) { fail = DeployFail.MatchOver; return false; }
+            if (!CardDatabase.Has(cardId)) { fail = DeployFail.UnknownCard; return false; }
+            var def = CardDatabase.Get(cardId);
+            if (!IsValidPosition(def, x, z, side)) { fail = DeployFail.InvalidTerrain; return false; }
+
+            int lv = side == Side.Player ? (_playerLevels.TryGetValue(cardId, out var l) ? l : 1) : 1;
+            float scale = CardDatabase.LevelScale(lv, Bal);
+
+            if (side == Side.Player)
+            {
+                if (handSlot >= Hand.Count) { fail = DeployFail.BadSlot; return false; }
+                if (PlayerElixir < def.Cost) { fail = DeployFail.NotEnoughElixir; return false; }
+                PlayerElixir -= def.Cost;
+                DeployedCount++; ElixirSpent += def.Cost;
+                if (handSlot >= 0)
+                {
+                    Queue.Add(Hand[handSlot]);
+                    Hand[handSlot] = Queue[0];
+                    Queue.RemoveAt(0);
+                }
+            }
+            else
+            {
+                if (EnemyElixir < def.Cost) { fail = DeployFail.NotEnoughElixir; return false; }
+                EnemyElixir -= def.Cost;
+            }
+
+            Emit(SimEventType.Deploy, side, 0, cardId, x, z, def.Cost);
+
+            if (def.Terrain == Terrain.Spell)
+            {
+                CastSpell(def, x, z, side, scale);
+            }
+            else
+            {
+                SpawnUnits(def, x, z, side, lv);
+            }
+            if (side == Side.Player) AddTicker($"You deployed {def.Name}");
+            return true;
+        }
+
+        public bool TryPlayHandSlot(int slot, float x, float z, out DeployFail fail)
+        {
+            if (slot < 0 || slot >= Hand.Count) { fail = DeployFail.BadSlot; return false; }
+            return TryDeploy(Side.Player, Hand[slot], x, z, slot, out fail);
+        }
+
+        private void SpawnUnits(CardData def, float x, float z, Side side, int lv)
+        {
+            float scale = CardDatabase.LevelScale(lv, Bal);
+            int count = Math.Max(1, def.Count);
+            for (int i = 0; i < count; i++)
+            {
+                float ox = count > 1 ? (i - (count - 1) / 2f) * Bal.GroupOffsetX : 0f;
+                float oz = count > 1 ? (i % 2 == 0 ? -Bal.GroupOffsetAltZ : Bal.GroupOffsetAltZ) : 0f;
+                var e = new Entity
+                {
+                    Id = _nextId++, CardId = def.Id, Side = side, Role = def.Role, TerrainType = def.Terrain,
+                    IsShip = false,
+                    X = Clamp(x + ox, -Bal.DeployBoundX, Bal.DeployBoundX),
+                    Z = Clamp(z + oz, -Bal.DeployBoundZ, Bal.DeployBoundZ),
+                    Hp = (float)Math.Round(def.Hp * scale), MaxHp = (float)Math.Round(def.Hp * scale),
+                    Dmg = (float)Math.Round(def.Dmg * scale), Range = def.Range, Speed = def.Speed,
+                    AtkCd = def.AtkCd, Cd = Bal.FirstAttackDelay, Proj = def.Proj, Splash = def.Splash,
+                    Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, HealAura = def.HealAura,
+                    LifeT = def.LifeT > 0f ? def.LifeT : 9999f, DeathSpawn = def.DeathSpawn
+                };
+                Entities.Add(e);
+                Emit(SimEventType.Spawn, side, e.Id, def.Id, e.X, e.Z);
+            }
+        }
+
+        private void CastSpell(CardData def, float x, float z, Side side, float scale)
+        {
+            float dmg = (float)Math.Round(def.Dmg * scale);
+            Emit(SimEventType.SpellCast, side, 0, def.Id, x, z, dmg, null, def.Id == "sea_kraken" || def.Id == "iron_anchor");
+            if (def.Id == "tidal_wave")
+            {
+                Waves.Add(new WaveSpell
+                {
+                    Side = side, Z = side == Side.Player ? 420f : -420f, Dir = side == Side.Player ? -1f : 1f,
+                    Dmg = dmg, Kb = def.Kb > 0f ? def.Kb : 65f, Slow = def.Slow > 0f ? def.Slow : 0.45f,
+                    Speed = Bal.TidalSpeed, Life = Bal.FixTidalWaveFullArena ? Bal.TidalLifeFullArena : Bal.TidalLifeOriginal
+                });
+            }
+            else if (def.Id == "sea_kraken")
+            {
+                int count = Math.Max(1, def.Tentacles);
+                for (int t = 0; t < count; t++)
+                {
+                    double ang = (double)t / count * Math.PI * 2.0;
+                    float txp = x + (float)Math.Cos(ang) * (def.Radius * Bal.KrakenRingFactor);
+                    float tzp = z + (float)Math.Sin(ang) * (def.Radius * Bal.KrakenRingFactor);
+                    Projectiles.Add(new Projectile
+                    {
+                        Side = side, SpellKind = SpellProjKind.KrakenTentacle, Kind = ProjKind.Orb,
+                        Tx = txp, Tz = tzp, X = txp, Z = tzp, Y = 180f + t * 25f, Spd = Bal.KrakenProjectileSpeed,
+                        Dmg = (float)Math.Round(dmg / count * Bal.KrakenDamageFactor), Radius = Bal.KrakenHitRadius,
+                        Stun = def.Stun > 0f ? def.Stun : 1.7f, Pull = def.Pull, ColorKey = "kraken", Cx = x, Cz = z
+                    });
+                }
+            }
+            else
+            {
+                bool anchor = def.Id == "iron_anchor";
+                Projectiles.Add(new Projectile
+                {
+                    Side = side, SpellKind = anchor ? SpellProjKind.Anchor : SpellProjKind.Keg,
+                    Kind = ProjKind.Cannon, X = x, Z = z, Tx = x, Tz = z, Y = 210f, Spd = 540f, Dmg = dmg,
+                    Radius = def.Radius > 0f ? def.Radius : 95f, Stun = def.Stun, Burn = def.Burn,
+                    FallT = Bal.FixSpellFallDelay ? Bal.SpellFallDelay : 0f,
+                    ColorKey = anchor ? "anchor" : "keg"
+                });
+            }
+        }
+
+        /// <summary>One AI decision for the enemy side (HTML behaviour).</summary>
+        public bool AiThinkEnemy()
+        {
+            if (Over || EnemyDeck.Count == 0) return false;
+            string cid = EnemyDeck[Rng.NextInt(EnemyDeck.Count)];
+            var def = CardDatabase.Get(cid);
+            if (EnemyElixir < def.Cost) return false;
+            float laneX = Rng.NextDouble() < 0.5 ? -Bal.LaneX : Bal.LaneX;
+            float z = def.Terrain == Terrain.Island ? Bal.AiIslandZ : (def.Terrain == Terrain.Spell ? Bal.AiSpellZ : Bal.AiDeployZ);
+            float x = def.Terrain == Terrain.Island ? Rng.Range(-Bal.AiLaneJitter, Bal.AiLaneJitter) : laneX + Rng.Range(-Bal.AiLaneJitter, Bal.AiLaneJitter);
+            return TryDeploy(Side.Enemy, cid, x, z, -1, out _);
+        }
+
+        /// <summary>AI driver for the player side (AI-vs-AI tests / attract mode). Mirrors enemy AI placement.</summary>
+        public bool AiThinkPlayer()
+        {
+            if (Over || Hand.Count == 0) return false;
+            int slot = Rng.NextInt(Hand.Count);
+            var def = CardDatabase.Get(Hand[slot]);
+            if (PlayerElixir < def.Cost) return false;
+            float laneX = Rng.NextDouble() < 0.5 ? -Bal.LaneX : Bal.LaneX;
+            float z = def.Terrain == Terrain.Island ? Bal.AiIslandZ : (def.Terrain == Terrain.Spell ? -Bal.AiSpellZ : -Bal.AiDeployZ);
+            float x = def.Terrain == Terrain.Island ? Rng.Range(-Bal.AiLaneJitter, Bal.AiLaneJitter) : laneX + Rng.Range(-Bal.AiLaneJitter, Bal.AiLaneJitter);
+            return TryPlayHandSlot(slot, x, z, out _);
+        }
+
+        // ---------------- damage ----------------
+        public void ApplyDamage(Side attackerSide, Entity target, float dmg, float stun = 0f, float burn = 0f, float slow = 0f, float kb = 0f)
+        {
+            if (target == null || target.Hp <= 0f) return;
+            float final = dmg;
+            if (Bal.ShellArmorEnabled && target.ShellArmor) final *= (1f - Bal.ShellArmorReduction);
+            if (target.Role == UnitRole.Tank && stun > 0f) final *= Bal.TankStunDamageFactor;
+            target.Hp -= final;
+            if (attackerSide == Side.Player) DmgDealt += final;
+            if (slow > 0f) target.SlowT = Math.Max(target.SlowT, Bal.SlowDuration);
+            if (burn > 0f) target.BurnT = Math.Max(target.BurnT, burn);
+            if (stun > 0f && !target.IsShip) target.StunT = Math.Max(target.StunT, stun);
+            if (kb != 0f && !target.IsShip) target.Z += (attackerSide == Side.Player ? -1f : 1f) * kb;
+            Emit(SimEventType.Hit, attackerSide, target.Id, target.CardId, target.X, target.Z, final);
+        }
+
+        public void FinishMatch(MatchOutcome outcome, string reason)
+        {
+            if (Over) return;
+            Over = true; Outcome = outcome; EndReason = reason;
+            Emit(SimEventType.MatchEnd, outcome == MatchOutcome.Victory ? Side.Player : Side.Enemy, 0, null, 0f, 0f, 0f, reason, true);
+        }
+
+        public void Tick() => Step(TickDt);
+
+        public void Step(float dt)
+        {
+            Events.Clear();
+            if (Over) return;
+            Elapsed += dt;
+            TimeRemaining -= dt;
+
+            if (TimeRemaining <= 60f && !Overtime && !SuddenDeath)
+            {
+                Overtime = true;
+                Emit(SimEventType.Overtime, Side.Player, 0, null, 0f, 0f, 0f, "Double Elixir Overtime!");
+            }
+            if (TimeRemaining <= 0f)
+            {
+                int pC = PlayerCrowns, eC = EnemyCrowns;
+                if (pC != eC) { FinishMatch(pC > eC ? MatchOutcome.Victory : MatchOutcome.Defeat, "Time"); return; }
+                if (!SuddenDeath)
+                {
+                    SuddenDeath = true; Overtime = true; TimeRemaining = Bal.SuddenDeathDuration;
+                    Emit(SimEventType.SuddenDeath, Side.Player, 0, null, 0f, 0f, 0f, "Sudden Death!");
+                }
+                else { FinishMatch(MatchOutcome.Defeat, "SuddenDeathTie"); return; }
+            }
+
+            float beaconBonus = (Bal.BeaconSiegeEnabled && Mode == MatchMode.BeaconSiege) ? Bal.BeaconSiegeBonusElixir : Bal.BeaconBonusElixir;
+            float pRate = (Overtime ? Bal.PlayerOvertimeRegen : Bal.PlayerRegen) + (BeaconOwner == Side.Player ? beaconBonus : 0f);
+            PlayerElixir = Math.Min(Bal.MaxElixir, PlayerElixir + dt * pRate);
+            float aiRate = Ai.Regen * (Overtime ? Bal.AiOvertimeMultiplier : 1f);
+            if (Bal.BeaconBonusAppliesToAi && BeaconOwner == Side.Enemy) aiRate += beaconBonus;
+            EnemyElixir = Math.Min(Bal.MaxElixir, EnemyElixir + dt * aiRate);
+
+            EnemyAiCd -= dt;
+            if (EnemyAiCd <= 0f) { EnemyAiCd = Ai.ThinkInterval; AiThinkEnemy(); }
+
+            UpdateBeacon(dt);
+            if (Over) return;
+
+            UpdateEntities(dt);
+            HandleDeaths();
+            if (Over) return;
+            UpdateProjectiles(dt);
+            UpdateWaves(dt);
+        }
+
+        private void UpdateBeacon(float dt)
+        {
+            int pPres = 0, ePres = 0;
+            foreach (var e in Entities)
+            {
+                if (e.Hp <= 0f || e.IsShip) continue;
+                float v = (e.X / Bal.BeaconCountRx) * (e.X / Bal.BeaconCountRx) + (e.Z / Bal.BeaconCountRz) * (e.Z / Bal.BeaconCountRz);
+                if (Math.Sqrt(v) <= Bal.BeaconCountRadius) { if (e.Side == Side.Player) pPres++; else ePres++; }
+            }
+            if (pPres > ePres) BeaconProg = Math.Min(100f, BeaconProg + dt * Bal.BeaconProgressRate);
+            else if (ePres > pPres) BeaconProg = Math.Max(-100f, BeaconProg - dt * Bal.BeaconProgressRate);
+
+            if (BeaconProg >= Bal.BeaconCaptureThreshold && BeaconOwner != Side.Player)
+            {
+                BeaconOwner = Side.Player; Emit(SimEventType.Capture, Side.Player, 0, null, 0f, 0f, 0f, "You captured the Island Beacon!");
+                AddTicker("You captured the Island Beacon!");
+            }
+            if (BeaconProg <= -Bal.BeaconCaptureThreshold && BeaconOwner != Side.Enemy)
+            {
+                BeaconOwner = Side.Enemy; Emit(SimEventType.Capture, Side.Enemy, 0, null, 0f, 0f, 0f, "Enemy captured the Island Beacon!");
+                AddTicker("Enemy captured the Island Beacon!");
+            }
+
+            if (Bal.BeaconSiegeEnabled && Mode == MatchMode.BeaconSiege)
+            {
+                if (BeaconOwner == Side.Player)
+                {
+                    BeaconHoldPlayer += dt;
+                    if (BeaconHoldPlayer >= Bal.BeaconSiegeHoldSeconds) FinishMatch(MatchOutcome.Victory, "BeaconSiege");
+                }
+                else if (BeaconOwner == Side.Enemy)
+                {
+                    BeaconHoldEnemy += dt;
+                    if (BeaconHoldEnemy >= Bal.BeaconSiegeHoldSeconds) FinishMatch(MatchOutcome.Defeat, "BeaconSiege");
+                }
+            }
+        }
+
+        private void UpdateEntities(float dt)
+        {
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var e = Entities[i];
+                if (e.Hp <= 0f) continue;
+                if (!e.IsShip)
+                {
+                    e.LifeT -= dt;
+                    if (e.LifeT <= 0f) { e.Hp = 0f; continue; }
+                    if (e.BurnT > 0f) { e.BurnT -= dt; e.Hp -= Bal.BurnDps * dt; }
+                    if (e.SlowT > 0f) e.SlowT -= dt;
+                    if (e.StunT > 0f) { e.StunT -= dt; continue; }
+                    if (e.HealAura > 0f)
+                    {
+                        foreach (var ally in Entities)
+                        {
+                            if (ally.Side == e.Side && ally.Hp > 0f && ally.Hp < ally.MaxHp &&
+                                Dist(ally.X, ally.Z, e.X, e.Z) < Bal.HealAuraRadius)
+                                ally.Hp = Math.Min(ally.MaxHp, ally.Hp + e.HealAura * dt);
+                        }
+                    }
+                }
+
+                e.Cd = Math.Max(0f, e.Cd - dt);
+                Entity target = null; float best = float.MaxValue;
+                foreach (var other in Entities)
+                {
+                    if (other.Side == e.Side || other.Hp <= 0f) continue;
+                    if (e.Role == UnitRole.Ship && other.TerrainType == Terrain.Air && !e.DualShot) continue;
+                    float d = Dist(other.X, other.Z, e.X, e.Z);
+                    if (d < best) { best = d; target = other; }
+                }
+
+                if (target != null && best <= e.Range)
+                {
+                    if (e.Cd <= 0f)
+                    {
+                        e.Cd = e.AtkCd;
+                        Attack(e, target);
+                    }
+                }
+                else if (!e.IsShip && e.Speed > 0f)
+                {
+                    float goalZ = e.Side == Side.Player ? Bal.GoalZPlayer : Bal.GoalZEnemy;
+                    float goalX = target != null ? target.X : (e.X < 0f ? -Bal.LaneX : Bal.LaneX);
+                    float dx = goalX - e.X, dz = goalZ - e.Z;
+                    float len = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (len < 0.001f) len = 0.001f;
+                    float sp = e.Speed * (e.SlowT > 0f ? Bal.SlowSpeedFactor : 1f);
+                    e.X += dx / len * sp * dt;
+                    e.Z += dz / len * sp * dt;
+                }
+            }
+        }
+
+        private void Attack(Entity e, Entity target)
+        {
+            bool dual = Bal.DualShotEnabled && e.DualShot;
+            int shots = dual ? 2 : 1;
+            float dmgMul = dual ? Bal.DualShotDamageFactor : 1f;
+            bool firstAttack = !e.HasAttacked;
+            e.HasAttacked = true;
+
+            if (e.Proj != ProjKind.None)
+            {
+                for (int s = 0; s < shots; s++)
+                {
+                    Projectiles.Add(new Projectile
+                    {
+                        Side = e.Side, SpellKind = SpellProjKind.Unit, Kind = e.Proj,
+                        X = e.X, Z = e.Z, Tx = target.X, Tz = target.Z,
+                        Y = e.TerrainType == Terrain.Air ? 42f : 24f, Spd = Bal.ProjectileSpeed,
+                        Dmg = e.Dmg * dmgMul, Radius = e.Splash, Slow = e.Slow,
+                        ColorKey = e.Proj == ProjKind.Orb ? "orb" : (e.Proj == ProjKind.Cannon ? "cannon" : "bullet")
+                    });
+                }
+            }
+            else
+            {
+                ApplyDamage(e.Side, target, e.Dmg * dmgMul, 0f, 0f, e.Slow, 0f);
+                if (e.Splash > 0f)
+                {
+                    foreach (var o in Entities)
+                    {
+                        if (o.Side != e.Side && o.Hp > 0f && o.Id != target.Id && Dist(o.X, o.Z, target.X, target.Z) <= e.Splash)
+                            ApplyDamage(e.Side, o, (float)Math.Round(e.Dmg * dmgMul * Bal.MeleeSplashFactor), 0f, 0f, e.Slow, 0f);
+                    }
+                }
+            }
+
+            // Finished feature: bomb units explode on their first attack and die.
+            if (firstAttack && Bal.ExplodeOnFirstAttackEnabled && (e.CardId == "powder_barge" || e.CardId == "parrot_bomb"))
+            {
+                e.Hp = 0f;
+                Emit(SimEventType.Hit, e.Side, e.Id, e.CardId, e.X, e.Z, 0f, "explode", true);
+            }
+        }
+
+        private void HandleDeaths()
+        {
+            int count = Entities.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var e = Entities[i];
+                if (e.Hp > 0f || e.Awarded) continue;
+                e.Awarded = true;
+                Emit(SimEventType.Death, e.Side, e.Id, e.CardId, e.X, e.Z, 0f, null, e.IsShip);
+                if (e.IsShip)
+                {
+                    if (e.Side == Side.Enemy) { ShipsSunk++; AddTicker($"Sunk Enemy {e.Role} Ship!"); }
+                    Emit(SimEventType.ShipSunk, e.Side, e.Id, e.CardId, e.X, e.Z, 0f, null, true);
+                    if (e.Role == UnitRole.King)
+                    {
+                        FinishMatch(e.Side == Side.Enemy ? MatchOutcome.Victory : MatchOutcome.Defeat, "KingSunk");
+                        return;
+                    }
+                }
+                else if (!string.IsNullOrEmpty(e.DeathSpawn))
+                {
+                    SpawnUnits(CardDatabase.Get(e.DeathSpawn), e.X, e.Z, e.Side, 1);
+                }
+            }
+            Entities.RemoveAll(en => !en.IsShip && en.Hp <= 0f);
+        }
+
+        private void UpdateProjectiles(float dt)
+        {
+            for (int i = Projectiles.Count - 1; i >= 0; i--)
+            {
+                var p = Projectiles[i];
+                if (p.FallT > 0f) { p.FallT -= dt; continue; }
+                float dx = p.Tx - p.X, dz = p.Tz - p.Z;
+                float d = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (d <= p.Spd * dt + Bal.ProjectileHitSlack)
+                {
+                    float r = p.Radius > 0f ? p.Radius : Bal.DefaultProjectileSplash;
+                    Emit(SimEventType.ProjectileHit, p.Side, 0, p.ColorKey, p.Tx, p.Tz, r, null,
+                        p.SpellKind == SpellProjKind.Anchor || p.SpellKind == SpellProjKind.KrakenTentacle || p.SpellKind == SpellProjKind.Keg);
+                    foreach (var o in Entities)
+                    {
+                        if (o.Side == p.Side || o.Hp <= 0f) continue;
+                        if (Dist(o.X, o.Z, p.Tx, p.Tz) > r) continue;
+                        ApplyDamage(p.Side, o, p.Dmg, p.Stun, p.Burn, p.Slow, 0f);
+                        if (p.SpellKind == SpellProjKind.KrakenTentacle && Bal.KrakenPullEnabled && !o.IsShip && o.Role != UnitRole.Ship)
+                        {
+                            float pdx = p.Cx - o.X, pdz = p.Cz - o.Z;
+                            float len = (float)Math.Sqrt(pdx * pdx + pdz * pdz);
+                            float pull = Math.Min(Bal.KrakenPullDistance, len);
+                            if (len > 0.001f) { o.X += pdx / len * pull; o.Z += pdz / len * pull; }
+                        }
+                    }
+                    Projectiles.RemoveAt(i);
+                }
+                else
+                {
+                    p.X += dx / d * p.Spd * dt;
+                    p.Z += dz / d * p.Spd * dt;
+                }
+            }
+        }
+
+        private void UpdateWaves(float dt)
+        {
+            for (int i = Waves.Count - 1; i >= 0; i--)
+            {
+                var s = Waves[i];
+                s.Z += s.Dir * s.Speed * dt;
+                s.Life -= dt;
+                foreach (var o in Entities)
+                {
+                    if (o.Side == s.Side || o.Hp <= 0f || s.HitIds.Contains(o.Id)) continue;
+                    if (Math.Abs(o.Z - s.Z) < Bal.TidalHitHalfWidth)
+                    {
+                        s.HitIds.Add(o.Id);
+                        ApplyDamage(s.Side, o, s.Dmg, 0f, 0f, s.Slow, s.Kb);
+                    }
+                }
+                if (s.Life <= 0f || Math.Abs(s.Z) > Bal.TidalRemovalZ) Waves.RemoveAt(i);
+            }
+        }
+
+        public static float Dist(float ax, float az, float bx, float bz)
+        {
+            float dx = ax - bx, dz = az - bz;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+        private static float Clamp(float v, float lo, float hi) => v < lo ? lo : (v > hi ? hi : v);
+    }
+}

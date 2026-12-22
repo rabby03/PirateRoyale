@@ -1,0 +1,21 @@
+{
+    "name": "PirateRoyale.View",
+    "rootNamespace": "PirateRoyale.View",
+    "references": [
+        "PirateRoyale.Core",
+        "PirateRoyale.Data",
+        "PirateRoyale.Services",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

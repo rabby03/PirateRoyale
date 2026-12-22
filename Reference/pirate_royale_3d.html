@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pirate Royale — 2.5D Maritime Arena</title>
+  <style>
+    :root {
+      --bg-deep: #041521;
+      --panel: rgba(8, 29, 45, 0.92);
+      --panel-border: #34779c;
+      --ink: #f8fafc;
+      --muted: #93c5fd;
+      --gold: #facc15;
+      --elixir: #d946ef;
+      --ok: #4ade80;
+      --bad: #f87171;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
+      background: radial-gradient(circle at top, #0c3b59, var(--bg-deep) 78%);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      display: flex; justify-content: center; align-items: center;
+    }
+    .app-shell {
+      width: 100%; max-width: 560px; height: 100%; height: 100dvh; max-height: 980px;
+      display: flex; flex-direction: column;
+      background: linear-gradient(180deg, #092638 0%, #051520 100%);
+      border-left: 1px solid rgba(255,255,255,0.08);
+      border-right: 1px solid rgba(255,255,255,0.08);
+      position: relative; overflow: hidden;
+    }
+    .error-banner {
+      display: none;
+      position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+      z-index: 9999; max-width: 540px; width: calc(100% - 16px);
+      background: #7f1d1d; border: 2px solid #fca5a5; color: #fff;
+      padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    }
+    .screen { display: none; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
+    .screen.active { display: flex; }
+
+    /* Shared UI */
+    .topbar {
+      flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; background: rgba(4, 18, 28, 0.92); border-bottom: 1px solid rgba(255,255,255,0.08);
+      z-index: 10;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      background: rgba(15, 44, 65, 0.9); border: 1px solid rgba(125, 211, 252, 0.25);
+    }
+    .btn {
+      border: 2px solid rgba(255,255,255,0.22); border-radius: 10px; padding: 7px 11px;
+      font-weight: 900; font-size: 12px; color: #fff; cursor: pointer;
+      transition: transform 0.08s ease, filter 0.12s ease;
+    }
+    .btn:active { transform: translateY(1px) scale(0.98); }
+    .btn-gold { background: linear-gradient(180deg, #fde047, #ca8a04); color: #1e1b08; border-color: #fef08a; }
+    .btn-blue { background: linear-gradient(180deg, #38bdf8, #0369a1); border-color: #bae6fd; }
+    .btn-ghost { background: rgba(10, 34, 52, 0.9); border-color: #3a7c9e; color: var(--muted); }
+    .btn-active { background: linear-gradient(180deg, #22c55e, #15803d); border-color: #bbf7d0; color: #fff; }
+    .chip {
+      border: 1px solid #3a7c9e; background: rgba(8, 28, 42, 0.85); color: #bae6fd;
+      border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .chip.active { background: #0284c7; color: #fff; border-color: #7dd3fc; }
+
+    /* Hub */
+    .hub-scroll { flex: 1 1 auto; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    .panel {
+      background: var(--panel); border: 1.5px solid var(--panel-border);
+      border-radius: 14px; padding: 10px; box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+    }
+    .hero-banner {
+      text-align: center; padding: 14px 12px;
+      background: linear-gradient(180deg, rgba(14,116,144,0.45), rgba(6,34,52,0.92));
+      border: 2px solid #facc15; border-radius: 16px;
+    }
+    .hero-title {
+      margin: 0; font-size: 26px; font-weight: 950; letter-spacing: 0.6px;
+      color: #fde047; text-shadow: 0 3px 0 #713f12, 0 6px 16px rgba(0,0,0,0.6);
+    }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .card-tile {
+      background: linear-gradient(180deg, #133b56, #0a2233);
+      border: 1.5px solid #488cb0; border-radius: 10px; padding: 6px 4px;
+      text-align: center; position: relative; cursor: pointer;
+    }
+    .card-tile.in-deck { border-color: #facc15; box-shadow: 0 0 0 1px rgba(250,204,21,0.4); }
+    .card-cost {
+      position: absolute; top: -5px; left: -5px; width: 19px; height: 19px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #f0abfc, #a21caf);
+      border: 1.5px solid #fae8ff; font-size: 10px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center; color: #fff;
+    }
+    .card-emoji { font-size: 20px; line-height: 1.2; }
+    .card-name { font-size: 9px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .card-tag { font-size: 8px; color: #93c5fd; font-weight: 700; }
+
+    .nav-bar {
+      flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+      padding: 6px 8px; background: rgba(4, 16, 26, 0.96); border-top: 1px solid rgba(255,255,255,0.1);
+    }
+    .nav-btn {
+      background: rgba(13, 40, 60, 0.85); border: 1px solid rgba(125,211,252,0.22);
+      border-radius: 10px; padding: 6px 2px; color: #cbd5e1; font-size: 10px; font-weight: 800; cursor: pointer;
+    }
+    .nav-btn.active { background: linear-gradient(180deg, #0284c7, #0369a1); color: #fff; border-color: #7dd3fc; }
+
+    /* Battle */
+    .arena-wrap {
+      flex: 1 1 auto; position: relative; min-height: 240px; width: 100%; overflow: hidden;
+      background: linear-gradient(180deg, #07324d 0%, #0a587a 52%, #05263b 100%);
+      touch-action: none;
+    }
+    #arenaCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .hud-top {
+      position: absolute; top: 8px; left: 8px; right: 8px; z-index: 8;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none;
+    }
+    .hud-top > * { pointer-events: auto; }
+    .terrain-hint {
+      position: absolute; top: 44px; left: 50%; transform: translateX(-50%); z-index: 8;
+      padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      background: rgba(4, 18, 28, 0.82); border: 1px solid rgba(125,211,252,0.35);
+      display: none; pointer-events: none;
+    }
+    .combat-ticker {
+      position: absolute; bottom: 8px; left: 8px; right: 8px; z-index: 8;
+      display: flex; flex-direction: column; gap: 2px; pointer-events: none;
+    }
+    .toast {
+      position: absolute; top: 76px; left: 50%; transform: translateX(-50%); z-index: 12;
+      background: rgba(15, 23, 42, 0.92); border: 1.5px solid #facc15; color: #fde047;
+      padding: 5px 12px; border-radius: 999px; font-size: 11px; font-weight: 900;
+      opacity: 0; transition: opacity 0.2s ease; pointer-events: none; white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+
+    .hand-dock {
+      flex: 0 0 auto; padding: 8px; background: rgba(5, 20, 32, 0.96);
+      border-top: 2px solid #2b6c8e; display: flex; flex-direction: column; gap: 6px; z-index: 10;
+    }
+    .elixir-row { display: flex; align-items: center; gap: 8px; }
+    .elixir-bar {
+      flex: 1; height: 12px; background: #071926; border-radius: 999px;
+      border: 1px solid rgba(232,121,249,0.45); overflow: hidden;
+    }
+    .elixir-fill {
+      height: 100%; width: 50%;
+      background: linear-gradient(90deg, #a21caf, #e879f9);
+      transition: width 0.08s linear;
+    }
+    .hand-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .hand-card {
+      background: linear-gradient(180deg, #164463, #0b2638);
+      border: 2px solid #488cb0; border-radius: 11px; padding: 6px 4px;
+      text-align: center; position: relative; cursor: pointer; touch-action: none;
+    }
+    .hand-card.selected { border-color: #4ade80; box-shadow: 0 0 0 2px rgba(74,222,128,0.4); transform: translateY(-3px); }
+    .hand-card.unaffordable { opacity: 0.48; filter: grayscale(0.5); }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 1000;
+      background: rgba(2, 10, 17, 0.78); align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 440px; background: #0a2538; border: 2px solid #facc15;
+      border-radius: 16px; padding: 14px; box-shadow: 0 18px 40px rgba(0,0,0,0.65);
+    }
+    .modal-title { font-size: 18px; font-weight: 950; color: #fde047; margin-bottom: 8px; text-align: center; }
+    .modal-actions { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div id="errorBanner" class="error-banner"></div>
+
+  <div class="app-shell">
+    <!-- HARBOR HUB -->
+    <section id="screenHub" class="screen active">
+      <header class="topbar">
+        <div class="pill" style="color:#fde047;">⚓ Lv.<span id="hubLv">1</span></div>
+        <div class="pill" style="color:#38bdf8;">🏆 <span id="hubTrophies">1200</span></div>
+        <div class="pill" style="color:#facc15;">🪙 <span id="hubGold">1500</span></div>
+        <div class="pill" style="color:#e879f9;">💎 <span id="hubGems">200</span></div>
+      </header>
+
+      <div id="hubContent" class="hub-scroll">
+        <!-- Tab: Battle -->
+        <div id="tabHub" class="hub-tab" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="hero-banner">
+            <h1 class="hero-title">PIRATE ROYALE</h1>
+            <div style="font-size:11px;color:#bae6fd;font-weight:700;margin-top:2px;">2.5D Maritime Arena • 27 Playable Cards • 75-Card Codex</div>
+            <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px;">
+              <button class="chip active" data-ai="sailor">⚓ Sailor AI</button>
+              <button class="chip" data-ai="corsair">🗡️ Corsair AI</button>
+              <button class="chip" data-ai="admiral">👑 Admiral AI</button>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;">
+              <button id="btnBattleStandard" class="btn btn-gold" style="padding:10px 18px;font-size:14px;">⚔️ SAIL TO BATTLE</button>
+              <button id="btnBattleIsland" class="btn btn-blue" style="padding:10px 14px;font-size:13px;">🏝️ Beacon Siege</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:900;color:#fde68a;">ACTIVE DECK (Avg <span id="hubAvgElixir">3.4</span> 💧)</span>
+              <button id="btnJumpDeck" class="btn btn-ghost" style="padding:3px 8px;font-size:11px;">Edit</button>
+            </div>
+            <div style="display:flex;gap:5px;margin-bottom:7px;flex-wrap:wrap;">
+              <button class="chip active" data-preset="balanced">⚓ Balanced</button>
+              <button class="chip" data-preset="rush">🏴‍☠️ Rush</button>
+              <button class="chip" data-preset="siege">💣 Siege</button>
+              <button class="chip" data-preset="kraken">🐙 Kraken</button>
+            </div>
+            <div id="hubDeckGrid" class="grid-4"></div>
+          </div>
+
+          <div class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:900;color:#fde68a;">CHEST SLOTS</span>
+              <span id="dailyChestTimer" style="font-size:10px;color:#4ade80;font-weight:800;">🎁 Free Chest Ready</span>
+            </div>
+            <div id="hubChestsGrid" class="grid-4"></div>
+          </div>
+        </div>
+
+        <!-- Tab: Deck & 75-Card Codex -->
+        <div id="tabDeck" class="hub-tab" style="display:none;flex-direction:column;gap:10px;">
+          <div class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:900;color:#fde68a;">8-CARD DECK (Avg <span id="deckAvgElixir">3.4</span> 💧)</span>
+              <div style="display:flex;gap:5px;">
+                <button id="btnBalancedDeck" class="btn btn-ghost" style="padding:3px 8px;font-size:10px;">Default</button>
+                <button id="btnRandomDeck" class="btn btn-blue" style="padding:3px 8px;font-size:10px;">Random</button>
+              </div>
+            </div>
+            <div id="deckSlotsGrid" class="grid-4"></div>
+          </div>
+
+          <div class="panel">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+              <button class="chip active" data-filter="all">All</button>
+              <button class="chip" data-filter="air">🪶 Air</button>
+              <button class="chip" data-filter="water">🌊 Water</button>
+              <button class="chip" data-filter="island">🏝️ Island</button>
+              <button class="chip" data-filter="spell">⚡ Spell</button>
+            </div>
+            <div style="font-size:11px;font-weight:900;color:#fde68a;margin-bottom:5px;">PLAYABLE FLEET (27)</div>
+            <div id="playableCollectionGrid" class="grid-4" style="margin-bottom:10px;"></div>
+            <div style="font-size:11px;font-weight:900;color:#93c5fd;margin-bottom:5px;">CODEX ARCHIVE (75 TOTAL)</div>
+            <div id="codexGrid" class="grid-5"></div>
+          </div>
+        </div>
+
+        <!-- Tab: Shop & Quests -->
+        <div id="tabShop" class="hub-tab" style="display:none;flex-direction:column;gap:10px;">
+          <div class="panel">
+            <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:6px;">HARBOR CHESTS</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button id="buyWoodenChest" class="btn btn-blue">🪵 Wooden Chest (300g)</button>
+              <button id="buyGoldenChest" class="btn btn-gold">👑 Golden Chest (80 Gems)</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div style="font-size:12px;font-weight:900;color:#fde68a;margin-bottom:6px;">DAILY QUESTS</div>
+            <div id="questsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+        </div>
+
+        <!-- Tab: Events -->
+        <div id="tabEvents" class="hub-tab" style="display:none;flex-direction:column;gap:10px;">
+          <div class="panel">
+            <div style="font-size:13px;font-weight:900;color:#fde047;">🏝️ Contested Island Beacon</div>
+            <p style="font-size:11px;color:#cbd5e1;margin:6px 0 10px;">Hold the central island to gain bonus Elixir generation and earn extra gold rewards.</p>
+            <button id="btnEventBeacon" class="btn btn-gold">Launch Beacon Siege</button>
+          </div>
+        </div>
+
+        <!-- Tab: Clan -->
+        <div id="tabClan" class="hub-tab" style="display:none;flex-direction:column;gap:10px;">
+          <div class="panel">
+            <div style="font-size:13px;font-weight:900;color:#fde047;">🏴‍☠️ Rum Runners Armada</div>
+            <div style="font-size:11px;color:#93c5fd;margin:4px 0 8px;">Total Enemy Ships Sunk: <b id="clanShipsSunk">0</b></div>
+            <div id="clanRoster" style="display:flex;flex-direction:column;gap:5px;font-size:11px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-bar">
+        <button class="nav-btn active" data-tab="Hub">⚓ Battle</button>
+        <button class="nav-btn" data-tab="Deck">🃏 Deck</button>
+        <button class="nav-btn" data-tab="Shop">🛒 Shop</button>
+        <button class="nav-btn" data-tab="Events">🏝️ Events</button>
+        <button class="nav-btn" data-tab="Clan">🏴‍☠️ Clan</button>
+      </nav>
+    </section>
+
+    <!-- BATTLE SCREEN -->
+    <section id="screenBattle" class="screen">
+      <div id="arenaWrap" class="arena-wrap">
+        <canvas id="arenaCanvas"></canvas>
+
+        <div class="hud-top">
+          <div style="display:flex;gap:5px;align-items:center;">
+            <div class="pill" style="color:#fda4af;">👑 <span id="enemyCrowns">0</span></div>
+            <div class="pill" style="color:#fde047;">⏱️ <span id="matchTimer">3:00</span></div>
+            <div id="rendererBadge" class="pill" style="color:#7dd3fc;">2.5D Tilt</div>
+          </div>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <div class="pill" style="color:#7dd3fc;">👑 <span id="playerCrowns">0</span></div>
+            <button id="camBtn" class="btn btn-ghost" style="padding:4px 7px;font-size:11px;">🗺️ Top</button>
+            <button id="matchSpeedBtn" class="btn btn-ghost" style="padding:4px 7px;font-size:11px;">1x</button>
+            <button id="matchPauseBtn" class="btn btn-ghost" style="padding:4px 7px;font-size:11px;">⏸</button>
+            <button id="matchSoundBtn" class="btn btn-ghost" style="padding:4px 7px;font-size:11px;">🔊</button>
+            <button id="matchRetreatBtn" class="btn btn-ghost" style="padding:4px 7px;font-size:11px;">🏳️</button>
+          </div>
+        </div>
+
+        <div id="terrainHint" class="terrain-hint"></div>
+        <div id="toast" class="toast">Not enough Elixir!</div>
+        <div id="combatTicker" class="combat-ticker"></div>
+      </div>
+
+      <div class="hand-dock">
+        <div class="elixir-row">
+          <span style="font-size:12px;font-weight:900;color:#f0abfc;">💧 <span id="elixirText">5</span>/10</span>
+          <div class="elixir-bar"><div id="elixirFill" class="elixir-fill"></div></div>
+          <span id="nextCardBadge" class="pill" style="color:#fde68a;">Next: 🦜</span>
+        </div>
+        <div id="handGrid" class="hand-grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modalBackdrop" class="modal-backdrop">
+    <div class="modal-box">
+      <div id="modalTitle" class="modal-title">Title</div>
+      <div id="modalBody" style="font-size:12px;color:#e2e8f0;"></div>
+      <div id="modalActions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // ---------- Error Boundary ----------
+      const errorBanner = document.getElementById("errorBanner");
+      function showFatalError(msg) {
+        if (!errorBanner) return;
+        errorBanner.textContent = "⚠️ " + msg;
+        errorBanner.style.display = "block";
+      }
+      window.addEventListener("error", (ev) => showFatalError(ev.message || "Unexpected runtime error"));
+      window.addEventListener("unhandledrejection", (ev) => showFatalError(String(ev.reason || "Async error")));
+
+      // ---------- Safe Storage ----------
+      const memoryStorage = {};
+      function loadRaw(key) {
+        try { return window.localStorage.getItem(key); } catch (_) { return memoryStorage[key] || null; }
+      }
+      function saveRaw(key, val) {
+        try { window.localStorage.setItem(key, val); } catch (_) { memoryStorage[key] = val; }
+      }
+
+      // ---------- Web Audio SFX ----------
+      const SFX = (() => {
+        let ctx = null;
+        let muted = false;
+        function ensure() {
+          if (muted) return null;
+          try {
+            if (!ctx) {
+              const AC = window.AudioContext || window.webkitAudioContext;
+              if (AC) ctx = new AC();
+            }
+            if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+            return ctx;
+          } catch (_) { return null; }
+        }
+        function tone(freq, dur, type, gainVal) {
+          const c = ensure();
+          if (!c) return;
+          try {
+            const osc = c.createOscillator();
+            const g = c.createGain();
+            osc.type = type || "triangle";
+            osc.frequency.setValueAtTime(freq, c.currentTime);
+            g.gain.setValueAtTime(gainVal || 0.06, c.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+            osc.connect(g); g.connect(c.destination);
+            osc.start(); osc.stop(c.currentTime + dur);
+          } catch (_) {}
+        }
+        return {
+          isMuted: () => muted,
+          toggleMute: () => { muted = !muted; return muted; },
+          deploy: () => tone(330, 0.1, "triangle", 0.06),
+          cannon: () => tone(120, 0.18, "sawtooth", 0.07),
+          musket: () => tone(640, 0.06, "square", 0.04),
+          splash: () => tone(210, 0.25, "sine", 0.07),
+          anchor: () => tone(86, 0.24, "triangle", 0.09),
+          kraken: () => { tone(140, 0.3, "sawtooth", 0.05); setTimeout(() => tone(92, 0.3, "sine", 0.08), 80); },
+          chest: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.12, "triangle", 0.07), i * 65)),
+          fanfare: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.16, "triangle", 0.08), i * 80)),
+          defeat: () => [311, 261, 207].forEach((f, i) => setTimeout(() => tone(f, 0.2, "sawtooth", 0.05), i * 110))
+        };
+      })();
+
+      // ---------- Card Data (27 Playable + 75 Codex) ----------
+      const PLAYABLE_CARDS = [
+        { id: "skelly_crew", name: "Skeleton Crew", cost: 2, terrain: "water", role: "swarm", count: 3, hp: 110, dmg: 38, range: 36, speed: 76, atkCd: 0.95, emoji: "💀", proj: null },
+        { id: "buccaneer", name: "Buccaneer", cost: 3, terrain: "water", role: "ranged", hp: 310, dmg: 76, range: 165, speed: 62, atkCd: 1.1, emoji: "🏴‍☠️", proj: "bullet" },
+        { id: "musketeer", name: "Musketeer", cost: 4, terrain: "water", role: "ranged", hp: 340, dmg: 118, range: 215, speed: 54, atkCd: 1.3, emoji: "🔫", proj: "bullet", dualShot: true },
+        { id: "sea_witch", name: "Sea Witch", cost: 5, terrain: "water", role: "ranged", hp: 420, dmg: 92, range: 190, speed: 50, atkCd: 1.45, emoji: "🧙‍♀️", proj: "orb", splash: 55 },
+        { id: "parrot_bomb", name: "Parrot Bomber", cost: 2, terrain: "air", role: "air", hp: 160, dmg: 145, range: 48, speed: 98, atkCd: 1.1, emoji: "🦜", proj: null, splash: 65 },
+        { id: "gull_gliders", name: "Gull Gliders", cost: 3, terrain: "air", role: "swarm", count: 3, hp: 95, dmg: 44, range: 52, speed: 105, atkCd: 0.9, emoji: "🕊️", proj: null },
+        { id: "bat_corsairs", name: "Bat Corsairs", cost: 3, terrain: "air", role: "swarm", count: 3, hp: 105, dmg: 52, range: 42, speed: 96, atkCd: 0.85, emoji: "🦇", proj: null },
+        { id: "kite_sniper", name: "Kite Sniper", cost: 4, terrain: "air", role: "ranged", hp: 250, dmg: 102, range: 220, speed: 64, atkCd: 1.25, emoji: "🪁", proj: "bullet" },
+        { id: "pelican_drop", name: "Pelican Drop", cost: 4, terrain: "air", role: "tank", hp: 490, dmg: 85, range: 55, speed: 72, atkCd: 1.2, emoji: "🦤", proj: null, deathSpawn: "skelly_crew" },
+        { id: "trained_shark", name: "Trained Shark", cost: 3, terrain: "water", role: "melee", hp: 460, dmg: 105, range: 46, speed: 92, atkCd: 1.0, emoji: "🦈", proj: null },
+        { id: "barrel_float", name: "Barrel Floaters", cost: 2, terrain: "water", role: "swarm", count: 3, hp: 135, dmg: 48, range: 40, speed: 78, atkCd: 1.0, emoji: "🛢️", proj: null },
+        { id: "croc_raider", name: "Croc Raider", cost: 4, terrain: "water", role: "tank", hp: 740, dmg: 112, range: 48, speed: 60, atkCd: 1.2, emoji: "🐊", proj: null },
+        { id: "surf_goblin", name: "Surf Goblin", cost: 2, terrain: "water", role: "melee", hp: 175, dmg: 165, range: 36, speed: 120, atkCd: 0.8, emoji: "🏄", proj: null, splash: 50 },
+        { id: "triton_merc", name: "Triton Merc", cost: 4, terrain: "water", role: "ranged", hp: 430, dmg: 84, range: 175, speed: 65, atkCd: 1.25, emoji: "🔱", proj: "orb", slow: 0.35 },
+        { id: "turtle_shield", name: "Turtle Shield", cost: 3, terrain: "water", role: "tank", hp: 690, dmg: 68, range: 130, speed: 46, atkCd: 1.4, emoji: "🐢", proj: "cannon", shellArmor: true },
+        { id: "reef_giant", name: "Reef Giant", cost: 6, terrain: "water", role: "tank", hp: 1650, dmg: 165, range: 52, speed: 40, atkCd: 1.5, emoji: "🪸", proj: null, splash: 70 },
+        { id: "cannon_post", name: "Cannon Post", cost: 3, terrain: "island", role: "building", hp: 620, dmg: 115, range: 210, speed: 0, atkCd: 1.15, emoji: "💣", proj: "cannon", splash: 45, lifeT: 26 },
+        { id: "harpoon_ballista", name: "Harpoon Post", cost: 3, terrain: "island", role: "building", hp: 560, dmg: 96, range: 245, speed: 0, atkCd: 1.0, emoji: "🏹", proj: "bullet", lifeT: 28 },
+        { id: "pirate_mortar", name: "Island Mortar", cost: 4, terrain: "island", role: "building", hp: 680, dmg: 185, range: 290, speed: 0, atkCd: 2.2, emoji: "🧨", proj: "cannon", splash: 85, lifeT: 30 },
+        { id: "wooden_dock", name: "Repair Dock", cost: 2, terrain: "island", role: "building", hp: 520, dmg: 0, range: 0, speed: 0, atkCd: 2.0, emoji: "🪵", proj: null, healAura: 28, lifeT: 24 },
+        { id: "pirate_ship", name: "Pirate Sloop", cost: 4, terrain: "water", role: "ship", hp: 920, dmg: 115, range: 195, speed: 52, atkCd: 1.35, emoji: "⛵", proj: "cannon", splash: 48 },
+        { id: "powder_barge", name: "Powder Barge", cost: 3, terrain: "water", role: "ship", hp: 410, dmg: 320, range: 44, speed: 88, atkCd: 1.0, emoji: "🛶", proj: null, splash: 105 },
+        { id: "armored_galleon", name: "War Galleon", cost: 6, terrain: "water", role: "ship", hp: 1580, dmg: 150, range: 215, speed: 39, atkCd: 1.45, emoji: "🚢", proj: "cannon", splash: 65, dualShot: true },
+        { id: "tidal_wave", name: "Tidal Wave", cost: 3, terrain: "spell", role: "spell", dmg: 155, radius: 130, kb: 65, slow: 0.45, emoji: "🌊" },
+        { id: "powder_barrel", name: "Powder Keg", cost: 2, terrain: "spell", role: "spell", dmg: 225, radius: 95, burn: 2.5, emoji: "🧨" },
+        { id: "iron_anchor", name: "Iron Anchor", cost: 3, terrain: "spell", role: "spell", dmg: 265, radius: 90, stun: 1.4, emoji: "⚓" },
+        { id: "sea_kraken", name: "Sea Kraken", cost: 6, terrain: "spell", role: "spell", dmg: 360, radius: 155, stun: 1.7, pull: 45, tentacles: 5, emoji: "🐙" }
+      ];
+
+      const CODEX_EXTRA = [
+        "Parrot Scout","Shark Baiter","Bombardier Monkey","Heavy Deckhand","Pegleg Grenadier","Siren Callers","Ghost Corsair","Watchtower","Treasure Skiff","Boarding Raft",
+        "Cutlass Duelist","Gunner Monkey","Quartermaster","Ghostly Deckhand","Rumbling Brute","Hammerhead Shark","Electric Eel Swarm","Giant Crab","Sea Turtle Bomber","Deep Sea Angler",
+        "Albatross Glider","Firefly Swarm","Hot Air Skiff","Flying Fish Raiders","Batwing Scout","Swivel Gun","Torpedo Launcher","Fire Ship","Smuggler Sloop","Command Flagship",
+        "Tornado Vortex","Depth Charge","Barnacle Curse","Gold Rush","Maelstrom","Deck Swabber","Boarding Pirate","Lookout Sniper","Voodoo Shaman","Cannoneer Brigade",
+        "Tentacle Swarm","Narwhal Piercer","Chum Chugger","Sea Serpent","Mud Skipper","Storm Eagle","Parrot Squadron","Pegasus Seahorse","Barrel Balloon","Ghost Bat",
+        "Treasure Vault","Net Launcher","Ramming Galley","Mortar Raft","Ghost Ship","Fog Bank","Lightning Strike","Rum Rush","Whirlpool Trap","Mutiny"
+      ];
+
+      const DEFAULT_DECK = [
+        "parrot_bomb", "trained_shark", "reef_giant", "pirate_ship",
+        "cannon_post", "iron_anchor", "tidal_wave", "skelly_crew"
+      ];
+      const DECK_PRESETS = {
+        balanced: DEFAULT_DECK,
+        rush: ["skelly_crew", "parrot_bomb", "gull_gliders", "surf_goblin", "barrel_float", "powder_barge", "bat_corsairs", "tidal_wave"],
+        siege: ["reef_giant", "armored_galleon", "pirate_mortar", "cannon_post", "harpoon_ballista", "wooden_dock", "iron_anchor", "musketeer"],
+        kraken: ["sea_kraken", "sea_witch", "triton_merc", "tidal_wave", "iron_anchor", "powder_barrel", "turtle_shield", "pirate_ship"]
+      };
+
+      function getCard(id) { return PLAYABLE_CARDS.find(c => c.id === id) || PLAYABLE_CARDS[0]; }
+      function avgElixir(deck) {
+        const sum = deck.reduce((a, id) => a + getCard(id).cost, 0);
+        return (sum / Math.max(1, deck.length)).toFixed(1);
+      }
+
+      // ---------- Profile & Persistence ----------
+      const STORAGE_KEY = "pirate_royale_25d_v1";
+      function defaultProfile() {
+        return {
+          level: 1, xp: 0, trophies: 1200, gold: 1500, gems: 200,
+          shipsSunkTotal: 0, lastDailyChest: 0,
+          deck: [...DEFAULT_DECK],
+          levels: Object.fromEntries(PLAYABLE_CARDS.map(c => [c.id, 1])),
+          chests: ["wooden", "golden", null, null],
+          quests: [
+            { id: "wins", label: "Win 2 Battles", cur: 0, req: 2, reward: 250, claimed: false },
+            { id: "deploy", label: "Deploy 20 Cards", cur: 0, req: 20, reward: 180, claimed: false }
+          ]
+        };
+      }
+      function loadProfile() {
+        try {
+          const raw = loadRaw(STORAGE_KEY);
+          if (!raw) return defaultProfile();
+          const parsed = JSON.parse(raw);
+          const base = defaultProfile();
+          return Object.assign(base, parsed, {
+            deck: Array.isArray(parsed.deck) && parsed.deck.length === 8 ? parsed.deck : base.deck,
+            levels: Object.assign(base.levels, parsed.levels || {}),
+            chests: Array.isArray(parsed.chests) && parsed.chests.length === 4 ? parsed.chests : base.chests,
+            quests: Array.isArray(parsed.quests) && parsed.quests.length ? parsed.quests : base.quests
+          });
+        } catch (_) { return defaultProfile(); }
+      }
+      let profile = loadProfile();
+      function saveProfile() { saveRaw(STORAGE_KEY, JSON.stringify(profile)); }
+
+      // ---------- Modal & Toast ----------
+      function openModal(title, html, actions) {
+        document.getElementById("modalTitle").textContent = title;
+        document.getElementById("modalBody").innerHTML = html;
+        const actEl = document.getElementById("modalActions");
+        actEl.innerHTML = "";
+        (actions || [{ label: "OK", cls: "btn-gold", onClick: closeModal }]).forEach(a => {
+          const btn = document.createElement("button");
+          btn.className = "btn " + (a.cls || "btn-blue");
+          btn.textContent = a.label;
+          btn.addEventListener("click", () => {
+            closeModal();
+            if (a.onClick) a.onClick();
+          });
+          actEl.appendChild(btn);
+        });
+        document.getElementById("modalBackdrop").classList.add("open");
+      }
+      function closeModal() { document.getElementById("modalBackdrop").classList.remove("open"); }
+
+      let toastTimer = null;
+      function toast(msg) {
+        const el = document.getElementById("toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 1400);
+      }
+
+      // ---------- Hub Rendering ----------
+      let activeFilter = "all";
+      let selectedSwapCard = null;
+      let aiTier = "sailor";
+      let matchMode = "standard";
+
+      function renderHub() {
+        document.getElementById("hubLv").textContent = profile.level;
+        document.getElementById("hubTrophies").textContent = profile.trophies;
+        document.getElementById("hubGold").textContent = profile.gold;
+        document.getElementById("hubGems").textContent = profile.gems;
+        document.getElementById("hubAvgElixir").textContent = avgElixir(profile.deck);
+        document.getElementById("deckAvgElixir").textContent = avgElixir(profile.deck);
+        document.getElementById("clanShipsSunk").textContent = profile.shipsSunkTotal;
+
+        // Free chest cooldown
+        const cdMs = 6 * 60 * 60 * 1000;
+        const rem = Math.max(0, cdMs - (Date.now() - (profile.lastDailyChest || 0)));
+        const dailyEl = document.getElementById("dailyChestTimer");
+        if (rem === 0) {
+          dailyEl.textContent = "🎁 Free Chest Ready";
+          dailyEl.style.cursor = "pointer";
+          dailyEl.onclick = () => {
+            profile.lastDailyChest = Date.now();
+            saveProfile();
+            rewardChest("golden");
+          };
+        } else {
+          const hrs = Math.floor(rem / 3600000);
+          const mins = Math.floor((rem % 3600000) / 60000);
+          dailyEl.textContent = `⏳ Free ${hrs}h ${mins}m`;
+          dailyEl.style.cursor = "default";
+          dailyEl.onclick = null;
+        }
+
+        // Hub deck preview
+        const hubDeckGrid = document.getElementById("hubDeckGrid");
+        hubDeckGrid.innerHTML = "";
+        profile.deck.slice(0, 4).forEach(id => {
+          const c = getCard(id);
+          const el = document.createElement("div");
+          el.className = "card-tile in-deck";
+          el.innerHTML = `<div class="card-cost">${c.cost}</div><div class="card-emoji">${c.emoji}</div><div class="card-name">${c.name}</div><div class="card-tag">${c.terrain}</div>`;
+          hubDeckGrid.appendChild(el);
+        });
+
+        // Chest slots
+        const chestsGrid = document.getElementById("hubChestsGrid");
+        chestsGrid.innerHTML = "";
+        profile.chests.forEach((ch, idx) => {
+          const el = document.createElement("div");
+          el.className = "card-tile";
+          if (!ch) {
+            el.innerHTML = `<div class="card-emoji" style="opacity:0.35;">⬜</div><div class="card-name" style="color:#64748b;">Empty</div>`;
+          } else {
+            el.innerHTML = `<div class="card-emoji">${ch === "golden" ? "👑" : "🪵"}</div><div class="card-name">${ch === "golden" ? "Golden" : "Wooden"}</div><div class="card-tag" style="color:#4ade80;">Tap Open</div>`;
+            el.addEventListener("click", () => {
+              profile.chests[idx] = null;
+              saveProfile();
+              rewardChest(ch);
+            });
+          }
+          chestsGrid.appendChild(el);
+        });
+
+        // Deck slots
+        const deckSlotsGrid = document.getElementById("deckSlotsGrid");
+        deckSlotsGrid.innerHTML = "";
+        profile.deck.forEach((id, idx) => {
+          const c = getCard(id);
+          const el = document.createElement("div");
+          el.className = "card-tile in-deck";
+          el.innerHTML = `<div class="card-cost">${c.cost}</div><div class="card-emoji">${c.emoji}</div><div class="card-name">${c.name}</div><div class="card-tag">Lv.${profile.levels[id] || 1}</div>`;
+          el.addEventListener("click", () => {
+            if (selectedSwapCard) {
+              profile.deck[idx] = selectedSwapCard;
+              selectedSwapCard = null;
+              saveProfile();
+              SFX.deploy();
+              renderHub();
+            } else {
+              const lv = profile.levels[id] || 1;
+              const upgCost = lv * 200;
+              openModal(c.name, `<div style="text-align:center;"><div style="font-size:34px;">${c.emoji}</div><div>Terrain: <b>${c.terrain}</b> • Cost: <b>${c.cost}💧</b> • Level: <b>${lv}</b></div><div style="margin-top:6px;color:#93c5fd;">Tap another card in the collection below to swap into this slot.</div></div>`, [
+                {
+                  label: `Upgrade (${upgCost}g)`,
+                  cls: "btn-gold",
+                  onClick: () => {
+                    if (profile.gold < upgCost) { toast("Not enough gold!"); return; }
+                    profile.gold -= upgCost;
+                    profile.levels[id] = lv + 1;
+                    saveProfile();
+                    SFX.chest();
+                    renderHub();
+                  }
+                },
+                { label: "Close", cls: "btn-ghost" }
+              ]);
+            }
+          });
+          deckSlotsGrid.appendChild(el);
+        });
+
+        // Playable collection
+        const colGrid = document.getElementById("playableCollectionGrid");
+        colGrid.innerHTML = "";
+        PLAYABLE_CARDS.filter(c => activeFilter === "all" || c.terrain === activeFilter).forEach(c => {
+          const inDeck = profile.deck.includes(c.id);
+          const el = document.createElement("div");
+          el.className = "card-tile" + (inDeck ? " in-deck" : "") + (selectedSwapCard === c.id ? " selected" : "");
+          el.innerHTML = `<div class="card-cost">${c.cost}</div><div class="card-emoji">${c.emoji}</div><div class="card-name">${c.name}</div><div class="card-tag">${inDeck ? "IN DECK" : c.terrain}</div>`;
+          el.addEventListener("click", () => {
+            if (inDeck) { toast("Already in deck"); return; }
+            selectedSwapCard = c.id;
+            toast(`Tap a deck slot to equip ${c.name}`);
+            renderHub();
+          });
+          colGrid.appendChild(el);
+        });
+
+        // 75-Card Codex Archive
+        const codexGrid = document.getElementById("codexGrid");
+        codexGrid.innerHTML = "";
+        CODEX_EXTRA.forEach((name, i) => {
+          const el = document.createElement("div");
+          el.className = "card-tile";
+          el.style.opacity = "0.78";
+          el.innerHTML = `<div class="card-emoji">📜</div><div class="card-name">#${PLAYABLE_CARDS.length + i + 1} ${name}</div>`;
+          codexGrid.appendChild(el);
+        });
+
+        // Quests
+        const questsList = document.getElementById("questsList");
+        questsList.innerHTML = "";
+        profile.quests.forEach(q => {
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex;justify-content:space-between;align-items:center;background:rgba(5,20,31,0.7);padding:7px 9px;border-radius:9px;";
+          const done = q.cur >= q.req;
+          row.innerHTML = `<span style="font-size:11px;font-weight:800;">${q.label} (${q.cur}/${q.req})</span>`;
+          const btn = document.createElement("button");
+          btn.className = "btn " + (q.claimed ? "btn-ghost" : (done ? "btn-gold" : "btn-blue"));
+          btn.style.padding = "4px 8px"; btn.style.fontSize = "10px";
+          btn.textContent = q.claimed ? "Claimed" : (done ? `+${q.reward}g` : "In Progress");
+          btn.disabled = q.claimed || !done;
+          btn.addEventListener("click", () => {
+            q.claimed = true;
+            profile.gold += q.reward;
+            saveProfile();
+            SFX.chest();
+            renderHub();
+          });
+          row.appendChild(btn);
+          questsList.appendChild(row);
+        });
+
+        // Clan roster
+        const clanRoster = document.getElementById("clanRoster");
+        clanRoster.innerHTML = [
+          ["Captain Redwake", "Leader", "2,480 🏆"],
+          ["Salty Barnacle", "Co-Lead", "2,110 🏆"],
+          ["You (Pirate King)", "Member", `${profile.trophies} 🏆`]
+        ].map(m => `<div style="display:flex;justify-content:space-between;background:rgba(5,20,31,0.65);padding:6px 8px;border-radius:8px;"><b>${m[0]}</b><span style="color:#93c5fd;">${m[1]}</span><span style="color:#fde047;">${m[2]}</span></div>`).join("");
+      }
+
+      function rewardChest(kind) {
+        SFX.chest();
+        const gold = kind === "golden" ? 420 : 160;
+        const gems = kind === "golden" ? 25 : 5;
+        const card = PLAYABLE_CARDS[Math.floor(Math.random() * PLAYABLE_CARDS.length)];
+        profile.gold += gold;
+        profile.gems += gems;
+        profile.levels[card.id] = (profile.levels[card.id] || 1) + 1;
+        saveProfile();
+        openModal(kind === "golden" ? "👑 Golden Chest!" : "🪵 Wooden Chest!", `<div style="text-align:center;"><div style="font-size:36px;">${card.emoji}</div><div><b>${card.name}</b> upgraded to Lv.${profile.levels[card.id]}!</div><div style="margin-top:6px;color:#fde047;">+${gold} Gold • +${gems} Gems</div></div>`);
+        renderHub();
+      }
+
+      function showTab(name) {
+        document.querySelectorAll(".hub-tab").forEach(t => t.style.display = "none");
+        const target = document.getElementById("tab" + name);
+        if (target) target.style.display = "flex";
+        document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      }
+
+      // ---------- 2.5D Perspective Canvas Renderer ----------
+      const WORLD_W = 900, WORLD_H = 1400;
+      let cameraMode = "battle"; // "battle" (2.5D Tilt) | "overview" (2.5D Top)
+
+      const gfx = {
+        canvas: null,
+        ctx: null,
+        width: 520,
+        height: 600,
+        dpr: 1,
+        shake: 0,
+        fxList: [],
+        projHover: null
+      };
+
+      function initRenderer() {
+        const canvas = document.getElementById("arenaCanvas");
+        if (!canvas) return;
+        gfx.canvas = canvas;
+        gfx.ctx = canvas.getContext("2d", { alpha: false });
+        resizeRenderer();
+      }
+
+      function resizeRenderer() {
+        const wrap = document.getElementById("arenaWrap");
+        if (!wrap || !gfx.canvas) return;
+        const rect = wrap.getBoundingClientRect();
+        const w = Math.max(240, Math.round(rect.width || wrap.clientWidth || 480));
+        const h = Math.max(220, Math.round(rect.height || wrap.clientHeight || 540));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        gfx.width = w; gfx.height = h; gfx.dpr = dpr;
+        gfx.canvas.width = Math.round(w * dpr);
+        gfx.canvas.height = Math.round(h * dpr);
+        if (gfx.ctx) gfx.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function projectArena(x, z, elevation = 0) {
+        const w = gfx.width, h = gfx.height;
+        const nx = x / (WORLD_W * 0.5);
+        const nz = z / (WORLD_H * 0.5);
+        if (cameraMode === "overview") {
+          const padX = w * 0.08, padY = h * 0.08;
+          return {
+            x: w * 0.5 + nx * (w * 0.5 - padX),
+            y: h * 0.5 + nz * (h * 0.5 - padY) - elevation * 0.5,
+            scale: Math.max(0.65, Math.min(1.2, Math.min(w / 520, h / 660)))
+          };
+        }
+        const t = (nz + 1) * 0.5;
+        const sc = 0.64 + t * 0.54;
+        const topY = h * 0.14, botY = h * 0.94;
+        return {
+          x: w * 0.5 + nx * (w * 0.44 * sc),
+          y: topY + Math.pow(t, 0.92) * (botY - topY) - elevation * sc,
+          scale: sc
+        };
+      }
+
+      function unprojectArena(clientX, clientY) {
+        const wrap = document.getElementById("arenaWrap");
+        const rect = wrap.getBoundingClientRect();
+        const px = clientX - rect.left, py = clientY - rect.top;
+        const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
+        let nx = 0, nz = 0;
+        if (cameraMode === "overview") {
+          const padX = w * 0.08, padY = h * 0.08;
+          nx = (px - w * 0.5) / Math.max(1, w * 0.5 - padX);
+          nz = (py - h * 0.5) / Math.max(1, h * 0.5 - padY);
+        } else {
+          const topY = h * 0.14, botY = h * 0.94;
+          const ratio = Math.max(0, Math.min(1, (py - topY) / Math.max(1, botY - topY)));
+          const t = Math.pow(ratio, 1 / 0.92);
+          nz = t * 2 - 1;
+          const sc = 0.64 + t * 0.54;
+          nx = (px - w * 0.5) / Math.max(1, w * 0.44 * sc);
+        }
+        return {
+          x: Math.max(-420, Math.min(420, nx * (WORLD_W * 0.5))),
+          z: Math.max(-640, Math.min(640, nz * (WORLD_H * 0.5)))
+        };
+      }
+
+      function spawnFx(x, z, color, radius, dur = 0.45) {
+        gfx.fxList.push({ x, z, color, radius, age: 0, dur });
+      }
+
+      // ---------- Combat Simulation ----------
+      let inMatch = false;
+      let match = null;
+      let matchSpeed = 1;
+      let matchPaused = false;
+      let selectedHand = null;
+      let dragInfo = null;
+      let nextEntId = 1;
+
+      function makeEnemyDeck() {
+        return [...PLAYABLE_CARDS].sort(() => Math.random() - 0.5).slice(0, 8).map(c => c.id);
+      }
+
+      function startMatch(mode) {
+        matchMode = mode || "standard";
+        matchSpeed = 1;
+        matchPaused = false;
+        selectedHand = null;
+        dragInfo = null;
+        gfx.fxList = [];
+        gfx.projHover = null;
+        document.getElementById("matchSpeedBtn").textContent = "1x";
+        document.getElementById("matchPauseBtn").textContent = "⏸";
+
+        const deck = [...profile.deck];
+        const hand = deck.slice(0, 4);
+        const queue = deck.slice(4);
+
+        const ships = [
+          // Player ships (bottom, +Z)
+          { id: nextEntId++, side: "player", role: "king", isShip: true, x: 0, z: 540, hp: 2800, maxHp: 2800, dmg: 145, range: 245, atkCd: 1.25, cd: 0, awarded: false },
+          { id: nextEntId++, side: "player", role: "flank", isShip: true, x: -245, z: 455, hp: 1650, maxHp: 1650, dmg: 105, range: 215, atkCd: 1.35, cd: 0, awarded: false },
+          { id: nextEntId++, side: "player", role: "flank", isShip: true, x: 245, z: 455, hp: 1650, maxHp: 1650, dmg: 105, range: 215, atkCd: 1.35, cd: 0, awarded: false },
+          // Enemy ships (top, -Z)
+          { id: nextEntId++, side: "enemy", role: "king", isShip: true, x: 0, z: -540, hp: 2800, maxHp: 2800, dmg: 140, range: 245, atkCd: 1.3, cd: 0, awarded: false },
+          { id: nextEntId++, side: "enemy", role: "flank", isShip: true, x: -245, z: -455, hp: 1650, maxHp: 1650, dmg: 100, range: 215, atkCd: 1.4, cd: 0, awarded: false },
+          { id: nextEntId++, side: "enemy", role: "flank", isShip: true, x: 245, z: -455, hp: 1650, maxHp: 1650, dmg: 100, range: 215, atkCd: 1.4, cd: 0, awarded: false }
+        ];
+
+        match = {
+          time: 180,
+          wave: 0,
+          over: false,
+          overtime: false,
+          suddenDeath: false,
+          elixir: 5,
+          enemyElixir: 5,
+          enemyDeck: makeEnemyDeck(),
+          enemyAiCd: 2.0,
+          hand,
+          queue,
+          entities: ships,
+          projs: [],
+          spells: [],
+          beaconOwner: "neutral",
+          beaconProg: 0,
+          deployed: 0,
+          elixirSpent: 0,
+          dmgDealt: 0,
+          shipsSunk: 0,
+          ticker: []
+        };
+
+        inMatch = true;
+        document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+        document.getElementById("screenBattle").classList.add("active");
+        initRenderer();
+        renderHand();
+        pushTicker("⚔️ Battle started! Drag or tap a card to deploy.");
+      }
+
+      function exitMatch() {
+        inMatch = false;
+        match = null;
+        selectedHand = null;
+        dragInfo = null;
+        document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+        document.getElementById("screenHub").classList.add("active");
+        renderHub();
+      }
+
+      function pushTicker(msg) {
+        if (!match) return;
+        match.ticker.unshift(msg);
+        match.ticker = match.ticker.slice(0, 2);
+        const el = document.getElementById("combatTicker");
+        if (el) {
+          el.innerHTML = match.ticker.map(m => `<div style="background:rgba(4,16,26,0.75);color:#e2e8f0;font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;width:fit-content;">${m}</div>`).join("");
+        }
+      }
+
+      function isValidTerrain(def, x, z, side) {
+        if (!def) return false;
+        if (def.terrain === "spell") return true;
+        if (side === "player" && z < -120) return false;
+        if (side === "enemy" && z > 120) return false;
+        const onIsland = Math.hypot(x / 105, z / 58) <= 1.05;
+        if (def.terrain === "island") return onIsland;
+        return true;
+      }
+
+      function spawnUnit(def, x, z, side, lv) {
+        const scale = 1 + (lv - 1) * 0.1;
+        const count = def.count || 1;
+        for (let i = 0; i < count; i++) {
+          const ox = count > 1 ? (i - (count - 1) / 2) * 34 : 0;
+          const oz = count > 1 ? (i % 2 === 0 ? -12 : 12) : 0;
+          match.entities.push({
+            id: nextEntId++,
+            cardId: def.id,
+            side,
+            role: def.role,
+            terrain: def.terrain,
+            isShip: false,
+            x: Math.max(-400, Math.min(400, x + ox)),
+            z: Math.max(-600, Math.min(600, z + oz)),
+            hp: Math.round(def.hp * scale),
+            maxHp: Math.round(def.hp * scale),
+            dmg: Math.round(def.dmg * scale),
+            range: def.range,
+            speed: def.speed,
+            atkCd: def.atkCd,
+            cd: 0.35,
+            proj: def.proj,
+            splash: def.splash || 0,
+            slow: def.slow || 0,
+            dualShot: !!def.dualShot,
+            healAura: def.healAura || 0,
+            lifeT: def.lifeT || 999,
+            deathSpawn: def.deathSpawn || null,
+            slowT: 0,
+            burnT: 0,
+            stunT: 0,
+            awarded: false
+          });
+        }
+      }
+
+      function deployCard(cardId, x, z, side, handSlot) {
+        if (!match || match.over) return false;
+        const def = getCard(cardId);
+        if (!isValidTerrain(def, x, z, side)) {
+          if (side === "player") toast(def.terrain === "island" ? "Place on the Central Island!" : "Invalid deployment zone!");
+          return false;
+        }
+        const lv = side === "player" ? (profile.levels[cardId] || 1) : 1;
+        const scale = 1 + (lv - 1) * 0.1;
+
+        if (side === "player") {
+          if (match.elixir < def.cost) { toast("Not enough Elixir!"); return false; }
+          match.elixir -= def.cost;
+          match.deployed += 1;
+          match.elixirSpent += def.cost;
+          const dq = profile.quests.find(q => q.id === "deploy");
+          if (dq && !dq.claimed) dq.cur = Math.min(dq.req, dq.cur + 1);
+          if (handSlot !== null && handSlot !== undefined) {
+            match.queue.push(match.hand[handSlot]);
+            match.hand[handSlot] = match.queue.shift();
+          }
+          selectedHand = null;
+          renderHand();
+          pushTicker(`You deployed ${def.emoji} ${def.name}`);
+        } else {
+          if (match.enemyElixir < def.cost) return false;
+          match.enemyElixir -= def.cost;
+        }
+
+        SFX.deploy();
+        spawnFx(x, z, side === "player" ? "#38bdf8" : "#f87171", 42, 0.35);
+
+        if (def.terrain === "spell") {
+          const dmg = Math.round(def.dmg * scale);
+          if (def.id === "tidal_wave") {
+            SFX.splash();
+            match.spells.push({ side, z: side === "player" ? 420 : -420, dir: side === "player" ? -1 : 1, dmg, kb: def.kb || 65, slow: def.slow || 0.45, life: 1.0, hitIds: new Set() });
+          } else if (def.id === "sea_kraken") {
+            SFX.kraken();
+            const count = def.tentacles || 5;
+            for (let t = 0; t < count; t++) {
+              const ang = (t / count) * Math.PI * 2;
+              const tx = x + Math.cos(ang) * (def.radius * 0.5);
+              const tz = z + Math.sin(ang) * (def.radius * 0.5);
+              match.projs.push({ side, kind: "kraken", x: tx, z: tz, y: 180 + t * 25, tx, tz, spd: 520, dmg: Math.round(dmg / count * 1.3), radius: 55, stun: def.stun || 1.7, color: "#c084fc" });
+            }
+          } else {
+            if (def.id === "iron_anchor") SFX.anchor(); else SFX.cannon();
+            match.projs.push({ side, kind: def.id, x, z, y: 210, tx: x, tz: z, spd: 540, dmg, radius: def.radius || 95, stun: def.stun || 1.3, burn: def.burn || 0, color: def.id === "iron_anchor" ? "#94a3b8" : "#fb923c" });
+          }
+        } else {
+          spawnUnit(def, x, z, side, lv);
+        }
+        return true;
+      }
+
+      function applyDamage(attackerSide, target, dmg, opts = {}) {
+        if (!target || target.hp <= 0) return;
+        let finalDmg = dmg;
+        if (target.role === "tank" && opts.stun) finalDmg = Math.round(finalDmg * 0.85);
+        target.hp -= finalDmg;
+        if (attackerSide === "player") match.dmgDealt += finalDmg;
+        if (opts.slow) target.slowT = Math.max(target.slowT || 0, 2.2);
+        if (opts.burn) target.burnT = Math.max(target.burnT || 0, opts.burn);
+        if (opts.stun && !target.isShip) target.stunT = Math.max(target.stunT || 0, opts.stun);
+        if (opts.kb && !target.isShip) {
+          target.z += (attackerSide === "player" ? -1 : 1) * opts.kb;
+        }
+      }
+
+      function crowns(enemySide) {
+        return match.entities.filter(e => e.isShip && e.side === enemySide && e.hp <= 0).length;
+      }
+
+      function finishMatch(outcome) {
+        if (!match || match.over) return;
+        match.over = true;
+        const pC = crowns("enemy"), eC = crowns("player");
+        const delta = outcome === "victory" ? 30 : -16;
+        const gold = (outcome === "victory" ? 220 : 80) + pC * 40 + (matchMode === "island" ? 80 : 0);
+        profile.trophies = Math.max(0, profile.trophies + delta);
+        profile.gold += gold;
+        profile.xp += outcome === "victory" ? 45 : 20;
+        if (profile.xp >= profile.level * 100) { profile.xp -= profile.level * 100; profile.level += 1; }
+        if (outcome === "victory") {
+          const wq = profile.quests.find(q => q.id === "wins");
+          if (wq && !wq.claimed) wq.cur = Math.min(wq.req, wq.cur + 1);
+          const slot = profile.chests.findIndex(x => x === null);
+          if (slot !== -1) profile.chests[slot] = Math.random() < 0.3 ? "golden" : "wooden";
+        }
+        saveProfile();
+        if (outcome === "victory") SFX.fanfare(); else SFX.defeat();
+
+        openModal(
+          outcome === "victory" ? "🏆 VICTORY!" : "💀 DEFEAT",
+          `<div style="text-align:center;">
+            <div style="font-size:14px;font-weight:900;color:#fde68a;">Crowns: You ${pC} — ${eC} Enemy (${delta >= 0 ? "+" : ""}${delta} 🏆)</div>
+            <div style="margin-top:8px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:rgba(5,20,31,0.75);padding:8px;border-radius:10px;">
+              <div><div style="font-size:10px;color:#7dd3fc;">Damage</div><b>${Math.round(match.dmgDealt)}</b></div>
+              <div><div style="font-size:10px;color:#fb7185;">Sunk</div><b>${match.shipsSunk}</b></div>
+              <div><div style="font-size:10px;color:#facc15;">Reward</div><b>+${gold}g</b></div>
+            </div>
+          </div>`,
+          [
+            { label: "Rematch", cls: "btn-gold", onClick: () => startMatch(matchMode) },
+            { label: "Harbor", cls: "btn-blue", onClick: exitMatch }
+          ]
+        );
+      }
+
+      function stepMatch(dt) {
+        if (!inMatch || !match || match.over || matchPaused) return;
+        dt *= matchSpeed;
+        match.wave += dt;
+        match.time = Math.max(0, match.time - dt);
+        if (match.time <= 60 && !match.overtime) {
+          match.overtime = true;
+          toast("⚡ DOUBLE ELIXIR OVERTIME!");
+        }
+        if (match.time <= 0) {
+          const pC = crowns("enemy"), eC = crowns("player");
+          if (pC !== eC) { finishMatch(pC > eC ? "victory" : "defeat"); return; }
+          if (!match.suddenDeath) { match.suddenDeath = true; match.time = 30; toast("🔥 SUDDEN DEATH!"); }
+          else { finishMatch("defeat"); return; }
+        }
+
+        const rate = (match.overtime ? 0.72 : 0.38) + (match.beaconOwner === "player" ? 0.08 : 0);
+        match.elixir = Math.min(10, match.elixir + dt * rate);
+        const aiRate = aiTier === "admiral" ? 0.44 : (aiTier === "corsair" ? 0.39 : 0.34);
+        match.enemyElixir = Math.min(10, match.enemyElixir + dt * (match.overtime ? aiRate * 1.8 : aiRate));
+
+        // Enemy AI
+        match.enemyAiCd -= dt;
+        if (match.enemyAiCd <= 0) {
+          match.enemyAiCd = aiTier === "admiral" ? 1.8 : (aiTier === "corsair" ? 2.5 : 3.3);
+          const cid = match.enemyDeck[Math.floor(Math.random() * match.enemyDeck.length)];
+          const def = getCard(cid);
+          if (match.enemyElixir >= def.cost) {
+            const laneX = Math.random() < 0.5 ? -210 : 210;
+            const z = def.terrain === "island" ? 0 : (def.terrain === "spell" ? 220 : -240);
+            const x = def.terrain === "island" ? (Math.random() * 70 - 35) : (laneX + (Math.random() * 70 - 35));
+            deployCard(cid, x, z, "enemy", null);
+          }
+        }
+
+        // Island Beacon control
+        let pPres = 0, ePres = 0;
+        for (const e of match.entities) {
+          if (e.hp <= 0 || e.isShip) continue;
+          if (Math.hypot(e.x / 115, e.z / 70) <= 1.1) {
+            if (e.side === "player") pPres++; else ePres++;
+          }
+        }
+        if (pPres > ePres) match.beaconProg = Math.min(100, match.beaconProg + dt * 24);
+        else if (ePres > pPres) match.beaconProg = Math.max(-100, match.beaconProg - dt * 24);
+        if (match.beaconProg >= 60 && match.beaconOwner !== "player") { match.beaconOwner = "player"; pushTicker("🔵 You captured the Island Beacon!"); }
+        if (match.beaconProg <= -60 && match.beaconOwner !== "enemy") { match.beaconOwner = "enemy"; pushTicker("🔴 Enemy captured the Island Beacon!"); }
+
+        // Entities
+        for (const e of match.entities) {
+          if (e.hp <= 0) continue;
+          if (!e.isShip) {
+            e.lifeT -= dt;
+            if (e.lifeT <= 0) { e.hp = 0; continue; }
+            if (e.burnT > 0) { e.burnT -= dt; e.hp -= 24 * dt; }
+            if (e.slowT > 0) e.slowT -= dt;
+            if (e.stunT > 0) { e.stunT -= dt; continue; }
+            if (e.healAura > 0) {
+              for (const ally of match.entities) {
+                if (ally.side === e.side && ally.hp > 0 && ally.hp < ally.maxHp && Math.hypot(ally.x - e.x, ally.z - e.z) < 150) {
+                  ally.hp = Math.min(ally.maxHp, ally.hp + e.healAura * dt);
+                }
+              }
+            }
+          }
+
+          e.cd = Math.max(0, e.cd - dt);
+
+          // Find nearest enemy
+          let target = null, bestDist = Infinity;
+          for (const other of match.entities) {
+            if (other.side === e.side || other.hp <= 0) continue;
+            if (e.role === "ship" && other.terrain === "air" && !e.dualShot) continue;
+            const d = Math.hypot(other.x - e.x, other.z - e.z);
+            if (d < bestDist) { bestDist = d; target = other; }
+          }
+
+          if (target && bestDist <= e.range) {
+            if (e.cd <= 0) {
+              e.cd = e.atkCd;
+              if (e.proj) {
+                if (e.proj === "bullet") SFX.musket(); else SFX.cannon();
+                match.projs.push({
+                  side: e.side, kind: e.proj, x: e.x, z: e.z, y: e.terrain === "air" ? 42 : 24,
+                  tx: target.x, tz: target.z, spd: 460, dmg: e.dmg, radius: e.splash || 0,
+                  slow: e.slow || 0, color: e.proj === "orb" ? "#e879f9" : "#fde047"
+                });
+              } else {
+                applyDamage(e.side, target, e.dmg, { slow: e.slow });
+                if (e.splash) {
+                  spawnFx(target.x, target.z, "#fb923c", e.splash, 0.3);
+                  for (const o of match.entities) {
+                    if (o.side !== e.side && o.hp > 0 && o.id !== target.id && Math.hypot(o.x - target.x, o.z - target.z) <= e.splash) {
+                      applyDamage(e.side, o, Math.round(e.dmg * 0.55), { slow: e.slow });
+                    }
+                  }
+                }
+              }
+            }
+          } else if (!e.isShip && e.speed > 0) {
+            const goalZ = e.side === "player" ? -520 : 520;
+            const goalX = target ? target.x : (e.x < 0 ? -210 : 210);
+            const dx = goalX - e.x, dz = goalZ - e.z;
+            const len = Math.hypot(dx, dz) || 1;
+            const sp = e.speed * (e.slowT > 0 ? 0.55 : 1);
+            e.x += (dx / len) * sp * dt;
+            e.z += (dz / len) * sp * dt;
+          }
+        }
+
+        // Death handling
+        for (const e of match.entities) {
+          if (e.hp <= 0 && !e.awarded) {
+            e.awarded = true;
+            spawnFx(e.x, e.z, e.isShip ? "#fb923c" : "#e2e8f0", e.isShip ? 88 : 36, 0.6);
+            if (e.isShip) {
+              gfx.shake = Math.max(gfx.shake, 13);
+              if (e.side === "enemy") { match.shipsSunk += 1; profile.shipsSunkTotal += 1; pushTicker(`💥 Sunk Enemy ${e.role.toUpperCase()} Ship!`); }
+              if (e.role === "king") finishMatch(e.side === "enemy" ? "victory" : "defeat");
+            } else if (e.deathSpawn) {
+              spawnUnit(getCard(e.deathSpawn), e.x, e.z, e.side, 1);
+            }
+          }
+        }
+        match.entities = match.entities.filter(e => e.isShip || e.hp > 0);
+
+        // Projectiles
+        for (let i = match.projs.length - 1; i >= 0; i--) {
+          const p = match.projs[i];
+          const dx = p.tx - p.x, dz = p.tz - p.z;
+          const d = Math.hypot(dx, dz);
+          if (d <= p.spd * dt + 14) {
+            spawnFx(p.tx, p.tz, p.color || "#facc15", Math.max(24, p.radius * 0.65 || 32), 0.4);
+            if (p.kind === "iron_anchor" || p.kind === "kraken") gfx.shake = Math.max(gfx.shake, 9);
+            const r = p.radius || 32;
+            for (const o of match.entities) {
+              if (o.side !== p.side && o.hp > 0 && Math.hypot(o.x - p.tx, o.z - p.tz) <= r) {
+                applyDamage(p.side, o, p.dmg, { stun: p.stun, burn: p.burn, slow: p.slow });
+              }
+            }
+            match.projs.splice(i, 1);
+          } else {
+            p.x += (dx / d) * p.spd * dt;
+            p.z += (dz / d) * p.spd * dt;
+          }
+        }
+
+        // Spells (Tidal Wave)
+        for (let i = match.spells.length - 1; i >= 0; i--) {
+          const s = match.spells[i];
+          s.z += s.dir * 420 * dt;
+          s.life -= dt;
+          for (const o of match.entities) {
+            if (o.side !== s.side && o.hp > 0 && !s.hitIds.has(o.id) && Math.abs(o.z - s.z) < 58) {
+              s.hitIds.add(o.id);
+              applyDamage(s.side, o, s.dmg, { kb: s.kb, slow: s.slow });
+            }
+          }
+          if (s.life <= 0 || Math.abs(s.z) > 680) match.spells.splice(i, 1);
+        }
+
+        // HUD updates
+        document.getElementById("playerCrowns").textContent = crowns("enemy");
+        document.getElementById("enemyCrowns").textContent = crowns("player");
+        const sec = Math.ceil(match.time);
+        document.getElementById("matchTimer").textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+        document.getElementById("elixirText").textContent = Math.floor(match.elixir);
+        document.getElementById("elixirFill").style.width = (match.elixir * 10) + "%";
+        const nextDef = getCard(match.queue[0] || match.hand[0]);
+        document.getElementById("nextCardBadge").textContent = `Next: ${nextDef.emoji}`;
+        renderHand();
+      }
+
+      function renderHand() {
+        if (!match) return;
+        const grid = document.getElementById("handGrid");
+        grid.innerHTML = "";
+        match.hand.forEach((id, idx) => {
+          const c = getCard(id);
+          const ok = match.elixir >= c.cost;
+          const el = document.createElement("div");
+          el.className = "hand-card" + (selectedHand === idx ? " selected" : "") + (!ok ? " unaffordable" : "");
+          el.innerHTML = `<div class="card-cost">${c.cost}</div><div class="card-emoji">${c.emoji}</div><div class="card-name">${c.name}</div><div class="card-tag">${c.terrain}</div>`;
+          el.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            if (!ok) { toast("Not enough Elixir!"); return; }
+            selectedHand = selectedHand === idx ? null : idx;
+            dragInfo = { slot: idx, active: false };
+            const hint = document.getElementById("terrainHint");
+            if (selectedHand !== null) {
+              hint.style.display = "block";
+              hint.textContent = c.terrain === "island" ? "🏝️ Tap/Drag on Central Island" : (c.terrain === "spell" ? "⚡ Tap/Drag Anywhere" : "🌊 Tap/Drag in Water Lanes");
+            } else {
+              hint.style.display = "none";
+            }
+            renderHand();
+          });
+          grid.appendChild(el);
+        });
+      }
+
+      // ---------- Frame Drawing ----------
+      function drawFrame(ctx, dt) {
+        const w = gfx.width, h = gfx.height;
+        const wave = match ? match.wave : performance.now() * 0.001;
+
+        gfx.shake = Math.max(0, gfx.shake - dt * 36);
+        const sx = (Math.random() - 0.5) * gfx.shake;
+        const sy = (Math.random() - 0.5) * gfx.shake;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, "#07344f");
+        grad.addColorStop(0.25, "#0d6187");
+        grad.addColorStop(0.68, "#094868");
+        grad.addColorStop(1, "#042336");
+        ctx.fillStyle = grad;
+        ctx.fillRect(-20, -20, w + 40, h + 40);
+
+        // Animated water bands
+        for (let i = 0; i < 14; i++) {
+          const z = -650 + i * 100 + ((wave * 28) % 100);
+          const pL = projectArena(-430, z);
+          const pR = projectArena(430, z);
+          ctx.strokeStyle = "rgba(186,230,253,0.14)";
+          ctx.lineWidth = Math.max(1, 2 * pL.scale);
+          ctx.beginPath();
+          ctx.moveTo(pL.x, pL.y);
+          ctx.quadraticCurveTo(w * 0.5, pL.y - 8 * pL.scale, pR.x, pR.y);
+          ctx.stroke();
+        }
+
+        // Central Island + Beacon
+        const isl = projectArena(0, 0);
+        ctx.fillStyle = "rgba(4,18,28,0.35)";
+        ctx.beginPath(); ctx.ellipse(isl.x + 4, isl.y + 8 * isl.scale, 106 * isl.scale, 56 * isl.scale, 0, 0, Math.PI * 2); ctx.fill();
+        const sand = ctx.createRadialGradient(isl.x, isl.y - 6 * isl.scale, 8 * isl.scale, isl.x, isl.y, 102 * isl.scale);
+        sand.addColorStop(0, "#fde68a"); sand.addColorStop(0.75, "#d6b066"); sand.addColorStop(1, "#926c34");
+        ctx.fillStyle = sand;
+        ctx.beginPath(); ctx.ellipse(isl.x, isl.y, 100 * isl.scale, 52 * isl.scale, 0, 0, Math.PI * 2); ctx.fill();
+        const bCol = match ? (match.beaconOwner === "player" ? "#38bdf8" : (match.beaconOwner === "enemy" ? "#f87171" : "#facc15")) : "#facc15";
+        ctx.strokeStyle = bCol; ctx.lineWidth = 3.5 * isl.scale;
+        ctx.beginPath(); ctx.ellipse(isl.x, isl.y, 60 * isl.scale, 30 * isl.scale, 0, 0, Math.PI * 2); ctx.stroke();
+        const sway = Math.sin(wave * 2.4) * 4 * isl.scale;
+        ctx.font = `${Math.round(22 * isl.scale)}px sans-serif`; ctx.textAlign = "center";
+        ctx.fillText("🌴", isl.x - 64 * isl.scale + sway, isl.y - 12 * isl.scale);
+        ctx.fillText("🌴", isl.x + 64 * isl.scale - sway, isl.y - 10 * isl.scale);
+        ctx.fillText(match && match.beaconOwner === "player" ? "🔵" : (match && match.beaconOwner === "enemy" ? "🔴" : "🚩"), isl.x, isl.y + 7 * isl.scale);
+
+        // Placement preview ring
+        if (gfx.projHover) {
+          const hp = projectArena(gfx.projHover.x, gfx.projHover.z);
+          ctx.strokeStyle = gfx.projHover.ok ? "#4ade80" : "#f87171";
+          ctx.fillStyle = gfx.projHover.ok ? "rgba(74,222,128,0.16)" : "rgba(248,113,113,0.16)";
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(hp.x, hp.y, 46 * hp.scale, 26 * hp.scale, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+
+        // Depth-sorted entities
+        const drawables = [];
+        if (match) {
+          match.entities.forEach(e => { if (e.hp > 0) drawables.push({ kind: "ent", z: e.z, data: e }); });
+          match.projs.forEach(p => drawables.push({ kind: "proj", z: p.z, data: p }));
+          match.spells.forEach(s => drawables.push({ kind: "wave", z: s.z, data: s }));
+        }
+        drawables.sort((a, b) => a.z - b.z);
+
+        for (const item of drawables) {
+          if (item.kind === "wave") {
+            const wp = projectArena(0, item.data.z);
+            ctx.fillStyle = "rgba(56,189,248,0.34)"; ctx.strokeStyle = "#e0f2fe"; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.ellipse(wp.x, wp.y, w * 0.38 * wp.scale, 24 * wp.scale, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            continue;
+          }
+          if (item.kind === "proj") {
+            const pp = projectArena(item.data.x, item.data.z, item.data.y * 0.35);
+            ctx.fillStyle = item.data.color || "#fde047";
+            ctx.beginPath(); ctx.arc(pp.x, pp.y, 6 * pp.scale, 0, Math.PI * 2); ctx.fill();
+            continue;
+          }
+          const e = item.data;
+          const elev = e.terrain === "air" ? 26 + Math.sin(wave * 5 + e.id) * 6 : Math.sin(wave * 3 + e.id) * 2.5;
+          const p = projectArena(e.x, e.z, elev);
+          const gnd = projectArena(e.x, e.z, 0);
+
+          ctx.fillStyle = "rgba(2,10,16,0.38)";
+          ctx.beginPath(); ctx.ellipse(gnd.x, gnd.y, (e.isShip ? 36 : 18) * gnd.scale, (e.isShip ? 16 : 9) * gnd.scale, 0, 0, Math.PI * 2); ctx.fill();
+
+          ctx.strokeStyle = e.side === "player" ? "#38bdf8" : "#f87171";
+          ctx.lineWidth = 2.2 * p.scale;
+          ctx.beginPath(); ctx.ellipse(gnd.x, gnd.y, (e.isShip ? 38 : 19) * gnd.scale, (e.isShip ? 18 : 10) * gnd.scale, 0, 0, Math.PI * 2); ctx.stroke();
+
+          if (e.isShip) {
+            const sc = (e.role === "king" ? 1.3 : 1.0) * p.scale;
+            ctx.fillStyle = e.side === "player" ? "#1d4ed8" : "#b91c1c";
+            ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(p.x - 30 * sc, p.y - 6 * sc); ctx.lineTo(p.x + 30 * sc, p.y - 6 * sc);
+            ctx.lineTo(p.x + 22 * sc, p.y + 18 * sc); ctx.lineTo(p.x - 22 * sc, p.y + 18 * sc);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = "#f8fafc";
+            ctx.fillRect(p.x - 14 * sc, p.y - 34 * sc, 28 * sc, 24 * sc);
+            ctx.font = `${Math.round(18 * sc)}px sans-serif`; ctx.textAlign = "center";
+            ctx.fillText(e.role === "king" ? "👑" : "⚓", p.x, p.y - 16 * sc);
+          } else {
+            const def = getCard(e.cardId);
+            ctx.font = `${Math.round((e.role === "tank" ? 30 : 23) * p.scale)}px sans-serif`;
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(def ? def.emoji : "🏴‍☠️", p.x, p.y);
+          }
+
+          const pct = Math.max(0, Math.min(1, e.hp / e.maxHp));
+          const bw = (e.isShip ? 58 : 34) * p.scale, bh = 5 * p.scale;
+          const by = p.y - (e.isShip ? 46 : 24) * p.scale;
+          ctx.fillStyle = "rgba(2,10,16,0.85)"; ctx.fillRect(p.x - bw * 0.5, by, bw, bh);
+          ctx.fillStyle = e.side === "player" ? "#4ade80" : "#f87171";
+          ctx.fillRect(p.x - bw * 0.5 + 1, by + 1, (bw - 2) * pct, bh - 2);
+        }
+
+        // FX rings
+        for (let i = gfx.fxList.length - 1; i >= 0; i--) {
+          const f = gfx.fxList[i];
+          f.age += dt;
+          const t = f.age / f.dur;
+          if (t >= 1) { gfx.fxList.splice(i, 1); continue; }
+          const fp = projectArena(f.x, f.z);
+          ctx.save();
+          ctx.globalAlpha = (1 - t) * 0.85;
+          ctx.strokeStyle = f.color; ctx.lineWidth = 3.5 * fp.scale;
+          ctx.beginPath(); ctx.ellipse(fp.x, fp.y, f.radius * (0.3 + t) * fp.scale, f.radius * 0.55 * (0.3 + t) * fp.scale, 0, 0, Math.PI * 2);
+          ctx.stroke(); ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // ---------- Events & Loop ----------
+      const arenaWrap = document.getElementById("arenaWrap");
+      arenaWrap.addEventListener("pointermove", (e) => {
+        if (!inMatch || !match || match.over) return;
+        const slot = dragInfo ? dragInfo.slot : selectedHand;
+        if (slot === null || slot === undefined) { gfx.projHover = null; return; }
+        const def = getCard(match.hand[slot]);
+        const pos = unprojectArena(e.clientX, e.clientY);
+        gfx.projHover = { x: pos.x, z: pos.z, ok: isValidTerrain(def, pos.x, pos.z, "player") };
+      });
+      arenaWrap.addEventListener("pointerup", (e) => {
+        if (!inMatch || !match || match.over) return;
+        const slot = dragInfo ? dragInfo.slot : selectedHand;
+        if (slot !== null && slot !== undefined) {
+          const pos = unprojectArena(e.clientX, e.clientY);
+          if (deployCard(match.hand[slot], pos.x, pos.z, "player", slot)) {
+            document.getElementById("terrainHint").style.display = "none";
+          }
+        }
+        dragInfo = null;
+        gfx.projHover = null;
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (!inMatch || !match || match.over) return;
+        if (e.key === "Escape") { selectedHand = null; dragInfo = null; document.getElementById("terrainHint").style.display = "none"; renderHand(); return; }
+        const idx = ["1", "2", "3", "4"].indexOf(e.key);
+        if (idx !== -1) { selectedHand = selectedHand === idx ? null : idx; renderHand(); }
+      });
+
+      document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+      document.getElementById("btnJumpDeck").addEventListener("click", () => showTab("Deck"));
+      document.getElementById("btnBattleStandard").addEventListener("click", () => startMatch("standard"));
+      document.getElementById("btnBattleIsland").addEventListener("click", () => startMatch("island"));
+      document.getElementById("btnEventBeacon").addEventListener("click", () => startMatch("island"));
+      document.getElementById("matchRetreatBtn").addEventListener("click", exitMatch);
+
+      document.querySelectorAll("[data-ai]").forEach(b => b.addEventListener("click", () => {
+        aiTier = b.dataset.ai;
+        document.querySelectorAll("[data-ai]").forEach(x => x.classList.toggle("active", x === b));
+      }));
+      document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
+        const p = DECK_PRESETS[b.dataset.preset];
+        if (!p) return;
+        profile.deck = [...p];
+        saveProfile();
+        document.querySelectorAll("[data-preset]").forEach(x => x.classList.toggle("active", x === b));
+        SFX.deploy();
+        renderHub();
+      }));
+      document.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("click", () => {
+        activeFilter = b.dataset.filter;
+        document.querySelectorAll("[data-filter]").forEach(x => x.classList.toggle("active", x === b));
+        renderHub();
+      }));
+
+      document.getElementById("btnBalancedDeck").addEventListener("click", () => { profile.deck = [...DEFAULT_DECK]; saveProfile(); renderHub(); });
+      document.getElementById("btnRandomDeck").addEventListener("click", () => { profile.deck = [...PLAYABLE_CARDS].sort(() => Math.random() - 0.5).slice(0, 8).map(c => c.id); saveProfile(); renderHub(); });
+      document.getElementById("buyWoodenChest").addEventListener("click", () => {
+        if (profile.gold < 300) { toast("Not enough Gold!"); return; }
+        profile.gold -= 300; saveProfile(); rewardChest("wooden");
+      });
+      document.getElementById("buyGoldenChest").addEventListener("click", () => {
+        if (profile.gems < 80) { toast("Not enough Gems!"); return; }
+        profile.gems -= 80; saveProfile(); rewardChest("golden");
+      });
+
+      const camBtn = document.getElementById("camBtn");
+      camBtn.addEventListener("click", () => {
+        cameraMode = cameraMode === "battle" ? "overview" : "battle";
+        camBtn.textContent = cameraMode === "battle" ? "🗺️ Top" : "📷 2.5D";
+        document.getElementById("rendererBadge").textContent = cameraMode === "battle" ? "2.5D Tilt" : "2.5D Top";
+      });
+      const speedBtn = document.getElementById("matchSpeedBtn");
+      speedBtn.addEventListener("click", () => {
+        matchSpeed = matchSpeed === 1 ? 2 : 1;
+        speedBtn.textContent = matchSpeed + "x";
+        speedBtn.classList.toggle("btn-active", matchSpeed === 2);
+      });
+      const pauseBtn = document.getElementById("matchPauseBtn");
+      pauseBtn.addEventListener("click", () => {
+        matchPaused = !matchPaused;
+        pauseBtn.textContent = matchPaused ? "▶" : "⏸";
+        pauseBtn.classList.toggle("btn-active", matchPaused);
+      });
+      const soundBtn = document.getElementById("matchSoundBtn");
+      soundBtn.addEventListener("click", () => {
+        const m = SFX.toggleMute();
+        soundBtn.textContent = m ? "🔇" : "🔊";
+      });
+
+      window.addEventListener("resize", resizeRenderer);
+      if (typeof ResizeObserver !== "undefined") {
+        const wrapEl = document.getElementById("arenaWrap");
+        if (wrapEl) new ResizeObserver(resizeRenderer).observe(wrapEl);
+      }
+
+      let lastT = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastT) / 1000);
+        lastT = now;
+        stepMatch(dt);
+        if (inMatch && match && gfx.ctx) drawFrame(gfx.ctx, dt);
+        requestAnimationFrame(loop);
+      }
+
+      renderHub();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+using System;
+using UnityEngine;
+
+namespace PirateRoyale.Data
+{
+    public enum Side { Player, Enemy }
+    public enum Terrain { Water, Air, Island, Spell }
+    public enum UnitRole { Swarm, Ranged, Air, Melee, Tank, Building, Ship, Spell, King, Flank }
+    public enum ProjKind { None, Bullet, Orb, Cannon }
+    public enum MatchMode { Standard, BeaconSiege }
+    public enum AiTierId { Sailor, Corsair, Admiral }
+
+    [CreateAssetMenu(menuName = "PirateRoyale/Card Definition", fileName = "Card")]
+    public class CardDefinition : ScriptableObject
+    {
+        public string cardId;
+        public string cardName;
+        public int cost;
+        public Terrain terrain;
+        public UnitRole role;
+        public int count = 1;
+        public float hp;
+        public float dmg;
+        public float range;
+        public float speed;
+        public float atkCd = 1f;
+        public ProjKind proj;
+        public float splash;
+        public float slow;          // slow amount carried by hits (>0 = applies slow)
+        public float burn;          // burn duration seconds (spells)
+        public float stun;          // stun duration seconds (spells)
+        public float kb;            // knockback (tidal wave)
+        public float radius;        // spell radius
+        public int tentacles;       // kraken
+        public float pull;          // kraken pull distance (flag-gated in sim)
+        public bool dualShot;
+        public bool shellArmor;
+        public float healAura;
+        public float lifeT;         // 0 = no lifetime limit
+        public string deathSpawn;
+        public float visualScale = 1f;
+        public string shortLabel = "?"; // 2-3 char label used instead of emoji
+        public Color bodyColor = Color.white;
+    }
+
+    [CreateAssetMenu(menuName = "PirateRoyale/Deck Preset", fileName = "DeckPreset")]
+    public class DeckPreset : ScriptableObject
+    {
+        public string presetId;
+        public string presetName;
+        public string[] cardIds = Array.Empty<string>();
+    }
+
+    [CreateAssetMenu(menuName = "PirateRoyale/AI Tier", fileName = "AiTier")]
+    public class AiTier : ScriptableObject
+    {
+        public AiTierId tier;
+        public string tierName;
+        public float regen = 0.34f;
+        public float thinkInterval = 3.3f;
+        public float firstThinkDelay = 2.0f;
+    }
+
+    /// <summary>All tunable balance numbers + fix/feature flags. Mirrored by Core.BalanceData.</summary>
+    [CreateAssetMenu(menuName = "PirateRoyale/Balance Config", fileName = "BalanceConfig")]
+    public class BalanceConfig : ScriptableObject
+    {
+        [Header("Match")]
+        public float matchDuration = 180f;
+        public float suddenDeathDuration = 30f;
+        public float startElixir = 5f;
+        public float maxElixir = 10f;
+        public float playerRegen = 0.38f;
+        public float playerOvertimeRegen = 0.72f;
+        public float beaconBonusElixir = 0.08f;
+        public float aiRegenSailor = 0.34f;
+        public float aiRegenCorsair = 0.39f;
+        public float aiRegenAdmiral = 0.44f;
+        public float aiOvertimeMultiplier = 1.8f;
+        public float aiFirstThinkDelay = 2.0f;
+        public float aiThinkSailor = 3.3f;
+        public float aiThinkCorsair = 2.5f;
+        public float aiThinkAdmiral = 1.8f;
+
+        [Header("Deployment")]
+        public float playerDeployMinZ = -120f;
+        public float enemyDeployMaxZ = 120f;
+        public float islandDeployRx = 105f;
+        public float islandDeployRz = 58f;
+        public float islandDeployRadius = 1.05f;
+        public float deployBoundX = 400f;
+        public float deployBoundZ = 600f;
+        public float groupOffsetX = 34f;
+        public float groupOffsetAltZ = 12f;
+        public float firstAttackDelay = 0.35f;
+        public float levelScalePerLevel = 0.1f;
+
+        [Header("Combat")]
+        public float projectileSpeed = 460f;
+        public float projectileHitSlack = 14f;
+        public float defaultProjectileSplash = 32f;
+        public float meleeSplashFactor = 0.55f;
+        public float slowDuration = 2.2f;
+        public float slowSpeedFactor = 0.55f;
+        public float burnDps = 24f;
+        public float tankStunDamageFactor = 0.85f;
+        public float healAuraRadius = 150f;
+        public float goalZPlayer = -520f;
+        public float goalZEnemy = 520f;
+        public float laneX = 210f;
+        public float aiLaneJitter = 35f;
+        public float aiDeployZ = -240f;
+        public float aiIslandZ = 0f;
+        public float aiSpellZ = 220f;
+
+        [Header("Arena ships (HP/dmg/range/cd)")]
+        public float playerKingHp = 2800f, playerKingDmg = 145f, playerKingRange = 245f, playerKingCd = 1.25f;
+        public float playerFlankHp = 1650f, playerFlankDmg = 105f, playerFlankRange = 215f, playerFlankCd = 1.35f;
+        public float enemyKingHp = 2800f, enemyKingDmg = 140f, enemyKingRange = 245f, enemyKingCd = 1.3f;
+        public float enemyFlankHp = 1650f, enemyFlankDmg = 100f, enemyFlankRange = 215f, enemyFlankCd = 1.4f;
+        public float flankX = 245f, flankZ = 455f, kingZ = 540f;
+
+        [Header("Beacon")]
+        public float beaconProgressRate = 24f;
+        public float beaconCaptureThreshold = 60f;
+        public float beaconCountRx = 115f;
+        public float beaconCountRz = 70f;
+        public float beaconCountRadius = 1.1f;
+
+        [Header("Spells")]
+        public float tidalSpeed = 420f;
+        public float tidalHitHalfWidth = 58f;
+        public float tidalLifeOriginal = 1.0f;
+        public float tidalLifeFullArena = 2.05f;
+        public float tidalRemovalZ = 680f;
+        public float krakenRingFactor = 0.5f;
+        public float krakenDamageFactor = 1.3f;
+        public float krakenHitRadius = 55f;
+        public float krakenProjectileSpeed = 520f;
+        public float spellFallDelay = 0.4f;
+
+        [Header("Fixes (HTML bugs)")]
+        public bool fixTidalWaveFullArena = true;
+        public bool fixCodexCountComputed = true;
+        public bool fixSpellFallDelay = true;
+
+        [Header("Finished features")]
+        public bool beaconSiegeEnabled = true;
+        public float beaconSiegeBonusElixir = 0.15f;
+        public float beaconSiegeHoldSeconds = 60f;
+        public bool beaconBonusAppliesToAi = true;
+        public bool dualShotEnabled = true;
+        public float dualShotDamageFactor = 0.6f;
+        public bool shellArmorEnabled = true;
+        public float shellArmorReduction = 0.20f;
+        public bool krakenPullEnabled = true;
+        public float krakenPullDistance = 45f;
+        public bool explodeOnFirstAttackEnabled = true;
+        public bool questsReset24h = true;
+        public float questResetHours = 24f;
+    }
+}

@@ -285,15 +285,38 @@ namespace PirateRoyale.View
             // Fire only from the front cannon (per design); no broadside/other guns.
             string[] priority = { "Front_Cannon", "Front Cannon", "Muzzle Brake", "Heavy Bow Gun" };
             var all = GetComponentsInChildren<Transform>(true);
+            Transform gun = null;
             foreach (string kw in priority)
             {
                 foreach (var t in all)
                 {
                     string n = t.name;
                     if (n.Contains("Hoop")) continue;
-                    if (n.IndexOf(kw, System.StringComparison.OrdinalIgnoreCase) >= 0) { _muzzle = t; return; }
+                    if (n.IndexOf(kw, System.StringComparison.OrdinalIgnoreCase) >= 0) { gun = t; break; }
                 }
+                if (gun != null) break;
             }
+            if (gun == null) return;
+            // Attach an explicit muzzle marker at the barrel tip (farthest point of the gun's bounds
+            // from the ship centre), so shots/puffs/flashes originate at the muzzle and track yaw.
+            var marker = new GameObject("FrontCannonMuzzle");
+            marker.transform.SetParent(gun, false);
+            var bounds = default(Bounds); bool has = false;
+            foreach (var r in gun.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
+            }
+            if (has)
+            {
+                Vector3 dir = bounds.center - transform.position; dir.y = 0f;
+                if (dir.sqrMagnitude < 0.0001f) dir = gun.forward;
+                dir.Normalize();
+                float ext = bounds.extents.x * Mathf.Abs(dir.x) + bounds.extents.z * Mathf.Abs(dir.z);
+                Vector3 tip = bounds.center + dir * ext;
+                tip.y = bounds.center.y;
+                marker.transform.position = tip;
+            }
+            _muzzle = marker.transform;
         }
 
         public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat, string prefabKey = null, Transform shipTemplate = null)

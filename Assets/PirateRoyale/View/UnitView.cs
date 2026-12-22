@@ -43,6 +43,45 @@ namespace PirateRoyale.View
         private bool _wakeSide;
         private bool _lapBow;
 
+        // Dynamic hull buoyancy (heave/pitch/roll rigid body). XZ stays owned
+        // by the sim; this body owns Y + pitch/roll only.
+        private readonly ShipFloatBody _floatBody = new ShipFloatBody();
+        private ShipFloatParams _floatParams;
+        private bool _floatParamsChosen;
+        private readonly float[] _sampleAlong = new float[6];
+        private readonly float[] _sampleAcross = new float[6];
+        private readonly float[] _sampleHeights = new float[6];
+        private readonly float[] _sampleVelY = new float[6];
+        private Vector3 _velSmooth;
+        private float _prevYawDeg;
+        private float _fwdAccelSmooth;
+        private float _prevSpeedAlong;
+        private float _plungeCooldown;
+
+        /// <summary>True while this unit is floating on water (drives event splashes).</summary>
+        public bool OnWaterNow { get; private set; }
+
+        /// <summary>Planar speed (m/s, Unity units) of this unit, smoothed.</summary>
+        public float WaterSpeed => _velSmooth.magnitude;
+
+        /// <summary>Velocity of the hull in world space (m/s, XZ).</summary>
+        public Vector3 WaterVelocity => _velSmooth;
+
+        /// <summary>Collision/wave-slap impulse into the buoyancy body.</summary>
+        public void ApplyWaterImpulse(float heaveVel, float pitchVelDeg, float rollVelDeg)
+            => _floatBody.ApplyImpulse(heaveVel, pitchVelDeg, rollVelDeg);
+
+        /// <summary>External splash at a world point on this unit (nosing a
+        /// shore, debris, another hull's wake slap).</summary>
+        public void SplashAt(Vector3 worldPos, float radius, float strength)
+        {
+            if (_water != null)
+            {
+                worldPos.y = 0f;
+                _water.EmitSplash(worldPos, radius, strength);
+            }
+        }
+
         private Transform _hullShadow;
         private Transform _hullShadowSoft;
 
@@ -430,11 +469,14 @@ namespace PirateRoyale.View
             );
 
             _barGroup.position = anchor;
+            // Keep bar/label level even when the hull pitches/rolls on waves.
+            _barGroup.rotation = Quaternion.identity;
 
             if (_label != null)
             {
                 _label.transform.position =
                     anchor + Vector3.up * 0.24f;
+                _label.transform.rotation = Quaternion.identity;
             }
         }
 
@@ -683,6 +725,19 @@ namespace PirateRoyale.View
             _wakeTimer = 0f;
             _hasPrev = false;
             _hasDesiredYaw = false;
+            _floatBody.Reset();
+            OnWaterNow = false;
+            _velSmooth = Vector3.zero;
+            _fwdAccelSmooth = 0f;
+            _prevSpeedAlong = 0f;
+            _prevYawDeg = entity.Side == Side.Player ? 0f : 180f;
+            _plungeCooldown = 0f;
+            _floatParams = ShipFloatParams.ForClass(
+                entity.Role == UnitRole.King ? ShipFloatClass.King :
+                entity.IsShip ? ShipFloatClass.Ship :
+                entity.Role == UnitRole.Ship ? ShipFloatClass.SmallShip :
+                ShipFloatClass.Skiff);
+            _floatParamsChosen = true;
 
             if (_muzzle != null)
                 _muzzle.gameObject.SetActive(true);
@@ -840,27 +895,37 @@ namespace PirateRoyale.View
             transform.position = position;
 
             // ------------------------------------------------
-            // SHIP WAKES
+            // PLANAR VELOCITY (shared by wakes + buoyancy surf terms)
             // ------------------------------------------------
 
-            if (_isShipLike &&
-                _water != null &&
-                entity.TerrainType != Terrain.Air)
+            float frameDt = Time.deltaTime;
+            Vector3 planarDelta = _hasPrev ? position - _prevPos : Vector3.zero;
+            planarDelta.y = 0f;
+
+            if (_hasPrev && frameDt > 0.0001f)
             {
-                Vector3 delta =
-                    _hasPrev
-                        ? position - _prevPos
-                        : Vector3.zero;
+                Vector3 rawVel = planarDelta / frameDt;
+                float blend = 1f - Mathf.Exp(-frameDt * 6f);
+                _velSmooth = Vector3.Lerp(_velSmooth, rawVel, blend);
+            }
+            else
+            {
+                _velSmooth = Vector3.zero;
+            }
 
-                delta.y = 0f;
+            _plungeCooldown -= frameDt;
 
-                float speed =
-                    Time.deltaTime > 0f
-                        ? delta.magnitude / Time.deltaTime
-                        : 0f;
+            // ------------------------------------------------
+            // WAKES / SPLASHES for anything moving on the water
+            // ------------------------------------------------
 
-                bool moving =
-                    _hasPrev && speed > 0.15f;
+            if (_water != null &&
+                !air &&
+                (entity.TerrainType == Terrain.Water || _isShipLike))
+            {
+                Vector3 delta = planarDelta;
+                float speed = _velSmooth.magnitude;
+                bool moving = _hasPrev && speed > 0.12f;
 
                 Vector3 fwd;
 
@@ -892,6 +957,35 @@ namespace PirateRoyale.View
                         entity.Role == UnitRole.King ? 0.8f :
                         entity.IsShip ? 0.6f : 0.45f;
 
+                    float sizeScale =
+                        entity.Role == UnitRole.King ? 1.35f :
+                        entity.IsShip ? 1.1f :
+                        _isShipLike ? 0.9f : 0.55f;
+
+                    // Shore/island lap line: pressed against the centre-island
+                    // sand ellipse or the side shores, water laps the hull on
+                    // the shore side even when stationary.
+                    Vector3 shoreLap = Vector3.zero;
+                    bool hasShoreLap = false;
+                    {
+                        float ex = position.x / 2.0f, ez = position.z / 1.05f;
+                        float e = Mathf.Sqrt(ex * ex + ez * ez);
+                        if (e > 0.9f && e < 1.45f)
+                        {
+                            Vector3 toCentre = new Vector3(-position.x, 0f, -position.z);
+                            if (toCentre.sqrMagnitude > 0.0001f)
+                            {
+                                shoreLap = position + toCentre.normalized * halfLen * 0.8f;
+                                hasShoreLap = true;
+                            }
+                        }
+                        else if (Mathf.Abs(position.x) > 3.6f)
+                        {
+                            shoreLap = position + new Vector3(position.x > 0f ? 0.4f : -0.4f, 0f, 0f);
+                            hasShoreLap = true;
+                        }
+                    }
+
                     if (moving)
                     {
                         _wakeSide = !_wakeSide;
@@ -899,26 +993,49 @@ namespace PirateRoyale.View
                         Vector3 perp =
                             new Vector3(-fwd.z, 0f, fwd.x);
 
+                        float speedK = Mathf.Clamp01(speed / 1.4f);
+                        // Surfing down a face digs the stern in: stronger wake.
+                        float surfBoost = 1f + Mathf.Max(0f, _floatBody.SurfFactor) * 0.8f;
+                        float strength = (0.35f + 0.75f * speedK) * sizeScale * surfBoost;
+
                         Vector3 stern =
                             position - fwd * halfLen +
-                            perp * (_wakeSide ? 0.13f : -0.13f);
+                            perp * (_wakeSide ? 0.13f : -0.13f) * sizeScale;
 
                         stern.y = 0f;
+                        _water.EmitWake(stern, 0.42f * sizeScale, strength);
 
-                        float r =
-                            entity.Role == UnitRole.King
-                                ? 0.55f
-                                : 0.4f;
+                        // Bow wave: hulls push a V of water aside at the bow;
+                        // skiffs/sharks throw a small splash instead.
+                        if (_isShipLike && speed > 0.45f)
+                        {
+                            _wakeSide = !_wakeSide;
+                            Vector3 bow = position + fwd * halfLen * 0.9f +
+                                          perp * (_wakeSide ? 0.28f : -0.28f) * sizeScale;
+                            bow.y = 0f;
+                            _water.EmitWake(bow, 0.3f * sizeScale,
+                                strength * 0.55f * speedK);
+                        }
 
-                        _water.EmitWake(
-                            stern,
-                            r,
-                            entity.Role == UnitRole.King ? 1f : 0.8f
-                        );
+                        // Plunging bow (dropping off a wave face / landing a
+                        // surf): spray splash at the bow.
+                        if (_floatBody.HeaveVel < -0.38f && _plungeCooldown <= 0f)
+                        {
+                            Vector3 bow = position + fwd * halfLen * 0.85f;
+                            bow.y = 0f;
+                            _water.EmitSplash(bow, 0.45f * sizeScale, 1.2f * sizeScale);
+                            _plungeCooldown = 0.5f;
+                        }
 
-                        _wakeTimer = 0.11f;
+                        _wakeTimer = _isShipLike ? 0.1f : 0.16f;
                     }
-                    else
+                    else if (hasShoreLap)
+                    {
+                        shoreLap.y = 0f;
+                        _water.EmitWake(shoreLap, 0.3f * sizeScale, 0.45f);
+                        _wakeTimer = 0.4f;
+                    }
+                    else if (_isShipLike)
                     {
                         _lapBow = !_lapBow;
 
@@ -933,6 +1050,10 @@ namespace PirateRoyale.View
                         _water.EmitWake(lap, 0.3f, 0.3f);
 
                         _wakeTimer = 0.55f;
+                    }
+                    else
+                    {
+                        _wakeTimer = 0.3f;
                     }
                 }
             }
@@ -990,108 +1111,103 @@ namespace PirateRoyale.View
             // WATER FLOATING
             // ------------------------------------------------
 
+            OnWaterNow = !air &&
+                (entity.TerrainType == Terrain.Water || _isShipLike);
+
             if (!air &&
                 _water != null &&
                 (entity.TerrainType == Terrain.Water ||
                  _isShipLike))
             {
-                if (_isShipLike)
+                if (!_floatParamsChosen)
                 {
-                    float halfLen =
-                        entity.Role == UnitRole.King ? 0.8f :
-                        entity.IsShip ? 0.6f : 0.45f;
-
-                    float halfW =
-                        entity.Role == UnitRole.King ? 0.5f :
-                        entity.IsShip ? 0.42f : 0.35f;
-
-                    float yawRad =
-                        transform.eulerAngles.y * Mathf.Deg2Rad;
-
-                    Vector3 fwd = new Vector3(
-                        Mathf.Sin(yawRad),
-                        0f,
-                        Mathf.Cos(yawRad)
-                    );
-
-                    Vector3 right = new Vector3(
-                        fwd.z,
-                        0f,
-                        -fwd.x
-                    );
-
-                    float hBow =
-                        _water.GetSurfaceHeight(
-                            position + fwd * halfLen
-                        );
-
-                    float hStern =
-                        _water.GetSurfaceHeight(
-                            position - fwd * halfLen
-                        );
-
-                    float hStar =
-                        _water.GetSurfaceHeight(
-                            position + right * halfW
-                        );
-
-                    float hPort =
-                        _water.GetSurfaceHeight(
-                            position - right * halfW
-                        );
-
-                    float avgH =
-                        (hBow + hStern + hStar + hPort) * 0.25f;
-
-                    float blend =
-                        Mathf.Clamp01(Time.deltaTime * 7f);
-
-                    Vector3 tp = transform.position;
-
-                    tp.y = Mathf.Lerp(
-                        tp.y,
-                        avgH + 0.05f,
-                        blend
-                    );
-
-                    transform.position = tp;
-
-                    float pitch =
-                        -Mathf.Atan2(
-                            hBow - hStern,
-                            halfLen * 2f
-                        ) * Mathf.Rad2Deg;
-
-                    float roll =
-                        Mathf.Atan2(
-                            hStar - hPort,
-                            halfW * 2f
-                        ) * Mathf.Rad2Deg;
-
-                    transform.rotation = Quaternion.Euler(
-                        Mathf.Clamp(pitch * 0.65f, -6f, 6f),
-                        transform.eulerAngles.y,
-                        Mathf.Clamp(roll * 0.65f, -6f, 6f)
-                    );
+                    _floatParams = ShipFloatParams.ForClass(
+                        _isShipLike ? ShipFloatClass.SmallShip : ShipFloatClass.Skiff);
+                    _floatParamsChosen = true;
                 }
-                else
+
+                ShipFloatParams p = _floatParams;
+                p.SurfStrength *= _water.SurfStrength;
+                float respScale = _water.BuoyancyResponseScale;
+                p.HeaveHz *= respScale;
+                p.PitchHz *= respScale;
+                p.RollHz *= respScale;
+
+                float halfLen =
+                    entity.Role == UnitRole.King ? 0.8f :
+                    entity.IsShip ? 0.6f :
+                    _isShipLike ? 0.45f : 0.3f;
+
+                float halfW =
+                    entity.Role == UnitRole.King ? 0.5f :
+                    entity.IsShip ? 0.42f :
+                    _isShipLike ? 0.35f : 0.22f;
+
+                float yawDeg = transform.eulerAngles.y;
+                float yawRad = yawDeg * Mathf.Deg2Rad;
+
+                Vector3 fwd = new Vector3(
+                    Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+
+                Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+
+                // Six hull sample points: bow, stern and both quarters. The
+                // quarters couple pitch/roll the way a real hull does.
+                _sampleAlong[0] = halfLen; _sampleAcross[0] = 0f;
+                _sampleAlong[1] = -halfLen; _sampleAcross[1] = 0f;
+                _sampleAlong[2] = halfLen * 0.6f; _sampleAcross[2] = -halfW;
+                _sampleAlong[3] = halfLen * 0.6f; _sampleAcross[3] = halfW;
+                _sampleAlong[4] = -halfLen * 0.6f; _sampleAcross[4] = -halfW;
+                _sampleAlong[5] = -halfLen * 0.6f; _sampleAcross[5] = halfW;
+
+                for (int i = 0; i < 6; i++)
                 {
-                    float h =
-                        _water.GetSurfaceHeight(position);
-
-                    float blend =
-                        Mathf.Clamp01(Time.deltaTime * 7f);
-
-                    Vector3 tp = transform.position;
-
-                    tp.y = Mathf.Lerp(
-                        tp.y,
-                        h + 0.02f,
-                        blend
-                    );
-
-                    transform.position = tp;
+                    Vector3 wp = position +
+                        fwd * _sampleAlong[i] +
+                        right * _sampleAcross[i];
+                    _sampleHeights[i] = _water.GetSurfaceHeight(wp);
+                    _sampleVelY[i] = _water.GetSurfaceVelocityY(wp);
                 }
+
+                float slopeAlong = (_sampleHeights[0] - _sampleHeights[1]) /
+                                   Mathf.Max(0.01f, halfLen * 2f);
+
+                float speedAlong = Vector3.Dot(_velSmooth, fwd);
+                if (frameDt > 0.0001f && _hasPrev)
+                {
+                    float rawAccel = (speedAlong - _prevSpeedAlong) / frameDt;
+                    float ab = 1f - Mathf.Exp(-frameDt * 3f);
+                    _fwdAccelSmooth = Mathf.Lerp(_fwdAccelSmooth,
+                        Mathf.Clamp(rawAccel, -3f, 3f), ab);
+                }
+                _prevSpeedAlong = speedAlong;
+
+                float yawRateRad = 0f;
+                if (frameDt > 0.0001f && _hasPrev)
+                {
+                    yawRateRad = Mathf.DeltaAngle(_prevYawDeg, yawDeg) *
+                                 Mathf.Deg2Rad / frameDt;
+                    yawRateRad = Mathf.Clamp(yawRateRad, -3f, 3f);
+                }
+                _prevYawDeg = yawDeg;
+
+                _floatBody.Step(
+                    frameDt > 0f ? frameDt : 0.016f,
+                    _sampleAlong, _sampleAcross,
+                    _sampleHeights, _sampleVelY,
+                    slopeAlong, speedAlong, _fwdAccelSmooth, yawRateRad, p);
+
+                Vector3 tp = transform.position;
+                tp.y = _floatBody.HeaveY;
+                transform.position = tp;
+
+                // Body pitch + = bow up  -> Unity Euler X is bow-down positive.
+                // Body roll  + = starboard down -> Unity Euler Z lifts starboard.
+                transform.rotation = Quaternion.Euler(
+                    -_floatBody.PitchDeg,
+                    yawDeg,
+                    -_floatBody.RollDeg
+                );
             }
 
             _prevPos = transform.position;

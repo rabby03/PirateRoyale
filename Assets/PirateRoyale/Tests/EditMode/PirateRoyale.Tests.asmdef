@@ -5,6 +5,7 @@
         "PirateRoyale.Core",
         "PirateRoyale.Data",
         "PirateRoyale.Services",
+        "PirateRoyale.View",
         "Unity.TextMeshPro",
         "UnityEngine.UI"
     ],

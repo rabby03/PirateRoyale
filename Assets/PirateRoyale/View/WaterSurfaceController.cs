@@ -28,6 +28,12 @@ namespace PirateRoyale.View
         [Range(0f, 1f)] public float sparkleStrength = 0.35f;
         [Min(0.01f)] public float shorelineWidth = 0.8f;
         [Min(0.01f)] public float wakeLifetime = 0.85f;
+        [Header("Ship-water physics")]
+        [Range(0.2f, 3f)] public float buoyancyResponseScale = 1f;
+        [Range(0f, 3f)] public float surfStrength = 1f;
+        [Min(0f)] public float wakeWaveHeight = 0.018f;
+        [Min(0.01f)] public float wakePropagationSpeed = 1.1f;
+        [Min(0.01f)] public float wakeWaveLifetime = 1.6f;
 
         private readonly List<Wake> _wakes = new List<Wake>(24);
         private readonly List<WaterHullExclusion> _exclusions = new List<WaterHullExclusion>(8);
@@ -55,6 +61,16 @@ namespace PirateRoyale.View
         private static readonly int WakePointsId = Shader.PropertyToID("_WakePoints");
         private static readonly int WakeDataId = Shader.PropertyToID("_WakeData");
         private static readonly int SurfaceSizeId = Shader.PropertyToID("_SurfaceSize");
+        private static readonly int WakeWaveHeightId = Shader.PropertyToID("_WakeWaveHeight");
+        private static readonly int WakePropSpeedId = Shader.PropertyToID("_WakePropSpeed");
+        private static readonly int WakeWaveLifetimeId = Shader.PropertyToID("_WakeWaveLifetime");
+
+        /// <summary>Resolved ship-physics tuning (profile wins over fallbacks).</summary>
+        public float SurfStrength => Value(c => c.surfStrength, surfStrength);
+        public float BuoyancyResponseScale => Value(c => c.buoyancyResponseScale, buoyancyResponseScale);
+        public float WakeWaveHeight => Value(c => c.wakeWaveHeight, wakeWaveHeight);
+        public float WakePropagationSpeed => Value(c => c.wakePropagationSpeed, wakePropagationSpeed);
+        public float WakeWaveLifetime => Value(c => c.wakeWaveLifetime, wakeWaveLifetime);
 
         private void Awake()
         {
@@ -68,10 +84,11 @@ namespace PirateRoyale.View
 
         private void Update()
         {
+            float pruneAt = Mathf.Max(CurrentWakeLifetime, WakeWaveLifetime);
             for (int i = _wakes.Count - 1; i >= 0; i--)
             {
                 Wake wake = _wakes[i]; wake.Age += Time.deltaTime;
-                if (wake.Age >= CurrentWakeLifetime) _wakes.RemoveAt(i); else _wakes[i] = wake;
+                if (wake.Age >= pruneAt) _wakes.RemoveAt(i); else _wakes[i] = wake;
             }
             ApplyShaderParameters();
         }
@@ -98,12 +115,21 @@ namespace PirateRoyale.View
             float horizontalScale = Mathf.Max(0.01f, Mathf.Max(transform.lossyScale.x, transform.lossyScale.z));
             _propertyBlock.SetFloat(ShorelineWidthId, shoreline / horizontalScale);
             _propertyBlock.SetVector(SurfaceSizeId, new Vector4(_localBounds.size.x, _localBounds.size.z, 0f, 0f));
+            _propertyBlock.SetFloat(WakeWaveHeightId, WakeWaveHeight);
+            _propertyBlock.SetFloat(WakePropSpeedId, WakePropagationSpeed);
+            _propertyBlock.SetFloat(WakeWaveLifetimeId, WakeWaveLifetime);
             int count = Mathf.Min(_wakes.Count, _wakePoints.Length);
             for (int i = 0; i < count; i++)
             {
                 Wake wake = _wakes[i];
                 _wakePoints[i] = new Vector4(wake.Position.x, wake.Position.z, 0f, 0f);
-                _wakeData[i] = new Vector4(wake.Radius, wake.Strength, wake.Age / Mathf.Max(0.01f, CurrentWakeLifetime), 0f);
+                // Radius handed to the shader is the *expanded* ring radius so
+                // the foam ring travels outward like a real ripple instead of
+                // sitting still and fading. .w carries age in seconds for the
+                // vertex wake-wave displacement.
+                float expanded = wake.Radius + wake.Age * WakePropagationSpeed;
+                _wakeData[i] = new Vector4(expanded, wake.Strength,
+                    wake.Age / Mathf.Max(0.01f, CurrentWakeLifetime), wake.Age);
             }
             _propertyBlock.SetInt(WakeCountId, count);
             _propertyBlock.SetVectorArray(WakePointsId, _wakePoints);
@@ -113,14 +139,62 @@ namespace PirateRoyale.View
 
         public float GetSurfaceHeight(Vector3 worldPosition)
         {
+            return GetSurfaceHeight(worldPosition, Time.time);
+        }
+
+        /// <summary>
+        /// Full surface height at a point/time: ambient swell (mirrors
+        /// PirateWater.shader WaveHeight exactly) plus the propagating ripple
+        /// waves emitted by wakes/splashes, so one hull's wake physically
+        /// lifts and rocks another hull that sails through it.
+        /// </summary>
+        public float GetSurfaceHeight(Vector3 worldPosition, float time)
+        {
             float scale = Value(c => c.waveScale, waveScale), height = Value(c => c.waveHeight, waveHeight), speed = Value(c => c.windSpeed, windSpeed);
             Vector2 p = new Vector2(worldPosition.x, worldPosition.z);
-            // Weights mirror PirateWater.shader WaveHeight exactly.
-            float a = Mathf.Sin(Vector2.Dot(p, new Vector2(1f, .24f).normalized) * scale * 3.1f + Time.time * speed * 1.15f);
-            float b = Mathf.Sin(Vector2.Dot(p, new Vector2(-.32f, 1f).normalized) * scale * 5f + Time.time * speed * .78f);
-            float c = Mathf.Sin(Vector2.Dot(p, new Vector2(.72f, .68f).normalized) * scale * 8.5f + Time.time * speed * 1.62f);
-            float d = Mathf.Sin(Vector2.Dot(p * 1.7f, new Vector2(-.8f, .35f).normalized) * scale * 13f + Time.time * speed * .56f);
-            return transform.position.y + (a * .32f + b * .30f + c * .22f + d * .16f) * height;
+            float a = Mathf.Sin(Vector2.Dot(p, new Vector2(1f, .24f).normalized) * scale * 3.1f + time * speed * 1.15f);
+            float b = Mathf.Sin(Vector2.Dot(p, new Vector2(-.32f, 1f).normalized) * scale * 5f + time * speed * .78f);
+            float c = Mathf.Sin(Vector2.Dot(p, new Vector2(.72f, .68f).normalized) * scale * 8.5f + time * speed * 1.62f);
+            float d = Mathf.Sin(Vector2.Dot(p * 1.7f, new Vector2(-.8f, .35f).normalized) * scale * 13f + time * speed * .56f);
+            float h = transform.position.y + (a * .32f + b * .30f + c * .22f + d * .16f) * height;
+            return h + WakeWaveHeightAt(p, time);
+        }
+
+        /// <summary>Height contributed by expanding wake/splash ripple rings.
+        /// Mirrors the vertex displacement in PirateWater.shader.</summary>
+        private float WakeWaveHeightAt(Vector2 p, float time)
+        {
+            if (_wakes.Count == 0 || WakeWaveHeight <= 0f) return 0f;
+            float life = Mathf.Max(0.01f, WakeWaveLifetime);
+            float prop = WakePropagationSpeed;
+            float ageOffset = time - Time.time;
+            float sum = 0f;
+            for (int i = 0; i < _wakes.Count; i++)
+            {
+                Wake w = _wakes[i];
+                float age = w.Age + ageOffset;
+                if (age < 0f || age >= life) continue;
+                float dx = p.x - w.Position.x, dz = p.y - w.Position.z;
+                float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                float ringR = w.Radius + age * prop;
+                float width = 0.16f + age * 0.22f;
+                float dd = dist - ringR;
+                float envelope = Mathf.Exp(-(dd * dd) / (2f * width * width));
+                float fade = 1f - age / life;
+                sum += WakeWaveHeight * w.Strength * fade * envelope
+                       * Mathf.Sin(dd * 16f - age * 7f);
+            }
+            return sum;
+        }
+
+        /// <summary>Vertical water velocity (m/s) at a point, by centred
+        /// finite difference in time. Buoyancy feed-forward: hulls are carried
+        /// by rising/falling water instead of lagging behind it.</summary>
+        public float GetSurfaceVelocityY(Vector3 worldPosition)
+        {
+            const float e = 0.03f;
+            float t = Time.time;
+            return (GetSurfaceHeight(worldPosition, t + e) - GetSurfaceHeight(worldPosition, t - e)) / (2f * e);
         }
 
         public Vector3 GetSurfaceNormal(Vector3 worldPosition)
@@ -136,6 +210,17 @@ namespace PirateRoyale.View
             if (_wakes.Count >= _wakePoints.Length) _wakes.RemoveAt(_wakes.Count - 1);
             _wakes.Insert(0, new Wake { Position = worldPosition, Radius = radius, Strength = strength });
         }
+
+        /// <summary>Impact splash: a stronger, faster-expanding ripple than a
+        /// trail wake. Used for entries into the water, projectile hits,
+        /// deaths, collisions and spell impacts.</summary>
+        public void EmitSplash(Vector3 worldPosition, float radius = 0.5f, float strength = 1.4f)
+        {
+            EmitWake(worldPosition, radius, strength);
+        }
+
+        /// <summary>Number of live wakes (diagnostics/tests).</summary>
+        public int WakeCount => _wakes.Count;
 
         public void RegisterExclusion(WaterHullExclusion exclusion) { if (exclusion != null && !_exclusions.Contains(exclusion)) _exclusions.Add(exclusion); }
         public void UnregisterExclusion(WaterHullExclusion exclusion) { _exclusions.Remove(exclusion); }

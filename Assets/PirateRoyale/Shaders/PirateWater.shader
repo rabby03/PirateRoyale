@@ -64,8 +64,11 @@ Shader "PirateRoyale/Water"
                 half _SparkleStrength;
                 int _WakeCount;
                 float4 _WakePoints[16];
-                float4 _WakeData[16];
+                float4 _WakeData[16]; // x=expanded ring radius, y=strength, z=foam age frac, w=age seconds
                 float4 _SurfaceSize;
+                half _WakeWaveHeight;
+                half _WakePropSpeed;
+                half _WakeWaveLifetime;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
@@ -88,6 +91,29 @@ Shader "PirateRoyale/Water"
             // the fragment shader (see RippleGradient), because the coarse
             // 40x56 mesh over a 40x120 surface cannot resolve short waves and
             // aliased them into diagonal stripes.
+            // Expanding ripple rings from wakes/splashes (mirrors
+            // WaterSurfaceController.WakeWaveHeightAt). _WakeData.x is the
+            // ring radius already expanded by age*propagation speed on CPU.
+            float WakeWaveHeight(float2 p)
+            {
+                float sum = 0.0;
+                for (int i = 0; i < 16; i++)
+                {
+                    if (i < _WakeCount)
+                    {
+                        float age = _WakeData[i].w;
+                        float life = max(0.01, _WakeWaveLifetime);
+                        float fade = saturate(1.0 - age / life);
+                        float dist = distance(p, _WakePoints[i].xy);
+                        float dd = dist - _WakeData[i].x;
+                        float width = 0.16 + age * 0.22;
+                        float envelope = exp(-(dd * dd) / (2.0 * width * width));
+                        sum += _WakeWaveHeight * _WakeData[i].y * fade * envelope * sin(dd * 16.0 - age * 7.0);
+                    }
+                }
+                return sum;
+            }
+
             float WaveHeight(float2 p)
             {
                 float a = Wave(p, normalize(float2(1.0, 0.24)), _WaveScale * 3.1, _WaveSpeed * 1.15);
@@ -148,7 +174,7 @@ Shader "PirateRoyale/Water"
                 Varyings output;
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 float topMask = saturate(input.normalOS.y * 4.0);
-                float h = WaveHeight(positionWS.xz);
+                float h = WaveHeight(positionWS.xz) + WakeWaveHeight(positionWS.xz);
                 positionWS.y += h * topMask;
                 float eps = 0.08;
                 float hL = WaveHeight(positionWS.xz - float2(eps, 0));

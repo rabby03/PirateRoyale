@@ -22,6 +22,12 @@ namespace PirateRoyale.Data
         [Range(0f, 1f)] public float glintStrength = 0.14f;
         [Range(0f, 2f)] public float rippleStrength = 0.5f;
         [Range(0f, 1f)] public float sparkleStrength = 0.35f;
+        [Header("Ship-water physics")]
+        [Range(0.2f, 3f)] public float buoyancyResponseScale = 1f;
+        [Range(0f, 3f)] public float surfStrength = 1f;
+        [Min(0f)] public float wakeWaveHeight = 0.018f;
+        [Min(0.01f)] public float wakePropagationSpeed = 1.1f;
+        [Min(0.01f)] public float wakeWaveLifetime = 1.6f;
         [Header("Underwater")]
         public bool underwaterEnabled = true;
         public Color underwaterTint = new Color(0.03f, 0.25f, 0.3f, 0.28f);

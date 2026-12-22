@@ -2,6 +2,12 @@ using UnityEngine;
 
 namespace PirateRoyale.View
 {
+    /// <summary>
+    /// Scene-dressing floater (debris, buoys). Uses the same dynamic buoyancy
+    /// body as unit hulls: spring-damper points against the animated surface
+    /// with inertia, so it bobs, overshoots and rolls in other objects'
+    /// wake waves instead of kinematically tracking the surface.
+    /// </summary>
     public sealed class WaterFloat : MonoBehaviour
     {
         public WaterSurfaceController water;
@@ -11,39 +17,80 @@ namespace PirateRoyale.View
         public float waterlineOffset;
         public float wakeRadius = 0.35f;
         public float wakeStrength = 0.8f;
+
+        private readonly ShipFloatBody _body = new ShipFloatBody();
+        private readonly float[] _along = new float[6];
+        private readonly float[] _across = new float[6];
+        private readonly float[] _heights = new float[6];
+        private readonly float[] _velY = new float[6];
         private Vector3 _lastPosition;
         private float _wakeTimer;
+        private float _prevYawDeg;
 
-        private void Start() { if (water == null) water = FindFirstObjectByType<WaterSurfaceController>(); _lastPosition = transform.position; }
+        private void Start()
+        {
+            if (water == null) water = FindFirstObjectByType<WaterSurfaceController>();
+            _lastPosition = transform.position;
+            _prevYawDeg = transform.eulerAngles.y;
+        }
+
         private void LateUpdate()
         {
             if (water == null || water.IsExcluded(transform.position)) return;
-            Vector3 pos = transform.position;
-            Vector3 averagedNormal = Vector3.zero;
-            float heightDelta = 0f;
-            int samples = 0;
-            if (buoyancyPoints != null && buoyancyPoints.Length > 0)
+
+            int n = 0;
+            if (buoyancyPoints != null)
             {
-                foreach (Transform point in buoyancyPoints)
+                for (int i = 0; i < buoyancyPoints.Length && i < 6; i++)
                 {
-                    if (point == null || water.IsExcluded(point.position)) continue;
-                    heightDelta += water.GetSurfaceHeight(point.position) - point.position.y;
-                    averagedNormal += water.GetSurfaceNormal(point.position);
-                    samples++;
+                    Transform pt = buoyancyPoints[i];
+                    if (pt == null || water.IsExcluded(pt.position)) continue;
+                    Vector3 local = transform.InverseTransformPoint(pt.position);
+                    _along[n] = local.z;
+                    _across[n] = local.x;
+                    _heights[n] = water.GetSurfaceHeight(pt.position);
+                    _velY[n] = water.GetSurfaceVelocityY(pt.position);
+                    n++;
                 }
             }
-            if (samples == 0)
+            if (n == 0)
             {
-                heightDelta = water.GetSurfaceHeight(pos) - pos.y;
-                averagedNormal = water.GetSurfaceNormal(pos);
-                samples = 1;
+                _along[0] = 0f; _across[0] = 0f;
+                _heights[0] = water.GetSurfaceHeight(transform.position);
+                _velY[0] = water.GetSurfaceVelocityY(transform.position);
+                n = 1;
             }
-            pos.y = Mathf.Lerp(pos.y, pos.y + heightDelta / samples + waterlineOffset, positionResponse);
+
+            float hBow = 0f, hStern = 0f, aBow = float.NegativeInfinity, aStern = float.PositiveInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                if (_along[i] > aBow) { aBow = _along[i]; hBow = _heights[i]; }
+                if (_along[i] < aStern) { aStern = _along[i]; hStern = _heights[i]; }
+            }
+            float slope = (aBow - aStern) > 0.01f ? (hBow - hStern) / (aBow - aStern) : 0f;
+
+            ShipFloatParams p = ShipFloatParams.ForClass(ShipFloatClass.SmallShip);
+            p.HeaveHz *= 0.4f + positionResponse;
+            p.PitchHz *= 0.4f + rotationResponse;
+            p.RollHz *= 0.4f + rotationResponse;
+            p.FreeboardOffset = waterlineOffset;
+            p.SurfStrength *= water.SurfStrength;
+
+            float dt = Time.deltaTime > 0f ? Time.deltaTime : 0.016f;
+            float yawDeg = transform.eulerAngles.y;
+            float yawRate = Mathf.Clamp(
+                Mathf.DeltaAngle(_prevYawDeg, yawDeg) * Mathf.Deg2Rad / dt, -3f, 3f);
+            _prevYawDeg = yawDeg;
+
+            _body.Step(dt, _along, _across, _heights, _velY, n,
+                slope, 0f, 0f, yawRate, p);
+
+            Vector3 pos = transform.position;
+            pos.y = _body.HeaveY;
             transform.position = pos;
-            Vector3 normal = (averagedNormal / samples).normalized;
-            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.FromToRotation(transform.up, normal) * transform.rotation, rotationResponse);
-            // Wake only on real horizontal travel (not bobbing), throttled:
-            // emitting every frame churns the shared 16-point wake buffer.
+            transform.rotation = Quaternion.Euler(-_body.PitchDeg, yawDeg, -_body.RollDeg);
+
+            // Wake only on real horizontal travel (not bobbing), throttled.
             _wakeTimer -= Time.deltaTime;
             Vector3 flatDelta = pos - _lastPosition; flatDelta.y = 0f;
             if (_wakeTimer <= 0f && flatDelta.sqrMagnitude > 0.0004f)

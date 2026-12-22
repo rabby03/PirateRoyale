@@ -59,6 +59,47 @@ namespace PirateRoyale.View
         private float _endTimer = -1f;
         private BalanceData _bal;
 
+        // ---- water interaction state ----
+        private WaterSurfaceController _water;
+        private float _tidalFxTimer;
+        private readonly Dictionary<long, float> _hullCollisions =
+            new Dictionary<long, float>();
+
+        private WaterSurfaceController Water
+        {
+            get
+            {
+                if (_water == null)
+                    _water = FindFirstObjectByType<WaterSurfaceController>();
+                return _water;
+            }
+        }
+
+        /// <summary>True if an HTML position is open water (outside the
+        /// centre-island sand ellipse, whose shader radii are 2.0 x 1.05
+        /// Unity units = 200 x 105 HTML).</summary>
+        private static bool IsOpenWater(float hx, float hz)
+        {
+            float ex = hx / 200f, ez = hz / 105f;
+            return ex * ex + ez * ez > 1f;
+        }
+
+        /// <summary>Splash/ripple on the water surface at an HTML position.
+        /// No-op on the island sand.</summary>
+        private void WaterSplash(float hx, float hz, float radius, float strength)
+        {
+            var w = Water;
+            if (w == null || !IsOpenWater(hx, hz)) return;
+            Vector3 p = ArenaView.ToUnity(hx, hz);
+            p.y = 0f;
+            w.EmitSplash(p, radius, strength);
+        }
+
+        private bool VictimOnWater(SimEvent ev)
+        {
+            return _views.TryGetValue(ev.EntityId, out var v) && v.OnWaterNow;
+        }
+
         public BalanceData Balance =>
             _bal ??= BalanceConfigAsset != null
                 ? BalanceData.FromConfig(BalanceConfigAsset)
@@ -353,6 +394,102 @@ namespace PirateRoyale.View
             Arena?.SyncProjectiles(Sim, Balance);
             Arena?.SyncWaves(Sim);
             Arena?.SyncBeacon(Sim.BeaconOwner);
+
+            SyncWaterCollisions();
+            SyncTidalWaveWater();
+        }
+
+        private static float HullRadiusHtml(Entity e)
+        {
+            return e.Role == UnitRole.King ? 85f :
+                   e.IsShip ? 65f :
+                   e.Role == UnitRole.Ship ? 50f : 38f;
+        }
+
+        /// <summary>
+        /// View-side hull contact: when two floating bodies sail into each
+        /// other they splash at the contact point and both buoyancy bodies
+        /// take a heave/pitch/roll impulse (the struck hull rocks away, the
+        /// bow rides up over the other). Sim positions are untouched; this
+        /// is purely the visible water/hull response. Per-pair cooldown so
+        /// grinding hulls do not machine-gun splashes.
+        /// </summary>
+        private void SyncWaterCollisions()
+        {
+            var w = Water;
+            if (w == null || Sim == null) return;
+
+            float now = Time.time;
+            if (_hullCollisions.Count > 512) _hullCollisions.Clear();
+
+            var ents = Sim.Entities;
+            for (int i = 0; i < ents.Count; i++)
+            {
+                var a = ents[i];
+                if (!a.Alive || a.TerrainType != Data.Terrain.Water) continue;
+                if (!_views.TryGetValue(a.Id, out var va) || !va.OnWaterNow) continue;
+
+                for (int j = i + 1; j < ents.Count; j++)
+                {
+                    var b = ents[j];
+                    if (!b.Alive || b.TerrainType != Data.Terrain.Water) continue;
+                    if (!_views.TryGetValue(b.Id, out var vb) || !vb.OnWaterNow) continue;
+
+                    float dx = b.X - a.X, dz = b.Z - a.Z;
+                    float rr = HullRadiusHtml(a) + HullRadiusHtml(b);
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 >= rr * rr || d2 < 0.01f) continue;
+
+                    long key = ((long)Math.Min(a.Id, b.Id) << 32) | (uint)Math.Max(a.Id, b.Id);
+                    if (_hullCollisions.TryGetValue(key, out float t) && now - t < 0.6f)
+                        continue;
+                    _hullCollisions[key] = now;
+
+                    float dist = Mathf.Sqrt(d2);
+                    Vector3 dir = new Vector3(dx / dist, 0f, -dz / dist); // Unity XZ
+
+                    Vector3 relVel = vb.WaterVelocity - va.WaterVelocity;
+                    float closing = Mathf.Max(0.05f, -Vector3.Dot(relVel, dir));
+                    float k = Mathf.Clamp(closing * 1.6f, 0.25f, 1.6f);
+
+                    Vector3 mid = (va.transform.position + vb.transform.position) * 0.5f;
+                    mid.y = 0f;
+                    w.EmitSplash(mid, 0.45f + 0.3f * k, 1f + k);
+
+                    ApplyHullImpulse(va, dir, k);
+                    ApplyHullImpulse(vb, -dir, k);
+                }
+            }
+        }
+
+        private static void ApplyHullImpulse(UnitView view, Vector3 towardOther, float k)
+        {
+            Transform t = view.transform;
+            float side = Vector3.Dot(towardOther, t.right);   // + other on starboard
+            float ahead = Vector3.Dot(towardOther, t.forward); // + other ahead
+            // Rock away from the blow, bow rides up, hull lifts a touch.
+            view.ApplyWaterImpulse(0.22f * k, ahead * 16f * k, -side * 20f * k);
+        }
+
+        /// <summary>Tidal-wave spell front continuously churns the surface
+        /// it travels over.</summary>
+        private void SyncTidalWaveWater()
+        {
+            var w = Water;
+            if (w == null || Sim == null || Sim.Waves.Count == 0) return;
+
+            _tidalFxTimer -= Time.deltaTime;
+            if (_tidalFxTimer > 0f) return;
+            _tidalFxTimer = 0.16f;
+
+            for (int i = 0; i < Sim.Waves.Count; i++)
+            {
+                float z = -Sim.Waves[i].Z * 0.01f; // HTML z -> Unity z
+                for (int s = -2; s <= 2; s++)
+                {
+                    w.EmitWake(new Vector3(s * 1.6f, 0f, z), 0.5f, 1.15f);
+                }
+            }
         }
 
         private void HandleEvents()
@@ -363,6 +500,8 @@ namespace PirateRoyale.View
                 {
                     case SimEventType.Deploy:
                         Audio?.Deploy();
+                        // Anything entering the water splashes in.
+                        WaterSplash(ev.X, ev.Z, 0.55f, 1.3f);
 
                         if (ev.Side == Side.Player)
                             ProfileSvc?.AddDeployQuestProgress();
@@ -393,6 +532,14 @@ namespace PirateRoyale.View
                             90f,
                             0.5f
                         );
+
+                        // Spells that hit the surface throw real water up.
+                        if (ev.CardId == "tidal_wave")
+                            WaterSplash(ev.X, ev.Z, 1.1f, 2f);
+                        else if (ev.CardId == "sea_kraken")
+                            WaterSplash(ev.X, ev.Z, 0.9f, 1.8f);
+                        else if (ev.CardId == "iron_anchor" || ev.CardId == "powder_barrel")
+                            WaterSplash(ev.X, ev.Z, 0.5f, 1.5f);
                         break;
 
                     case SimEventType.Shot:
@@ -483,6 +630,12 @@ namespace PirateRoyale.View
                             0.35f
                         );
 
+                        // Projectiles striking water (or a hull floating on
+                        // it) splash; hits on island sand do not.
+                        WaterSplash(ev.X, ev.Z,
+                            Mathf.Clamp(ev.Amount * 0.004f, 0.3f, 0.9f),
+                            ev.Heavy ? 1.8f : 1.1f);
+
                         if (ev.Heavy)
                             CameraRigComp?.AddShake(0.25f);
 
@@ -494,6 +647,10 @@ namespace PirateRoyale.View
                         break;
 
                     case SimEventType.Hit:
+                        // A heavy blow landing on a floating hull throws spray.
+                        if (VictimOnWater(ev))
+                            WaterSplash(ev.X, ev.Z, 0.45f, ev.Heavy ? 1.5f : 0.9f);
+
                         if (ev.Heavy)
                         {
                             Arena?.SpawnRingFx(
@@ -516,11 +673,14 @@ namespace PirateRoyale.View
                             45f,
                             0.4f
                         );
+                        if (VictimOnWater(ev))
+                            WaterSplash(ev.X, ev.Z, 0.6f, 1.4f);
                         break;
 
                     case SimEventType.ShipSunk:
                         CameraRigComp?.AddShake(0.9f);
                         Audio?.Splash();
+                        WaterSplash(ev.X, ev.Z, 1.2f, 2.4f);
                         break;
 
                     case SimEventType.Capture:

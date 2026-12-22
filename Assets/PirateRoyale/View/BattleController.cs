@@ -116,11 +116,16 @@ namespace PirateRoyale.View
         private UnitView EnsureView(Entity e)
         {
             if (_views.TryGetValue(e.Id, out var v)) return v;
-            string key = e.IsShip ? e.CardId : e.CardId;
+            string key = e.CardId;
+            if (e.IsShip || e.Role == UnitRole.Ship)
+            {
+                string sideKey = e.CardId + (e.Side == Side.Player ? "_P" : "_E");
+                if (_prefabs.ContainsKey(sideKey)) key = sideKey;
+            }
             v = GetView(key);
             if (v == null) return null;
             var def = (e.CardId == "king_ship" || e.CardId == "flank_ship") ? null : CardDatabase.Get(e.CardId);
-            v.Bind(e, def, playerMat, enemyMat, ringPlayerMat, ringEnemyMat);
+            v.Bind(e, def, playerMat, enemyMat, ringPlayerMat, ringEnemyMat, key);
             _views[e.Id] = v;
             return v;
         }
@@ -163,15 +168,25 @@ namespace PirateRoyale.View
                         Arena?.SpawnRingFx(ev.X, ev.Z, ev.CardId == "sea_kraken" ? new Color(0.75f, 0.52f, 0.99f) : Color.white, 90f, 0.5f);
                         break;
                     case SimEventType.Shot:
-                        // muzzle flash at the attacker; arena ships (instant damage) get a visible tracer + cannon sound
-                        Arena?.SpawnRingFx(ev.X, ev.Z, ev.Side == Side.Player ? new Color(0.4f, 0.8f, 1f) : new Color(1f, 0.55f, 0.45f), 34f, 0.28f);
-                        if (ev.AttackerCardId == "king_ship" || ev.AttackerCardId == "flank_ship")
                         {
-                            Arena?.SpawnTracer(ev.X, ev.Z, ev.Tx, ev.Tz, new Color(0.99f, 0.72f, 0.25f));
-                            Audio?.Cannon();
+                            // muzzle flash at the heavy gun (FBX muzzle node when present); tower ships also fire a visible tracer from it
+                            bool isTower = ev.AttackerCardId == "king_ship" || ev.AttackerCardId == "flank_ship";
+                            bool isShipLike = isTower || ev.AttackerCardId == "pirate_ship" || ev.AttackerCardId == "powder_barge" || ev.AttackerCardId == "armored_galleon";
+                            float mx = ev.X, mz = ev.Z;
+                            Vector3 muzzlePos = Vector3.zero; bool hasMuzzle = false;
+                            if (isShipLike && _views.TryGetValue(ev.EntityId, out var av)) hasMuzzle = av.TryGetMuzzleWorld(out muzzlePos);
+                            if (hasMuzzle) ArenaView.ToHtml(muzzlePos, out mx, out mz);
+                            Arena?.SpawnRingFx(mx, mz, ev.Side == Side.Player ? new Color(0.4f, 0.8f, 1f) : new Color(1f, 0.55f, 0.45f), 34f, 0.28f);
+                            if (isTower)
+                            {
+                                var to = ArenaView.ToUnity(ev.Tx, ev.Tz); to.y = 0.35f;
+                                var from = hasMuzzle ? muzzlePos : ArenaView.ToUnity(ev.X, ev.Z) + Vector3.up * 0.45f;
+                                Arena?.SpawnTracerWorld(from, to, new Color(0.99f, 0.72f, 0.25f));
+                                Audio?.Cannon();
+                            }
+                            else if (ev.ProjKindInt == 3) Audio?.Cannon();
+                            else if (ev.ProjKindInt == 1) Audio?.Musket();
                         }
-                        else if (ev.ProjKindInt == 3) Audio?.Cannon();
-                        else if (ev.ProjKindInt == 1) Audio?.Musket();
                         break;
                     case SimEventType.ProjectileHit:
                         Arena?.SpawnRingFx(ev.X, ev.Z, ColorFromKey(ev.CardId), Mathf.Max(30f, ev.Amount), 0.35f);

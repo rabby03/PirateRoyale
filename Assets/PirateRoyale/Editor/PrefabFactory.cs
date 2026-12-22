@@ -322,6 +322,43 @@ namespace PirateRoyale.EditorTools
             return $"{PrefabDir}/Units/{def.Id}.prefab";
         }
 
+        /// <summary>Yaw correction for imported FBX ships (bow direction). 0 = as imported; flip to 180 if bows face backwards.</summary>
+        public const float ShipModelYawDeg = 0f;
+
+        public static GameObject LoadShipModel(bool playerSide)
+            => AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/PirateRoyale/Models/{(playerSide ? "BlushipShip" : "RedShip")}.fbx");
+
+        /// <summary>Instantiates an FBX ship under root, scaled/centred by its renderer bounds; returns fitted height.</summary>
+        public static float AddShipModel(Transform root, GameObject model, float targetLen)
+        {
+            var holder = new GameObject("Model");
+            holder.transform.SetParent(root, false);
+            holder.transform.localRotation = Quaternion.Euler(0f, ShipModelYawDeg, 0f);
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(model, holder.transform);
+            if (inst == null) return 1.5f;
+            inst.name = "ShipModel";
+            var bounds = default(Bounds); bool has = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!has) { bounds = r.bounds; has = true; } else bounds.Encapsulate(r.bounds);
+            }
+            if (!has) return 1.5f;
+            float len = Mathf.Max(bounds.size.x, bounds.size.z);
+            float sc = len > 0.001f ? targetLen / len : 1f;
+            inst.transform.localScale = Vector3.one * sc;
+            inst.transform.localPosition = new Vector3(-bounds.center.x * sc, -bounds.min.y * sc, -bounds.center.z * sc);
+            return bounds.size.y * sc;
+        }
+
+        public static string BuildShipModelPrefab(string key, GameObject model, float targetLen, float ringR, Mesh ringMesh, TMP_FontAsset font, float barW)
+        {
+            var root = NewUnitRoot(key, targetLen * 0.62f, targetLen * 0.95f, ringR, ringMesh);
+            float h = AddShipModel(root.transform, model, targetLen);
+            AddBarAndLabel(root, h + 0.28f, font, barW);
+            SavePrefab(root, key);
+            return $"{PrefabDir}/Units/{key}.prefab";
+        }
+
         public static string BuildArenaShipPrefab(string key, bool king, Mesh ringMesh, TMP_FontAsset font)
         {
             var root = NewUnitRoot(key, 1.2f, 1.8f, king ? 0.75f : 0.6f, ringMesh);

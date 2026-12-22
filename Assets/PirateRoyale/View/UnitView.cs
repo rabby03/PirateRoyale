@@ -62,7 +62,7 @@ namespace PirateRoyale.View
             _shipPolished = true;
             var shadow = transform.Find("Shadow");
             if (shadow != null) shadow.localScale = new Vector3(shadow.localScale.x * 0.8f, shadow.localScale.y * 0.8f, 1f);
-            if (!(e.IsShip || e.Role == UnitRole.Ship)) return;
+            if (!(e.IsShip || e.Role == UnitRole.Ship)) { FindMuzzle(); return; }
             var wood = BarMat(ref s_woodMat, new Color(0.52f, 0.34f, 0.17f));
             var iron = BarMat(ref s_ironMat, new Color(0.22f, 0.23f, 0.26f));
             var gold = BarMat(ref s_goldMat, new Color(0.95f, 0.75f, 0.2f));
@@ -73,15 +73,16 @@ namespace PirateRoyale.View
                 string n = r.transform.name;
                 if (n.Contains("Hull") || n.Contains("Bow")) { r.sharedMaterial = wood; if (hull == null) hull = r.transform; }
                 else if (n.Contains("Sail")) { if (team != null) r.sharedMaterial = team; sail = r.transform; }
-                else if (n.Contains("Cannon") || n.Contains("Turret")) r.sharedMaterial = iron;
+                else if (n.Contains("Cannon") || n.Contains("Turret") || n.Contains("Bow Chaser") || n.Contains("Broadside") || n.Contains("Muzzle")) r.sharedMaterial = iron;
             }
-            if (hull != null)
+            FindMuzzle();
+            if (hull != null && hull.parent == transform)
             {
                 var trim = BarBox(transform, "FixedPart_TrimRuntime", new Vector3(hull.localPosition.x, hull.localPosition.y + hull.localScale.y * 0.5f + 0.01f, hull.localPosition.z + 0.04f),
                     new Vector3(hull.localScale.x + 0.04f, 0.045f, hull.localScale.z * 0.85f), gold);
                 trim.transform.localRotation = hull.localRotation;
             }
-            if (sail != null)
+            if (sail != null && sail.parent == transform) // primitive prefabs only; FBX models carry their own sails/ornaments
             {
                 float sw = sail.localScale.x;
                 float fz = sail.localPosition.z + sail.localScale.z * 0.5f + 0.015f;
@@ -151,7 +152,33 @@ namespace PirateRoyale.View
             return t;
         }
 
-        public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat)
+        private Transform _muzzle;
+
+        /// <summary>World position of the heavy gun muzzle (FBX "Bow Chaser / Muzzle" node), if this ship has one.</summary>
+        public bool TryGetMuzzleWorld(out Vector3 pos)
+        {
+            if (_muzzle != null) { pos = _muzzle.position; return true; }
+            pos = transform.position + Vector3.up * 0.45f;
+            return false;
+        }
+
+        private void FindMuzzle()
+        {
+            if (_muzzle != null) return;
+            string[] priority = { "Muzzle", "Bow Chaser", "Broadside", "Cannon", "Gun" };
+            var all = GetComponentsInChildren<Transform>(true);
+            foreach (string kw in priority)
+            {
+                foreach (var t in all)
+                {
+                    string n = t.name;
+                    if (n.Contains("Hoop")) continue;
+                    if (n.IndexOf(kw, System.StringComparison.OrdinalIgnoreCase) >= 0) { _muzzle = t; return; }
+                }
+            }
+        }
+
+        public void Bind(Entity e, CardData def, Material playerMat, Material enemyMat, Material ringPlayerMat, Material ringEnemyMat, string prefabKey = null)
         {
             Collect();
             float barW = e.Role == UnitRole.King ? 0.62f : e.IsShip ? 0.52f : e.Role == UnitRole.Ship ? 0.48f : e.Role == UnitRole.Building ? 0.55f : e.Role == UnitRole.Tank ? 0.5f : 0.42f;
@@ -163,7 +190,7 @@ namespace PirateRoyale.View
                 _label.transform.localScale = Vector3.one * 0.0045f;
             }
             EntityId = e.Id;
-            PrefabKey = e.IsShip ? e.CardId : e.CardId;
+            PrefabKey = !string.IsNullOrEmpty(prefabKey) ? prefabKey : e.CardId;
             var mat = e.Side == Side.Player ? playerMat : enemyMat;
             if (mat != null) foreach (var r in _tint) r.sharedMaterial = mat;
             PolishShips(e, playerMat, enemyMat); // after tint so wood/iron/sail-team overrides stick

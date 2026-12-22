@@ -278,6 +278,13 @@ namespace PirateRoyale.View
         /// <summary>Client-side tracer for instant-hit ship shots (muzzle-visible cannon fire).</summary>
         public void SpawnTracer(float fx, float fz, float tx, float tz, Color color)
         {
+            var a = ToUnity(fx, fz); a.y = 0.45f;
+            var b = ToUnity(tx, tz); b.y = 0.3f;
+            SpawnTracerWorld(a, b, color);
+        }
+
+        public void SpawnTracerWorld(Vector3 from, Vector3 to, Color color)
+        {
             if (_tracerPool.Count == 0 && projectilePrefab != null) EnsurePool(_tracerPool, projectilePrefab, 16);
             GameObject go = null;
             foreach (var g in _tracerPool) if (!g.activeSelf) { go = g; break; }
@@ -286,8 +293,6 @@ namespace PirateRoyale.View
             var r = go.GetComponentInChildren<Renderer>();
             if (r != null) r.sharedMaterial = ProjMat("tracer" + color.GetHashCode(), color);
             go.transform.localScale = Vector3.one * 1.6f;
-            var from = ToUnity(fx, fz); from.y = 0.45f;
-            var to = ToUnity(tx, tz); to.y = 0.3f;
             go.transform.position = from;
             _tracers.Add(new Tracer { Go = go, Age = 0f, Dur = 0.22f, From = from, To = to });
         }

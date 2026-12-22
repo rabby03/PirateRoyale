@@ -289,7 +289,7 @@ namespace PirateRoyale.View
         {
             if (_muzzle != null) return;
             // Fire only from the front cannon (per design); no broadside/other guns.
-            string[] priority = { "Front_Cannon", "Front Cannon", "Muzzle Brake", "Heavy Bow Gun" };
+            string[] priority = { "muzzle_blue", "muzzle_red", "Front_Cannon", "Front Cannon", "Muzzle Brake", "Heavy Bow Gun" };
             var all = GetComponentsInChildren<Transform>(true);
             Transform gun = null;
             foreach (string kw in priority)

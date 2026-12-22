@@ -3,7 +3,92 @@ guid: a1b9a9fbf57e307fa9f4350303e54c61
 ModelImporter:
   serializedVersion: 24000
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Antique Gold.022
+    second: {fileID: 2100000, guid: f9749e231336bfc41b66e2d012d93388, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cannon Iron.022
+    second: {fileID: 2100000, guid: 6ec05ac5713f021bfbad9b28af974a17, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dark Pirate Wood.020
+    second: {fileID: 2100000, guid: 5495f785364fb41f1bca011c3af3db2d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dark Trim.020
+    second: {fileID: 2100000, guid: 0d9ccfb254792b6729a8c074cf7e74bf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dark Trim.025
+    second: {fileID: 2100000, guid: da50520bf02170df88347b1619faa4fb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dark Trim.026
+    second: {fileID: 2100000, guid: 38301db9e7b8018ee90538e7326690b5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dark Trim.027
+    second: {fileID: 2100000, guid: f702dd2127aaa8b26b836f5a27e4f641, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dark Trim.028
+    second: {fileID: 2100000, guid: 4c301eb6ca9d77713a08e1862bc05955, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Deck Wood.020
+    second: {fileID: 2100000, guid: 35d0fdf43e0ac619b988131d200123ad, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Gun Bore Void.004
+    second: {fileID: 2100000, guid: f3730f54ceb49de4d95f945845e42f7f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Heavy Gunmetal.006
+    second: {fileID: 2100000, guid: db9ae77185b1ad388863c8b5d843affc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ivory Skull.020
+    second: {fileID: 2100000, guid: 62fa058a559593f749c43733c117bcd3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Red Flag Crest Mat.014
+    second: {fileID: 2100000, guid: c66646f7d3d647545be0b39d3ab7c2ab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Red Pirate Sail Mat.019
+    second: {fileID: 2100000, guid: 8604cec863e2bbd74a609f0580d7caab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Red Team.020
+    second: {fileID: 2100000, guid: 4aa1eb57f94003a1088726510adc6207, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rigging Rope.011
+    second: {fileID: 2100000, guid: a9050df52f4ce7c599721991261cc4ad, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Skull Cavities.020
+    second: {fileID: 2100000, guid: 41a1beae18fdf15c79104fe1be3b3802, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

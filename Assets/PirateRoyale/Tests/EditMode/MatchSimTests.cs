@@ -461,6 +461,22 @@ namespace PirateRoyale.Tests
             finally { if (File.Exists(path)) File.Delete(path); }
         }
 
+        [Test] public void AllCards_Deployable()
+        {
+            foreach (var def in CardDatabase.All)
+            {
+                var sim = NewSim();
+                sim.PlayerElixir = 10f;
+                float cz = def.Terrain == Terrain.Island ? 0f : 150f;
+                bool ok = sim.TryDeploy(Side.Player, def.Id, 0f, cz, -1, out var fail);
+                Assert.That(ok, Is.True, $"{def.Id} deployable (fail={fail})");
+                if (def.Terrain == Terrain.Spell)
+                    Assert.That(sim.Projectiles.Count + sim.Waves.Count, Is.GreaterThan(0), $"{def.Id} cast effect");
+                else
+                    Assert.That(sim.Entities.Any(e => e.CardId == def.Id && e.Side == Side.Player), Is.True, $"{def.Id} spawned");
+            }
+        }
+
         [Test] public void Codex_CountComputed()
         {
             Assert.That(CardDatabase.All.Count, Is.EqualTo(27));

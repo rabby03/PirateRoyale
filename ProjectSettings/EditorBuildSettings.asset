@@ -4,6 +4,9 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/PirateRoyale/Scenes/Main.unity
+    guid: d4b43b561a02716f49563657a01ce490
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

@@ -188,11 +188,13 @@ namespace PirateRoyale.Services
             return new ChestReward { Kind = kind, CardId = card.Id, Gold = gold, Gems = gems, NewCardLevel = nl };
         }
 
-        public bool BuyChest(string kind)
+        public bool BuyChest(string kind) => BuyChestReward(kind, out _);
+        public bool BuyChestReward(string kind, out ChestReward reward)
         {
+            reward = default;
             if (kind == "wooden") { if (Profile.Gold < 300) return false; Profile.Gold -= 300; }
             else { if (Profile.Gems < 80) return false; Profile.Gems -= 80; }
-            RewardChest(kind, null);
+            reward = RewardChest(kind, null);
             return true;
         }
 
@@ -235,12 +237,12 @@ namespace PirateRoyale.Services
             return true;
         }
 
-        public void OpenChestSlot(int idx)
+        public ChestReward? OpenChestSlot(int idx)
         {
-            if (idx < 0 || idx >= Profile.Chests.Count || Profile.Chests[idx] == null) return;
+            if (idx < 0 || idx >= Profile.Chests.Count || Profile.Chests[idx] == null) return null;
             string kind = Profile.Chests[idx];
             Profile.Chests[idx] = null;
-            RewardChest(kind, null);
+            return RewardChest(kind, null);
         }
     }
 }

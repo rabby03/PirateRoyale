@@ -91,7 +91,7 @@ namespace PirateRoyale.UI
 
             // ticker bottom-left above hand dock (pivot at bottom-left so it never overlaps the dock)
             var tickerGo = UIFactory.Rect(transform, "Ticker");
-            UIFactory.Anchored(tickerGo, 16f, 258f, 620f, 104f, new Vector2(0f, 0f));
+            UIFactory.Anchored(tickerGo, 16f, 158f, 620f, 104f, new Vector2(0f, 0f));
             UIFactory.Rt(tickerGo).pivot = new Vector2(0f, 0f);
             var tv = tickerGo.AddComponent<VerticalLayoutGroup>();
             tv.spacing = 6f; tv.childAlignment = TextAnchor.LowerLeft; tv.childForceExpandWidth = true; tv.childForceExpandHeight = false;
@@ -133,18 +133,18 @@ namespace PirateRoyale.UI
 
         private void BuildHandDock()
         {
-            // Full-width but short dock (250px): hand cards on top, Next + segmented elixir bar below.
+            // Slim full-width dock, 150px tall: compact cards on top, Next + segmented elixir bar below.
             var dock = UIFactory.Rect(transform, "HandDock");
             UIFactory.Image(dock, new Color(0.05f, 0.24f, 0.58f, 0.97f));
             var drt = UIFactory.Rt(dock);
             drt.anchorMin = new Vector2(0f, 0f); drt.anchorMax = new Vector2(1f, 0f); drt.pivot = new Vector2(0.5f, 0f);
-            drt.offsetMin = new Vector2(0f, 0f); drt.offsetMax = new Vector2(0f, 250f);
+            drt.offsetMin = new Vector2(0f, 0f); drt.offsetMax = new Vector2(0f, 150f);
             var dol = dock.AddComponent<Outline>(); dol.effectColor = new Color(0.45f, 0.75f, 1f, 0.8f); dol.effectDistance = new Vector2(2f, -2f);
 
             var gridGo = UIFactory.Rect(dock.transform, "HandGrid");
-            UIFactory.Anchored(gridGo, 0f, -8f, 1040f, 168f, new Vector2(0.5f, 1f));
+            UIFactory.Anchored(gridGo, 0f, -6f, 1040f, 102f, new Vector2(0.5f, 1f));
             var gl = gridGo.AddComponent<GridLayoutGroup>();
-            gl.cellSize = new Vector2(245f, 160f); gl.spacing = new Vector2(12f, 4f);
+            gl.cellSize = new Vector2(245f, 96f); gl.spacing = new Vector2(12f, 4f);
             gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount; gl.constraintCount = 4;
             gl.childAlignment = TextAnchor.MiddleCenter;
 
@@ -153,57 +153,55 @@ namespace PirateRoyale.UI
                 var go = UIFactory.Rect(gridGo.transform, "Hand" + i);
                 _handImgs[i] = UIFactory.Image(go, new Color(0.13f, 0.42f, 0.72f));
                 _handOutlines[i] = go.AddComponent<Outline>();
-                _handOutlines[i].effectColor = new Color(0.75f, 0.9f, 1f); _handOutlines[i].effectDistance = new Vector2(3f, -3f);
+                _handOutlines[i].effectColor = new Color(0.75f, 0.9f, 1f); _handOutlines[i].effectDistance = new Vector2(2f, -2f);
                 var view = go.AddComponent<HandCardView>();
                 view.Slot = i; view.Gm = null;
                 _handViews[i] = view;
 
                 var badge = UIFactory.Rect(go.transform, "Cost");
                 UIFactory.Image(badge, UIFactory.Elixir);
-                UIFactory.Anchored(badge, -88f, 52f, 38f, 38f, new Vector2(0.5f, 0.5f));
-                _handCosts[i] = UIFactory.Text(badge.transform, "0", 24f, Color.white);
+                UIFactory.Anchored(badge, -92f, 30f, 30f, 30f, new Vector2(0.5f, 0.5f));
+                _handCosts[i] = UIFactory.Text(badge.transform, "0", 20f, Color.white);
                 UIFactory.Full(_handCosts[i].gameObject);
 
-                _handLabels[i] = UIFactory.Text(go.transform, "--", 38f, UIFactory.GoldLight);
-                UIFactory.Anchored(_handLabels[i].gameObject, 0f, 10f, 200f, 48f, new Vector2(0.5f, 0.5f));
-                _handNames[i] = UIFactory.Text(go.transform, "", 16f, UIFactory.Ink);
-                UIFactory.Anchored(_handNames[i].gameObject, 0f, -36f, 220f, 44f, new Vector2(0.5f, 0.5f));
+                _handLabels[i] = UIFactory.Text(go.transform, "--", 32f, UIFactory.GoldLight);
+                UIFactory.Anchored(_handLabels[i].gameObject, -58f, 0f, 96f, 44f, new Vector2(0.5f, 0.5f));
+                _handNames[i] = UIFactory.Text(go.transform, "", 15f, UIFactory.Ink, TextAlignmentOptions.Left);
+                UIFactory.Anchored(_handNames[i].gameObject, 48f, 0f, 142f, 44f, new Vector2(0.5f, 0.5f));
             }
             foreach (var v in _handViews) v.Gm = _gm;
 
             var row = UIFactory.Rect(dock.transform, "ElixirRow");
             var rrt = UIFactory.Rt(row);
             rrt.anchorMin = new Vector2(0.5f, 0f); rrt.anchorMax = new Vector2(0.5f, 0f); rrt.pivot = new Vector2(0.5f, 0f);
-            rrt.anchoredPosition = new Vector2(0f, 8f); rrt.sizeDelta = new Vector2(1040f, 54f);
+            rrt.anchoredPosition = new Vector2(0f, 6f); rrt.sizeDelta = new Vector2(1040f, 34f);
 
             // Next-card mini box (left of elixir bar)
             var nextGo = UIFactory.Rect(row.transform, "NextBox");
             UIFactory.Image(nextGo, new Color(0.03f, 0.13f, 0.3f, 0.95f));
-            UIFactory.Anchored(nextGo, -462f, 0f, 84f, 50f, new Vector2(0.5f, 0.5f));
+            UIFactory.Anchored(nextGo, -468f, 0f, 76f, 32f, new Vector2(0.5f, 0.5f));
             var nol = nextGo.AddComponent<Outline>(); nol.effectColor = new Color(0.99f, 0.9f, 0.54f); nol.effectDistance = new Vector2(2f, -2f);
-            var nextTitle = UIFactory.Text(nextGo.transform, "NEXT", 13f, UIFactory.Muted);
-            UIFactory.Anchored(nextTitle.gameObject, 0f, 15f, 80f, 18f, new Vector2(0.5f, 0.5f));
-            _nextText = UIFactory.Text(nextGo.transform, "--", 22f, new Color(0.99f, 0.9f, 0.54f));
-            UIFactory.Anchored(_nextText.gameObject, 0f, -9f, 80f, 28f, new Vector2(0.5f, 0.5f));
+            _nextText = UIFactory.Text(nextGo.transform, "--", 20f, new Color(0.99f, 0.9f, 0.54f));
+            UIFactory.Full(_nextText.gameObject);
 
             // elixir droplet + count
             var drop = UIFactory.Rect(row.transform, "Drop");
             UIFactory.Image(drop, UIFactory.Elixir);
             var drpRt = UIFactory.Rt(drop);
             drpRt.anchorMin = drpRt.anchorMax = new Vector2(0.5f, 0.5f); drpRt.pivot = new Vector2(0.5f, 0.5f);
-            drpRt.anchoredPosition = new Vector2(-392f, 0f); drpRt.sizeDelta = new Vector2(26f, 26f);
+            drpRt.anchoredPosition = new Vector2(-402f, 0f); drpRt.sizeDelta = new Vector2(20f, 20f);
             drpRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            _elixirText = UIFactory.Text(row.transform, "5/10", 30f, Color.white, TextAlignmentOptions.Left);
-            UIFactory.Anchored(_elixirText.gameObject, -338f, 0f, 100f, 44f, new Vector2(0.5f, 0.5f));
+            _elixirText = UIFactory.Text(row.transform, "5/10", 24f, Color.white, TextAlignmentOptions.Left);
+            UIFactory.Anchored(_elixirText.gameObject, -360f, 0f, 84f, 32f, new Vector2(0.5f, 0.5f));
 
             // segmented elixir bar
             var barGo = UIFactory.Rect(row.transform, "ElixirBar");
             UIFactory.Image(barGo, new Color(0.02f, 0.06f, 0.14f));
-            UIFactory.Anchored(barGo, 72f, 0f, 688f, 24f, new Vector2(0.5f, 0.5f));
+            UIFactory.Anchored(barGo, 92f, 0f, 760f, 18f, new Vector2(0.5f, 0.5f));
             var ol = barGo.AddComponent<Outline>(); ol.effectColor = new Color(0.91f, 0.47f, 0.98f, 0.6f); ol.effectDistance = new Vector2(2f, -2f);
             var fillGo = UIFactory.Rect(barGo.transform, "Fill");
             var frt = UIFactory.Rt(fillGo);
-            frt.anchorMin = new Vector2(0f, 0f); frt.anchorMax = new Vector2(0.5f, 1f); frt.offsetMin = new Vector2(3f, 3f); frt.offsetMax = new Vector2(-3f, -3f);
+            frt.anchorMin = new Vector2(0f, 0f); frt.anchorMax = new Vector2(0.5f, 1f); frt.offsetMin = new Vector2(2f, 2f); frt.offsetMax = new Vector2(-2f, -2f);
             _elixirFill = UIFactory.Image(fillGo, UIFactory.Elixir);
             for (int i = 1; i < 10; i++)
             {
@@ -212,7 +210,7 @@ namespace PirateRoyale.UI
                 var trt2 = UIFactory.Rt(tick);
                 float f = i / 10f;
                 trt2.anchorMin = new Vector2(f, 0f); trt2.anchorMax = new Vector2(f, 1f);
-                trt2.offsetMin = new Vector2(-1.5f, 2f); trt2.offsetMax = new Vector2(1.5f, -2f);
+                trt2.offsetMin = new Vector2(-1.5f, 1.5f); trt2.offsetMax = new Vector2(1.5f, -1.5f);
             }
         }
 

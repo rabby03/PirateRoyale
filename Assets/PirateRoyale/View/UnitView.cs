@@ -81,6 +81,69 @@ namespace PirateRoyale.View
             return go;
         }
 
+        private static Material s_sailMatPlayer, s_sailMatEnemy;
+
+        private static Material SailMat(bool player)
+        {
+            ref Material slot = ref player ? ref s_sailMatPlayer : ref s_sailMatEnemy;
+            if (slot != null) return slot;
+            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            slot = new Material(sh);
+            var tex = GenerateSailTexture(player ? new Color(0.08f, 0.38f, 0.85f) : new Color(0.85f, 0.12f, 0.1f));
+            if (slot.HasProperty("_BaseColorMap")) slot.SetTexture("_BaseColorMap", tex);
+            if (slot.HasProperty("_MainTex")) slot.SetTexture("_MainTex", tex);
+            if (slot.HasProperty("_BaseColor")) slot.SetColor("_BaseColor", Color.white);
+            if (slot.HasProperty("_Color")) slot.SetColor("_Color", Color.white);
+            if (slot.HasProperty("_Cull")) slot.SetInt("_Cull", 0);
+            return slot;
+        }
+
+        /// <summary>Procedural 256x256 sail texture: team-colour field, white border stripe, skull + crossbones.</summary>
+        private static Texture2D GenerateSailTexture(Color bg)
+        {
+            const int N = 256;
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { name = "SailTexture", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color[N * N];
+            var bone = new Color(0.96f, 0.95f, 0.9f);
+            var dark = new Color(0.05f, 0.05f, 0.06f);
+            for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                Color c = bg;
+                // border stripe
+                if (x < 10 || x >= N - 10 || y < 10 || y >= N - 10) c = bone;
+                float u = x, v = y;
+                // crossbones (two diagonal bars through centre, drawn under skull)
+                float d1 = Mathf.Abs((v - 128f) - (u - 128f) * 0.7f);
+                float d2 = Mathf.Abs((v - 128f) + (u - 128f) * 0.7f);
+                if ((d1 < 9f || d2 < 9f) && u > 40 && u < 216 && v > 45 && v < 211) c = bone;
+                // skull head (ellipse) + jaw
+                float ex = (u - 128f) / 56f, ey = (v - 138f) / 50f;
+                if (ex * ex + ey * ey < 1f) c = bone;
+                if (u > 102 && u < 154 && v > 76 && v < 108) c = bone;
+                // eye sockets + nose
+                float l1 = (u - 106f) / 13f, l2 = (v - 142f) / 15f;
+                if (l1 * l1 + l2 * l2 < 1f) c = dark;
+                float r1 = (u - 150f) / 13f;
+                if (r1 * r1 + l2 * l2 < 1f) c = dark;
+                if (u > 122 && u < 134 && v > 116 && v < 132) c = dark;
+                // teeth lines on jaw
+                if (v > 84 && v < 100 && (int)u % 13 < 3 && u > 104 && u < 152) c = dark;
+                px[y * N + x] = c;
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        private static bool MaterialHasTexture(Material m)
+        {
+            if (m == null) return false;
+            if (m.HasProperty("_BaseColorMap") && m.GetTexture("_BaseColorMap") != null) return true;
+            if (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null) return true;
+            return false;
+        }
+
         private bool _shipPolished;
         private static Material s_woodMat, s_ironMat, s_goldMat, s_whiteMat;
 
@@ -109,7 +172,8 @@ namespace PirateRoyale.View
                     bool isSail = n.IndexOf("Sail", System.StringComparison.OrdinalIgnoreCase) >= 0;
                     bool isFlag = n.IndexOf("Pennant", System.StringComparison.OrdinalIgnoreCase) >= 0
                         || (n.IndexOf("Flag", System.StringComparison.OrdinalIgnoreCase) >= 0 && n.IndexOf("Flagship", System.StringComparison.OrdinalIgnoreCase) < 0);
-                    if ((isSail || isFlag) && team != null) r.sharedMaterial = team;
+                    if (isFlag && team != null) r.sharedMaterial = team;
+                    else if (isSail && !MaterialHasTexture(r.sharedMaterial)) r.sharedMaterial = SailMat(e.Side == Side.Player);
                     continue;
                 }
                 if (n.Contains("Hull") || n.Contains("Bow")) { r.sharedMaterial = wood; if (hull == null) hull = r.transform; }

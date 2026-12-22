@@ -128,7 +128,7 @@ namespace PirateRoyale.View
                     lp.x = -(_fgFullW - s.x) * 0.5f;
                     _fg.localPosition = lp;
                 }
-                _barGroup.gameObject.SetActive(e.Hp > 0f && e.Hp < e.MaxHp || e.IsShip);
+                _barGroup.gameObject.SetActive(e.Hp > 0f); // always visible while alive (Clash-style)
             }
             if (_label != null && cam != null)
             {

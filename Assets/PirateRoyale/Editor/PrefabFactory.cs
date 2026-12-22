@@ -77,7 +77,8 @@ namespace PirateRoyale.EditorTools
             GetOrCreateMat("placement_bad", new Color(0.97f, 0.44f, 0.44f, 0.35f), true, true);
             GetOrCreateMat("shadow", new Color(0, 0, 0, 0.22f), true, true);
             GetOrCreateMat("bar_bg", new Color(0.42f, 0.44f, 0.47f, 0.95f), true, true);
-            GetOrCreateMat("bar_fg", new Color(0.29f, 0.87f, 0.5f), false, true);
+            GetOrCreateMat("bar_border", new Color(0.04f, 0.04f, 0.05f, 1f), false, true);
+            GetOrCreateMat("bar_fg", new Color(0.2f, 0.85f, 0.32f), false, true);
             GetOrCreateMat("fx_white", new Color(1f, 1f, 1f, 0.85f), true, true);
             GetOrCreateMat("wave", new Color(0.22f, 0.74f, 0.97f, 0.45f), true, true);
             GetOrCreateMat("wave_foam", new Color(0.88f, 0.95f, 1f, 0.7f), true, true);
@@ -179,29 +180,31 @@ namespace PirateRoyale.EditorTools
             Part(parent, "FixedPart_SkullEyeR", PrimitiveType.Sphere, new Vector3(x + 0.05f * s, y + 0.05f * s, z + 0.02f * s), Vector3.one * 0.045f * s, Mat("iron"));
         }
 
-        private static void AddBarAndLabel(GameObject root, float barY, TMP_FontAsset font)
+        private static void AddBarAndLabel(GameObject root, float barY, TMP_FontAsset font, float barW = 0.58f)
         {
             var bar = new GameObject("BarGroup");
             bar.transform.SetParent(root.transform, false);
             bar.transform.localPosition = new Vector3(0f, barY, 0f);
-            var bg = Part(bar.transform, "Bg", PrimitiveType.Quad, Vector3.zero, new Vector3(0.36f, 0.055f, 1f), Mat("bar_bg"));
-            bg.transform.localPosition = Vector3.zero;
-            var fg = Part(bar.transform, "Fg", PrimitiveType.Quad, new Vector3(0f, 0f, 0.003f), new Vector3(0.34f, 0.04f, 1f), Mat("bar_fg"));
+            // dark border, gray track, coloured fill — sized to stay readable at battle camera distance
+            Part(bar.transform, "Border", PrimitiveType.Quad, new Vector3(0f, 0f, 0.001f), new Vector3(barW + 0.07f, 0.19f, 1f), Mat("bar_border"));
+            Part(bar.transform, "Bg", PrimitiveType.Quad, new Vector3(0f, 0f, 0.003f), new Vector3(barW, 0.13f, 1f), Mat("bar_bg"));
+            Part(bar.transform, "Fg", PrimitiveType.Quad, new Vector3(0f, 0f, 0.005f), new Vector3(barW - 0.05f, 0.085f, 1f), Mat("bar_fg"));
 
             var labelGo = new GameObject("Label");
             labelGo.transform.SetParent(root.transform, false);
-            labelGo.transform.localPosition = new Vector3(0f, barY + 0.22f, 0f);
-            labelGo.transform.localScale = Vector3.one * 0.0035f;
+            labelGo.transform.localPosition = new Vector3(0f, barY + 0.3f, 0f);
+            labelGo.transform.localScale = Vector3.one * 0.005f;
             var tmp = labelGo.AddComponent<TextMeshPro>();
             if (font != null) tmp.font = font;
             tmp.text = "??";
-            tmp.fontSize = 36f;
-            tmp.enableAutoSizing = true; tmp.fontSizeMax = 48f; tmp.fontSizeMin = 10f;
+            tmp.fontSize = 48f;
+            tmp.enableAutoSizing = true; tmp.fontSizeMax = 64f; tmp.fontSizeMin = 12f;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.enableWordWrapping = false;
-            tmp.rectTransform.sizeDelta = new Vector2(170f, 46f);
+            tmp.rectTransform.sizeDelta = new Vector2(180f, 50f);
             tmp.color = Color.white;
-            _ = fg;
+            tmp.outlineWidth = 0.25f;
+            tmp.outlineColor = new Color(0, 0, 0, 0.9f);
         }
 
         private static GameObject NewUnitRoot(string id, float shadowW, float shadowL, float ringR, Mesh ringMesh)
@@ -341,7 +344,7 @@ namespace PirateRoyale.EditorTools
                 Part(root.transform, "FixedPart_AnchorBar", PrimitiveType.Cube, new Vector3(0, 1.6f, -0.1f), new Vector3(0.4f, 0.07f, 0.07f), gold);
                 Part(root.transform, "FixedPart_AnchorPost", PrimitiveType.Cube, new Vector3(0, 1.82f, -0.1f), new Vector3(0.07f, 0.5f, 0.07f), gold);
             }
-            AddBarAndLabel(root, king ? 2.1f : 2.0f, font);
+            AddBarAndLabel(root, king ? 2.25f : 2.15f, font, king ? 0.85f : 0.7f);
             SavePrefab(root, key);
             return $"{PrefabDir}/Units/{key}.prefab";
         }

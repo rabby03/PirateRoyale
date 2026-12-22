@@ -29,6 +29,7 @@ namespace PirateRoyale.EditorTools
         public static void BuildAllNow()
         {
             EnsureFolders();
+            EnsureFbxMaterialImport();
             var font = EnsureTmpFont();
             PrefabFactory.BuildMaterials();
             var ringMesh = PrefabFactory.BuildRingMesh();
@@ -52,6 +53,27 @@ namespace PirateRoyale.EditorTools
             foreach (var d in new[] { Root, DataDir, DataDir + "/Cards", DataDir + "/Presets", DataDir + "/AiTiers",
                 Root + "/Prefabs/Units", Root + "/Prefabs/Fx", Root + "/Materials", Root + "/Scenes", Root + "/Fonts" })
                 if (!AssetDatabase.IsValidFolder(d)) AssetDatabase.CreateFolder(Path.GetDirectoryName(d)?.Replace('\\', '/'), Path.GetFileName(d));
+        }
+
+        /// <summary>Forces FBX material import (Material Description) on Assets/Models so embedded
+        /// textures (sails/flags) import like in Blender instead of plain-white materials.</summary>
+        private static void EnsureFbxMaterialImport()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:ModelImporter", new[] { "Assets/Models" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (importer == null) continue;
+                if (importer.materialImportMode != ModelImporterMaterialImportMode.ImportViaMaterialDescription)
+                {
+                    importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+                    importer.SaveAndReimport();
+                }
+                int texCount = 0;
+                foreach (var o in AssetDatabase.LoadAllAssetsAtPath(path))
+                    if (o is Texture2D) texCount++;
+                Debug.Log($"[PirateRoyale] FBX import: {path} materialMode={importer.materialImportMode} embeddedTextures={texCount}");
+            }
         }
 
         // ---------- TMP font ----------

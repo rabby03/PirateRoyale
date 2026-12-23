@@ -438,6 +438,9 @@ namespace PirateRoyale.EditorTools
                 var red = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/RedGunboat.prefab");
                 bc.playerSideboatTemplate = blue != null ? blue : sideboatPrefab;
                 bc.enemySideboatTemplate = red != null ? red : sideboatPrefab;
+                bc.sideboatAutoFitToKing = true;
+                bc.sideboatLengthRatioToKing = 0.55f;
+                bc.sideboatScale = 1f;
                 if (balance != null) bc.BalanceConfigAsset = balance;
                 EditorUtility.SetDirty(bc);
                 UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);

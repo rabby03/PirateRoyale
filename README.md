@@ -79,7 +79,15 @@ prefabs work directly; a muzzle node named e.g. `blue_muzzle` is picked up for
 cannon fire). Menu **PirateRoyale > Build Sideboat Option** builds the fallback
 primitive `sideboat` prefab, registers it in the prefab library, enables the
 toggle, and auto-assigns those two gunboat prefabs if present. Leave a slot
-empty to fall back to the built-in `sideboat` prefab. Only the centre ship uses
+empty to fall back to the built-in `sideboat` prefab. Gunboat size is handled on
+the BattleController: **`Sideboat Auto Fit To King`** (on by default) measures
+the king and gunboat hull lengths from their renderers and scales each gunboat
+so its hull is **`Sideboat Length Ratio To King`** (default 0.55) of the king's
+length — whatever size the FBX was authored at. Adjust that slider for
+bigger/smaller gunboats, or turn auto-fit off and use **`Sideboat Scale`** as a
+plain multiplier on the template's own scale (scaling the prefab root in Prefab
+Mode also works; auto-fit measures the result). Changes apply from the next
+battle. Only the centre ship uses
 the king template — sideboats use the gunboat slots, flank/deployed ships use
 their own prefabs.
 

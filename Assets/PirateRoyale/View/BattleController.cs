@@ -21,6 +21,14 @@ namespace PirateRoyale.View
         public GameObject playerSideboatTemplate;
         [Tooltip("Drag the red gunboat prefab/FBX here (e.g. Assets/Models/RedGunboat.prefab). Used for enemy sideboats when BalanceConfig.useSideboatsAsFlanks is on. Leave empty to use the built-in 'sideboat' prefab.")]
         public GameObject enemySideboatTemplate;
+        [Tooltip("Auto-scale gunboats so their hull length is sideboatLengthRatioToKing of the king ship's hull length (measured from renderer bounds). Handles FBX/prefabs authored at any size. Turn off to use the template's own scale times sideboatScale.")]
+        public bool sideboatAutoFitToKing = true;
+        [Range(0.1f, 1.5f)]
+        [Tooltip("Gunboat hull length as a fraction of the king hull length (0.55 = just over half the king).")]
+        public float sideboatLengthRatioToKing = 0.55f;
+        [Tooltip("Manual multiplier applied on top of the auto-fit (or on the template scale when auto-fit is off).")]
+        public float sideboatScale = 1f;
+        private float _playerSideboatFit = -1f, _enemySideboatFit = -1f;
 
         [Header("Scene References")]
         public ArenaView Arena;
@@ -191,6 +199,8 @@ namespace PirateRoyale.View
 
             RewardApplied = false;
             LastReward = default;
+            _playerSideboatFit = -1f; // recompute gunboat auto-fit from current templates/ratios
+            _enemySideboatFit = -1f;
 
             _endTimer = -1f;
             _acc = 0f;
@@ -254,6 +264,38 @@ namespace PirateRoyale.View
             return null;
         }
 
+        /// <summary>Longest horizontal hull extent (Unity units) over all renderers.</summary>
+        private static float HullLengthOf(Transform t)
+        {
+            if (t == null) return 0f;
+            var renderers = t.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) return 0f;
+            Bounds b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            return Mathf.Max(b.size.x, b.size.z);
+        }
+
+        /// <summary>Scale (relative to the gunboat template's own scale) that makes the
+        /// gunboat hull sideboatLengthRatioToKing times the king hull length, times
+        /// the manual sideboatScale. Cached per battle; recomputed on battle start.</summary>
+        private float GetSideboatFit(Side side)
+        {
+            float cached = side == Side.Player ? _playerSideboatFit : _enemySideboatFit;
+            if (cached >= 0f) return cached;
+            float fit = sideboatScale;
+            if (sideboatAutoFitToKing)
+            {
+                Transform gunboat = (side == Side.Player ? playerSideboatTemplate : enemySideboatTemplate)?.transform;
+                Transform king = side == Side.Player ? playerKingTemplate : enemyKingTemplate;
+                float gunLen = HullLengthOf(gunboat);
+                float kingLen = HullLengthOf(king);
+                if (gunLen > 0.001f && kingLen > 0.001f)
+                    fit = (kingLen * sideboatLengthRatioToKing / gunLen) * sideboatScale;
+            }
+            if (side == Side.Player) _playerSideboatFit = fit; else _enemySideboatFit = fit;
+            return fit;
+        }
+
         private UnitView GetView(
             string poolKey,
             string prefabKey,
@@ -287,6 +329,16 @@ namespace PirateRoyale.View
                 );
 
                 go.name = controllerTemplate.name + "_Instance";
+
+                if (prefabKey == "sideboat")
+                {
+                    float fit = controllerTemplate == playerSideboatTemplate?.transform
+                        ? GetSideboatFit(Side.Player)
+                        : controllerTemplate == enemySideboatTemplate?.transform
+                            ? GetSideboatFit(Side.Enemy)
+                            : sideboatScale;
+                    go.transform.localScale = controllerTemplate.localScale * fit;
+                }
             }
             else if (_prefabs.TryGetValue(prefabKey, out GameObject prefab))
             {

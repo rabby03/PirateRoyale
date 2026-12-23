@@ -513,6 +513,14 @@ namespace PirateRoyale.View
             }
 
             _label = GetComponentInChildren<TextMeshPro>(true);
+
+            // No team ring disc under troops (ship rings are kept).
+            if (!_isShipLike)
+            {
+                var ring = transform.Find("Ring");
+                if (ring != null)
+                    ring.gameObject.SetActive(false);
+            }
         }
 
         // ----------------------------------------------------

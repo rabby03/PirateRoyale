@@ -278,6 +278,27 @@ namespace PirateRoyale.Tests
             Assert.That(flanks.All(e => Math.Abs(e.Z - bal.FlankZ) < 0.01f && Math.Abs(e.MaxHp - bal.PlayerFlankHp) < 0.01f), Is.True);
         }
 
+        [Test] public void Sideboats_FireAtEnemyInRangeOutsideKingRange()
+        {
+            var sim = NewSim();
+            var boat = sim.Entities.First(e => e.CardId == "sideboat" && e.Side == Side.Player && e.X > 0f);
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _), Is.True);
+            var enemy = sim.Entities.First(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
+            enemy.Speed = 0f;
+            float hp0 = enemy.Hp;
+            bool sawSideboatShot = false, sawKingShot = false;
+            for (int i = 0; i < 240 && enemy.Hp >= hp0; i++)
+            {
+                enemy.X = boat.X + 80f; enemy.Z = boat.Z - 145f; enemy.Speed = 0f;
+                sim.Tick();
+                sawSideboatShot |= sim.Events.Any(ev => ev.Type == SimEventType.Shot && ev.AttackerCardId == "sideboat");
+                sawKingShot |= sim.Events.Any(ev => ev.Type == SimEventType.Shot && ev.AttackerCardId == "king_ship");
+            }
+            Assert.That(sawSideboatShot, Is.True, "sideboat emits Shot events at in-range enemy");
+            Assert.That(enemy.Hp, Is.LessThan(hp0), "sideboat damage is applied");
+            Assert.That(sawKingShot, Is.False, "target stayed outside king range (isolated sideboat fire)");
+        }
+
         [Test] public void Win_KingSunkEndsImmediately()
         {
             var sim = NewSim();

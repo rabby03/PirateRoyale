@@ -29,9 +29,12 @@ namespace PirateRoyale.View
         private float _fgFullW = 0.54f;
         private bool _barBuilt;
 
-        /// <summary>Every health bar has this world-space length, whatever the
-        /// unit root's scale (gunboat auto-fit, prefab scale, ...).</summary>
-        private const float BarWorldWidth = 0.62f;
+        /// <summary>World-space health-bar length for this unit, set in Bind by
+        /// class (king widest, gunboat ~55% of king, troops per-class). The bar
+        /// group is counter-scaled by 1/root-lossy-scale each frame so this
+        /// length holds whatever the root's scale (gunboat auto-fit, prefab
+        /// visual scale, ...). Ships ignore any prefab-baked BarGroup.</summary>
+        private float _barWorldWidth = 0.62f;
         private string _labelPrefix = "";
         private int _lastHpShown = -1;
 
@@ -358,8 +361,8 @@ namespace PirateRoyale.View
                 _barGroup,
                 "Bg",
                 new Vector3(0f, 0f, 0.002f),
-                BarWorldWidth,
-                0.12f,
+                _barWorldWidth,
+                Mathf.Clamp(_barWorldWidth * 0.09f, 0.07f, 0.13f),
                 0.05f,
                 BarMat(
                     ref s_barBgMat,
@@ -371,14 +374,14 @@ namespace PirateRoyale.View
                 _barGroup,
                 "Fg",
                 new Vector3(0f, 0f, 0.004f),
-                BarWorldWidth - 0.08f,
-                0.08f,
+                _barWorldWidth - 0.08f,
+                Mathf.Clamp(_barWorldWidth * 0.06f, 0.05f, 0.09f),
                 0.055f,
                 BarMat(ref s_barFgMat, Color.white)
             );
 
             _fg = foreground.transform;
-            _fgFullW = BarWorldWidth - 0.08f;
+            _fgFullW = _barWorldWidth - 0.08f;
 
             // Raw FBX templates (gunboats) have no Label child — create one so
             // every unit shows its short label + remaining HP.
@@ -509,26 +512,37 @@ namespace PirateRoyale.View
                 bounds.center.z
             );
 
+            // Ships (king/gunboats): fixed bar behind the hull — shifted toward
+            // the stern (away from facing) so it sits clear of the sail/mast
+            // from the player's 2.5D camera, like a fixed UI tag on the ship.
+            if (_isShipLike)
+            {
+                Vector3 fwd = transform.forward;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude < 0.001f)
+                    fwd = Quaternion.Euler(0f, _defaultYaw, 0f) * Vector3.forward;
+                fwd.Normalize();
+                float hullLen = Mathf.Max(bounds.size.x, bounds.size.z);
+                anchor -= fwd * hullLen * 0.22f;
+            }
+
             // Constant world size for bar + label whatever the unit root scale
             // is (gunboat auto-fit, prefab visual scale): counter-scale by the
-            // root's lossy scale so every bar is BarWorldWidth long.
+            // root's lossy scale so every bar keeps its class world length.
             Vector3 rootScale = transform.lossyScale;
             float avg = (Mathf.Abs(rootScale.x) + Mathf.Abs(rootScale.y) + Mathf.Abs(rootScale.z)) / 3f;
             float inv = avg > 0.0001f ? 1f / avg : 1f;
             _barGroup.localScale = Vector3.one * inv;
 
             _barGroup.position = anchor;
-            // Face the camera (full billboard): the capsule bar and label stay
-            // readable from the tilted 2.5D view and from the top-down view,
-            // and level even when the hull pitches/rolls on waves.
-            Quaternion face = cam != null ? cam.transform.rotation : Quaternion.identity;
-            _barGroup.rotation = face;
+            // Level, fixed orientation like the troop bars (no billboard):
+            // stays readable and level even when the hull pitches/rolls.
+            _barGroup.rotation = Quaternion.identity;
 
             if (_label != null)
             {
-                Vector3 up = cam != null ? cam.transform.up : Vector3.up;
-                _label.transform.position = anchor + up * 0.24f;
-                _label.transform.rotation = face;
+                _label.transform.position = anchor + Vector3.up * 0.24f;
+                _label.transform.rotation = Quaternion.identity;
                 _label.transform.localScale = Vector3.one * (0.0045f * inv);
             }
         }
@@ -852,12 +866,17 @@ namespace PirateRoyale.View
             bool isKing =
                 entity.Role == UnitRole.King;
 
+            // Bar length in world units, proportional to hull/unit size like
+            // the troop bars: king widest, gunboat ~55% of king, flank ships
+            // and deployed ships in between, troops per class as before.
             float barWidth =
-                isKing ? 0.62f :
-                entity.IsShip ? 0.52f :
-                entity.Role == UnitRole.Ship ? 0.48f :
+                isKing ? 1.35f :
+                entity.CardId == "sideboat" ? 0.8f :
+                entity.IsShip ? 1.1f :
+                entity.Role == UnitRole.Ship ? 1.05f :
                 entity.Role == UnitRole.Building ? 0.55f :
                 entity.Role == UnitRole.Tank ? 0.5f : 0.42f;
+            _barWorldWidth = barWidth;
 
             float barY =
                 isKing ? 2.18f :

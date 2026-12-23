@@ -83,5 +83,63 @@ namespace PirateRoyale.PlayTests
             Assert.That(bc.InBattle, Is.False);
             Assert.That(gm.Hub.gameObject.activeSelf, Is.True);
         }
+
+        [UnityTest]
+        public IEnumerator SideboatFiresFromGunboatMuzzle()
+        {
+            yield return SceneManager.LoadSceneAsync("Main");
+            yield return null; yield return null;
+
+            var gm = Object.FindObjectOfType<GameManager>();
+            gm.StartBattle(MatchMode.Standard);
+            yield return null; yield return null;
+            var bc = gm.Controller;
+            Assert.That(bc.InBattle, Is.True);
+
+            var sideboats = bc.Sim.Entities.FindAll(e => e.CardId == "sideboat" && e.Side == PirateRoyale.Data.Side.Player);
+            Assert.That(sideboats.Count, Is.EqualTo(2), "two player sideboats");
+            var boat = sideboats.Find(e => e.X > 0f); // starboard only: park spot stays outside king range
+            Assert.That(boat, Is.Not.Null);
+
+            // Enemy only in this sideboat's range, outside the king's range.
+            bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
+            var enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
+            Assert.That(enemyUnit, Is.Not.Null);
+            enemyUnit.Speed = 0f;
+            float hp0 = enemyUnit.Hp;
+
+            float deadline = Time.realtimeSinceStartup + 8f;
+            bool sawFx = false;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                enemyUnit.X = boat.X + 80f;
+                enemyUnit.Z = boat.Z - 145f; // ~165 html from sideboat, >300 from king
+                enemyUnit.Speed = 0f;
+                bc.Sim.PlayerElixir = 0f;
+                bc.Sim.EnemyElixir = 0f; // no AI deploys: sideboat is the only possible shooter
+                yield return null;
+                if (bc.Arena.ActiveEffectsCount > 0) sawFx = true;
+                if (enemyUnit.Hp < hp0 && sawFx) break;
+            }
+            Assert.That(enemyUnit.Hp, Is.LessThan(hp0), "sideboat shot the parked enemy (damage applied)");
+            Assert.That(sawFx, Is.True, "sideboat shot produced visible muzzle FX (puff/tracer)");
+
+            // Muzzle marker exists under a gunboat instance (blue_muzzle matched),
+            // not just under the king (muzzle_blue).
+            Transform marker = null;
+            foreach (var t in Object.FindObjectsOfType<Transform>())
+            {
+                if (t.name == "FrontCannonMuzzle" && t.gameObject.activeSelf &&
+                    t.name != null && t.GetComponentInParent<PirateRoyale.View.UnitView>() != null &&
+                    System.Text.RegularExpressions.Regex.IsMatch(t.parent.name, "muzzle"))
+                {
+                    // parent chain: marker -> blue_muzzle node -> gunboat root
+                    Transform n = t.parent;
+                    while (n != null && !n.name.Contains("Gunboat")) n = n.parent;
+                    if (n != null) { marker = t; break; }
+                }
+            }
+            Assert.That(marker, Is.Not.Null, "gunboat muzzle marker found (FindMuzzle matched blue_muzzle)");
+        }
     }
 }

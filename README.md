@@ -55,6 +55,24 @@ Batchmode equivalent:
 
 See `AGENTS.md` for conventions and `PROGRESS.md` for phase status and flag list.
 
+## Editing the side mountains and trees
+
+The mountains/trees/bushes/rocks lining both sides of the arena live in the
+scene under **`Arena/SideDecor`** (`MountainL0…`, `TreeL0…`, `Bush…`, `Rock…` —
+one root object per item, trunk/canopy or peak/snow-cap as children). Select
+any of them in the Hierarchy/Scene view and move, rotate, scale or delete it,
+or drag your own FBX/prefab under it to replace the primitive shapes.
+Materials are `rock`/`rock_dark`/`snow`/`leaf`/`leaf_dark`/`trunk` in
+`Assets/PirateRoyale/Materials`.
+
+They were originally generated at runtime by `ArenaView.DecorateSides()`; menu
+**PirateRoyale > Build Editable Side Decor** baked the same seeded layout into
+the scene and set `ArenaView.generateSideDecor = false`. Re-running that menu
+regenerates the group and replaces your edits to it — turn `generateSideDecor`
+back on (and delete `SideDecor`) to return to the procedural version. The
+centre-island palms/rocks (`PalmLeft/Right`, `IslandRock*`) were always plain
+scene objects and edit the same way.
+
 ## Replacing the ship models (visual, in the scene)
 
 The generated scene (`Assets/PirateRoyale/Scenes/Main.unity`) contains a **`ShipTemplates`**

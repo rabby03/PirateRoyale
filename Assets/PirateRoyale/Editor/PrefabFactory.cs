@@ -451,6 +451,111 @@ namespace PirateRoyale.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        private static GameObject DecorRoot(Transform parent, string name, Vector3 pos)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            return go;
+        }
+
+        private static void DecorTreeEditable(Transform parent, string name, float x, float z, float s, System.Random rng)
+        {
+            var root = DecorRoot(parent, name, new Vector3(x, 0f, z));
+            float jx = (float)(rng.NextDouble() - 0.5) * 0.3f;
+            Part(root.transform, "Trunk", PrimitiveType.Cylinder, new Vector3(jx, 0.32f * s, 0f), new Vector3(0.09f * s, 0.65f * s, 0.09f * s), Mat("trunk"));
+            Part(root.transform, "Canopy", PrimitiveType.Sphere, new Vector3(jx, 0.85f * s, 0f), new Vector3(0.75f * s, 0.65f * s, 0.75f * s), Mat("leaf"));
+            Part(root.transform, "CanopyDarkL", PrimitiveType.Sphere, new Vector3(jx - 0.26f * s, 0.7f * s, -0.12f * s), new Vector3(0.48f * s, 0.4f * s, 0.48f * s), Mat("leaf_dark"));
+            Part(root.transform, "CanopyDarkR", PrimitiveType.Sphere, new Vector3(jx + 0.28f * s, 0.68f * s, 0.15f * s), new Vector3(0.5f * s, 0.42f * s, 0.5f * s), Mat("leaf_dark"));
+        }
+
+        private static void DecorBushEditable(Transform parent, string name, float x, float z, float s, System.Random rng)
+        {
+            var root = DecorRoot(parent, name, new Vector3(x, 0f, z));
+            for (int i = 0; i < 3; i++)
+            {
+                float bx = (float)(rng.NextDouble() - 0.5f) * 0.5f * s;
+                float bz = (float)(rng.NextDouble() - 0.5f) * 0.5f * s;
+                float bs = (0.4f + (float)rng.NextDouble() * 0.25f) * s;
+                Part(root.transform, "Bush" + i, PrimitiveType.Sphere, new Vector3(bx, bs * 0.35f, bz), new Vector3(bs, bs * 0.65f, bs), i == 1 ? Mat("leaf_dark") : Mat("leaf"));
+            }
+        }
+
+        /// <summary>Menu PirateRoyale/Build Editable Side Decor — bakes the side
+        /// mountains/trees/bushes/rocks (normally generated procedurally by
+        /// ArenaView.DecorateSides) into Main.unity as editable scene objects
+        /// under Arena/SideDecor with the same seeded layout, and sets
+        /// ArenaView.generateSideDecor = false so runtime generation stops.
+        /// Re-running regenerates the group (edits made to it are replaced).</summary>
+        [MenuItem("PirateRoyale/Build Editable Side Decor")]
+        public static void BuildEditableSideDecor()
+        {
+            BuildMaterials();
+            GetOrCreateMat("snow", new Color(0.95f, 0.97f, 1f));
+            GetOrCreateMat("leaf_dark", new Color(0.1f, 0.4f, 0.2f));
+
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PirateRoyale/Scenes/Main.unity");
+            var arena = Object.FindObjectOfType<ArenaView>();
+            if (arena == null)
+            {
+                Debug.LogError("[PirateRoyale] Build Editable Side Decor: no ArenaView in Main.unity.");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
+            var existing = arena.transform.Find("SideDecor");
+            if (existing != null) Object.DestroyImmediate(existing.gameObject);
+            var group = DecorRoot(arena.transform, "SideDecor", Vector3.zero);
+
+            var rng = new System.Random(20261222);
+            int mountains = 0, trees = 0;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                string side = s < 0 ? "L" : "R";
+                int idx = 0;
+                for (float z = -7f; z <= 7f; z += 1.35f, idx++)
+                {
+                    float zz = z + (float)(rng.NextDouble() - 0.5f) * 0.5f;
+                    float xx = s * (4.85f + (float)rng.NextDouble() * 0.5f);
+                    int kind = (idx + (s > 0 ? 1 : 0)) % 3;
+                    if (kind == 0)
+                    {
+                        float mw = 1.7f + (float)rng.NextDouble() * 0.9f;
+                        float mh = 1.5f + (float)rng.NextDouble() * 1.2f;
+                        var root = DecorRoot(group.transform, $"Mountain{side}{idx}", new Vector3(xx, 0f, zz));
+                        ConePart(root.transform, "Peak", new Vector3(0f, mh * 0.38f, 0f), new Vector3(mw, mh, mw), idx % 2 == 0 ? Mat("rock") : Mat("rock_dark"), new Vector3(0f, (float)rng.NextDouble() * 180f, 0f));
+                        float capH = mh * 0.36f;
+                        ConePart(root.transform, "SnowCap", new Vector3(0f, mh * 0.38f + mh * 0.5f - capH * 0.5f + 0.02f, 0f), new Vector3(mw * 0.42f, capH, mw * 0.42f), Mat("snow"), new Vector3(0f, (float)rng.NextDouble() * 180f, 0f));
+                        DecorBushEditable(group.transform, $"Bush{side}{idx}a", xx - s * 0.7f, zz + 0.5f, 0.9f, rng);
+                        mountains++;
+                    }
+                    else if (kind == 1)
+                    {
+                        DecorTreeEditable(group.transform, $"Tree{side}{idx}a", xx, zz, 1.15f, rng);
+                        DecorTreeEditable(group.transform, $"Tree{side}{idx}b", xx - s * 0.55f, zz + 0.65f, 0.85f, rng);
+                        DecorBushEditable(group.transform, $"Bush{side}{idx}", xx + s * 0.4f, zz - 0.5f, 1f, rng);
+                        trees += 2;
+                    }
+                    else
+                    {
+                        DecorBushEditable(group.transform, $"Bush{side}{idx}a", xx, zz, 1.2f, rng);
+                        DecorBushEditable(group.transform, $"Bush{side}{idx}b", xx - s * 0.6f, zz + 0.55f, 0.9f, rng);
+                        float rs = 0.5f + (float)rng.NextDouble() * 0.35f;
+                        var rockRoot = DecorRoot(group.transform, $"Rock{side}{idx}", new Vector3(xx + s * 0.35f, 0f, zz - 0.45f));
+                        Part(rockRoot.transform, "Rock", PrimitiveType.Sphere, new Vector3(0f, rs * 0.3f, 0f), new Vector3(rs * 1.3f, rs * 0.75f, rs * 1.2f), Mat("rock_dark"));
+                    }
+                }
+            }
+
+            arena.generateSideDecor = false;
+            EditorUtility.SetDirty(arena);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Editable side decor built: {mountains} mountains, {trees} trees (+bushes/rocks) under Arena/SideDecor in Main.unity; ArenaView.generateSideDecor=false.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         public static void BuildFxPrefabs()
         {
             // Projectile

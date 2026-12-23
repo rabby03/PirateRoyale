@@ -33,6 +33,8 @@ namespace PirateRoyale.View
         public GameObject projectilePrefab;
         public GameObject wavePrefab;
         public GameObject ringFxPrefab;
+        [Tooltip("Generate side mountains/trees/bushes procedurally at runtime (DecorateSides). Turn OFF after running PirateRoyale > Build Editable Side Decor, which bakes them into the scene as editable objects under Arena/SideDecor.")]
+        public bool generateSideDecor = true;
 
         private readonly List<Transform> _bands = new List<Transform>();
         private readonly List<GameObject> _projPool = new List<GameObject>();
@@ -375,7 +377,7 @@ namespace PirateRoyale.View
 
             EnsureWaterSurface();
 
-            DecorateSides();
+            if (generateSideDecor) DecorateSides();
 
             if (waterBandsRoot != null)
             {

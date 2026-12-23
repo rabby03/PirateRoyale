@@ -489,8 +489,11 @@ namespace PirateRoyale.View
             _barGroup.localScale = Vector3.one * inv;
 
             _barGroup.position = anchor;
-            // Level, fixed orientation like the original troop bars.
-            _barGroup.rotation = Quaternion.identity;
+            // Face the camera so the rectangle reads at full height in both
+            // the tilted 2.5D view and the top-down view (a world-level bar
+            // collapses to a thin blade from above). Rectangular bar, unlike
+            // the removed grey capsule tube.
+            _barGroup.rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
         }
 
         // ----------------------------------------------------
@@ -813,14 +816,15 @@ namespace PirateRoyale.View
                 entity.Role == UnitRole.King;
 
             // Bar length in world units, proportional to hull/unit size like
-            // the troop bars: king widest, gunboat ~55% of king, flank ships
-            // and deployed ships in between, troops per class as before.
+            // the troop bars: king widest, gunboat smaller, flank ships and
+            // deployed ships in between, troops per class as before.
             float barWidth =
-                isKing ? 0.62f :
-                entity.IsShip ? 0.52f :
-                entity.Role == UnitRole.Ship ? 0.48f :
-                entity.Role == UnitRole.Building ? 0.55f :
-                entity.Role == UnitRole.Tank ? 0.5f : 0.42f;
+                isKing ? 1.0f :
+                entity.CardId == "sideboat" ? 0.72f :
+                entity.IsShip ? 0.85f :
+                entity.Role == UnitRole.Ship ? 0.8f :
+                entity.Role == UnitRole.Building ? 0.7f :
+                entity.Role == UnitRole.Tank ? 0.65f : 0.55f;
             _barWorldWidth = barWidth;
 
             float barY =

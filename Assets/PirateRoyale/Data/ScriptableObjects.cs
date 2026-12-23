@@ -120,6 +120,14 @@ namespace PirateRoyale.Data
         public float enemyFlankHp = 1650f, enemyFlankDmg = 100f, enemyFlankRange = 215f, enemyFlankCd = 1.4f;
         public float flankX = 245f, flankZ = 455f, kingZ = 540f;
 
+        [Header("Sideboats beside the king (replaces the full flank ships when on)")]
+        [Tooltip("On: each king gets two small sideboats lashed beside its hull instead of two full flank ships. Off: legacy full flank ships at flankX/flankZ.")]
+        public bool useSideboatsAsFlanks = true;
+        public float playerSideboatHp = 1100f, playerSideboatDmg = 80f, playerSideboatRange = 200f, playerSideboatCd = 1.25f;
+        public float enemySideboatHp = 1100f, enemySideboatDmg = 75f, enemySideboatRange = 200f, enemySideboatCd = 1.3f;
+        [Tooltip("HTML units sideways from the king centre, and how far toward the enemy from the king line.")]
+        public float sideboatOffsetX = 140f, sideboatForwardOffset = 15f;
+
         [Header("Beacon")]
         public float beaconProgressRate = 24f;
         public float beaconCaptureThreshold = 60f;

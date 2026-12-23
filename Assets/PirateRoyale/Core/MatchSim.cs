@@ -149,18 +149,34 @@ namespace PirateRoyale.Core
         {
             var b = Bal;
             AddShip(Side.Player, UnitRole.King, 0f, b.KingZ, b.PlayerKingHp, b.PlayerKingDmg, b.PlayerKingRange, b.PlayerKingCd);
-            AddShip(Side.Player, UnitRole.Flank, -b.FlankX, b.FlankZ, b.PlayerFlankHp, b.PlayerFlankDmg, b.PlayerFlankRange, b.PlayerFlankCd);
-            AddShip(Side.Player, UnitRole.Flank, b.FlankX, b.FlankZ, b.PlayerFlankHp, b.PlayerFlankDmg, b.PlayerFlankRange, b.PlayerFlankCd);
             AddShip(Side.Enemy, UnitRole.King, 0f, -b.KingZ, b.EnemyKingHp, b.EnemyKingDmg, b.EnemyKingRange, b.EnemyKingCd);
-            AddShip(Side.Enemy, UnitRole.Flank, -b.FlankX, -b.FlankZ, b.EnemyFlankHp, b.EnemyFlankDmg, b.EnemyFlankRange, b.EnemyFlankCd);
-            AddShip(Side.Enemy, UnitRole.Flank, b.FlankX, -b.FlankZ, b.EnemyFlankHp, b.EnemyFlankDmg, b.EnemyFlankRange, b.EnemyFlankCd);
+            if (b.UseSideboatsAsFlanks)
+            {
+                // Small gunboats lashed beside each king hull (port + starboard),
+                // instead of two more full-size ships in the lanes. Role stays
+                // Flank so crowns/win logic are unchanged; CardId selects the
+                // sideboat view/template (BattleController gunboat slots).
+                float pz = b.KingZ - b.SideboatForwardOffset;   // toward arena centre
+                float ez = -b.KingZ + b.SideboatForwardOffset;
+                AddShip(Side.Player, UnitRole.Flank, -b.SideboatOffsetX, pz, b.PlayerSideboatHp, b.PlayerSideboatDmg, b.PlayerSideboatRange, b.PlayerSideboatCd, "sideboat");
+                AddShip(Side.Player, UnitRole.Flank, b.SideboatOffsetX, pz, b.PlayerSideboatHp, b.PlayerSideboatDmg, b.PlayerSideboatRange, b.PlayerSideboatCd, "sideboat");
+                AddShip(Side.Enemy, UnitRole.Flank, -b.SideboatOffsetX, ez, b.EnemySideboatHp, b.EnemySideboatDmg, b.EnemySideboatRange, b.EnemySideboatCd, "sideboat");
+                AddShip(Side.Enemy, UnitRole.Flank, b.SideboatOffsetX, ez, b.EnemySideboatHp, b.EnemySideboatDmg, b.EnemySideboatRange, b.EnemySideboatCd, "sideboat");
+            }
+            else
+            {
+                AddShip(Side.Player, UnitRole.Flank, -b.FlankX, b.FlankZ, b.PlayerFlankHp, b.PlayerFlankDmg, b.PlayerFlankRange, b.PlayerFlankCd);
+                AddShip(Side.Player, UnitRole.Flank, b.FlankX, b.FlankZ, b.PlayerFlankHp, b.PlayerFlankDmg, b.PlayerFlankRange, b.PlayerFlankCd);
+                AddShip(Side.Enemy, UnitRole.Flank, -b.FlankX, -b.FlankZ, b.EnemyFlankHp, b.EnemyFlankDmg, b.EnemyFlankRange, b.EnemyFlankCd);
+                AddShip(Side.Enemy, UnitRole.Flank, b.FlankX, -b.FlankZ, b.EnemyFlankHp, b.EnemyFlankDmg, b.EnemyFlankRange, b.EnemyFlankCd);
+            }
         }
 
-        private void AddShip(Side side, UnitRole role, float x, float z, float hp, float dmg, float range, float cd)
+        private void AddShip(Side side, UnitRole role, float x, float z, float hp, float dmg, float range, float cd, string cardId = null)
         {
             Entities.Add(new Entity
             {
-                Id = _nextId++, CardId = role == UnitRole.King ? "king_ship" : "flank_ship", Side = side, Role = role,
+                Id = _nextId++, CardId = cardId ?? (role == UnitRole.King ? "king_ship" : "flank_ship"), Side = side, Role = role,
                 TerrainType = Terrain.Water, IsShip = true, X = x, Z = z, Hp = hp, MaxHp = hp, Dmg = dmg,
                 Range = range, Speed = 0f, AtkCd = cd, Cd = 0f, LifeT = 9999f
             });

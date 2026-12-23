@@ -38,6 +38,7 @@ MonoBehaviour:
   - armored_galleon
   - king_ship
   - flank_ship
+  - sideboat
   prefabs:
   - {fileID: 3772442909991621215, guid: 892d66f8290be19199e661cd4d61d0ca, type: 3}
   - {fileID: 8147192131364712426, guid: 9af11952b27f5943ea34695832a8799f, type: 3}
@@ -64,6 +65,7 @@ MonoBehaviour:
   - {fileID: 5151056008491795950, guid: 0ab3dffd5ec0adc8e86a2a75bbff3c8b, type: 3}
   - {fileID: 2049347389126382025, guid: d8e122e369ed321a2939d7518be4fded, type: 3}
   - {fileID: 831882201608797921, guid: dcc5b183c935ec2dc86c59287112c1b6, type: 3}
+  - {fileID: 6549744277675688660, guid: 24b4f89c2a43f647c831eef6907ac3be, type: 3}
   projectilePrefab: {fileID: 2126154956588515752, guid: 44d56ebb59b4186468e9765eab1a2947, type: 3}
   wavePrefab: {fileID: 8814625580678348898, guid: ef325b6fb9103c06f84d3b14a0b1987c, type: 3}
   ringFxPrefab: {fileID: 871951516389189317, guid: 5e8bf7ba0c7e4ee5693133601a5600b7, type: 3}

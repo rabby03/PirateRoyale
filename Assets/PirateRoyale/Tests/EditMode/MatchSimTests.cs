@@ -243,6 +243,41 @@ namespace PirateRoyale.Tests
             Assert.That(sim.BeaconProg, Is.LessThanOrEqualTo(100f));
         }
 
+        [Test] public void Sideboats_BesideKingWhenEnabled()
+        {
+            var bal = BalanceData.Default;
+            Assert.That(bal.UseSideboatsAsFlanks, Is.True, "sideboats are the default option");
+            var sim = NewSim(bal);
+            foreach (var side in new[] { Side.Player, Side.Enemy })
+            {
+                var king = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == side);
+                var boats = sim.Entities.Where(e => e.CardId == "sideboat" && e.Side == side).ToList();
+                Assert.That(boats.Count, Is.EqualTo(2), $"{side}: two sideboats");
+                Assert.That(boats.All(e => e.Role == UnitRole.Flank && e.IsShip), Is.True, "sideboats keep Flank role / ship crowns");
+                Assert.That(boats.Select(e => e.X).OrderBy(x => x).ToArray(),
+                    Is.EqualTo(new[] { king.X - bal.SideboatOffsetX, king.X + bal.SideboatOffsetX }), $"{side}: beside king hull (port/starboard)");
+                float expectFwd = side == Side.Player ? king.Z - bal.SideboatForwardOffset : king.Z + bal.SideboatForwardOffset;
+                Assert.That(boats.All(e => Math.Abs(e.Z - expectFwd) < 0.01f), Is.True, $"{side}: on king line, nudged toward arena");
+                Assert.That(boats.All(e => e.MaxHp < king.MaxHp), Is.True, "sideboats are smaller than the king ship");
+            }
+            Assert.That(sim.Entities.Any(e => e.CardId == "flank_ship"), Is.False, "no full flank ships while sideboats on");
+            var boat = sim.Entities.First(e => e.CardId == "sideboat" && e.Side == Side.Player);
+            Assert.That(boat.MaxHp, Is.EqualTo(bal.PlayerSideboatHp));
+            Assert.That(boat.Dmg, Is.EqualTo(bal.PlayerSideboatDmg));
+        }
+
+        [Test] public void Sideboats_OffRestoresFullFlankShips()
+        {
+            var bal = BalanceData.Default;
+            bal.UseSideboatsAsFlanks = false;
+            var sim = NewSim(bal);
+            Assert.That(sim.Entities.Any(e => e.CardId == "sideboat"), Is.False);
+            var flanks = sim.Entities.Where(e => e.CardId == "flank_ship" && e.Side == Side.Player).ToList();
+            Assert.That(flanks.Count, Is.EqualTo(2));
+            Assert.That(flanks.Select(e => e.X).OrderBy(x => x).ToArray(), Is.EqualTo(new[] { -bal.FlankX, bal.FlankX }));
+            Assert.That(flanks.All(e => Math.Abs(e.Z - bal.FlankZ) < 0.01f && Math.Abs(e.MaxHp - bal.PlayerFlankHp) < 0.01f), Is.True);
+        }
+
         [Test] public void Win_KingSunkEndsImmediately()
         {
             var sim = NewSim();

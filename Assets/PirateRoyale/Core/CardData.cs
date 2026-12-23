@@ -75,6 +75,11 @@ namespace PirateRoyale.Core
         public float EnemyKingHp = 2800f, EnemyKingDmg = 140f, EnemyKingRange = 245f, EnemyKingCd = 1.3f;
         public float EnemyFlankHp = 1650f, EnemyFlankDmg = 100f, EnemyFlankRange = 215f, EnemyFlankCd = 1.4f;
         public float FlankX = 245f, FlankZ = 455f, KingZ = 540f;
+        // Sideboats beside the king (option replacing full flank ships)
+        public bool UseSideboatsAsFlanks = true;
+        public float PlayerSideboatHp = 1100f, PlayerSideboatDmg = 80f, PlayerSideboatRange = 200f, PlayerSideboatCd = 1.25f;
+        public float EnemySideboatHp = 1100f, EnemySideboatDmg = 75f, EnemySideboatRange = 200f, EnemySideboatCd = 1.3f;
+        public float SideboatOffsetX = 140f, SideboatForwardOffset = 15f;
         public float BeaconProgressRate = 24f, BeaconCaptureThreshold = 60f, BeaconCountRx = 115f, BeaconCountRz = 70f, BeaconCountRadius = 1.1f;
         public float TidalSpeed = 420f, TidalHitHalfWidth = 58f, TidalLifeOriginal = 1f, TidalLifeFullArena = 2.05f, TidalRemovalZ = 680f;
         public float KrakenRingFactor = 0.5f, KrakenDamageFactor = 1.3f, KrakenHitRadius = 55f, KrakenProjectileSpeed = 520f;
@@ -121,6 +126,10 @@ namespace PirateRoyale.Core
             b.EnemyKingHp = c.enemyKingHp; b.EnemyKingDmg = c.enemyKingDmg; b.EnemyKingRange = c.enemyKingRange; b.EnemyKingCd = c.enemyKingCd;
             b.EnemyFlankHp = c.enemyFlankHp; b.EnemyFlankDmg = c.enemyFlankDmg; b.EnemyFlankRange = c.enemyFlankRange; b.EnemyFlankCd = c.enemyFlankCd;
             b.FlankX = c.flankX; b.FlankZ = c.flankZ; b.KingZ = c.kingZ;
+            b.UseSideboatsAsFlanks = c.useSideboatsAsFlanks;
+            b.PlayerSideboatHp = c.playerSideboatHp; b.PlayerSideboatDmg = c.playerSideboatDmg; b.PlayerSideboatRange = c.playerSideboatRange; b.PlayerSideboatCd = c.playerSideboatCd;
+            b.EnemySideboatHp = c.enemySideboatHp; b.EnemySideboatDmg = c.enemySideboatDmg; b.EnemySideboatRange = c.enemySideboatRange; b.EnemySideboatCd = c.enemySideboatCd;
+            b.SideboatOffsetX = c.sideboatOffsetX; b.SideboatForwardOffset = c.sideboatForwardOffset;
             b.BeaconProgressRate = c.beaconProgressRate; b.BeaconCaptureThreshold = c.beaconCaptureThreshold;
             b.BeaconCountRx = c.beaconCountRx; b.BeaconCountRz = c.beaconCountRz; b.BeaconCountRadius = c.beaconCountRadius;
             b.TidalSpeed = c.tidalSpeed; b.TidalHitHalfWidth = c.tidalHitHalfWidth; b.TidalLifeOriginal = c.tidalLifeOriginal;

@@ -16,6 +16,11 @@ namespace PirateRoyale.View
         [Header("Ship Templates")]
         public Transform playerKingTemplate;
         public Transform enemyKingTemplate;
+        [Header("Sideboat / Gunboat Templates (beside each king)")]
+        [Tooltip("Drag the blue gunboat prefab/FBX here (e.g. Assets/Models/BlueGunboat.prefab). Used for player sideboats when BalanceConfig.useSideboatsAsFlanks is on. Leave empty to use the built-in 'sideboat' prefab.")]
+        public GameObject playerSideboatTemplate;
+        [Tooltip("Drag the red gunboat prefab/FBX here (e.g. Assets/Models/RedGunboat.prefab). Used for enemy sideboats when BalanceConfig.useSideboatsAsFlanks is on. Leave empty to use the built-in 'sideboat' prefab.")]
+        public GameObject enemySideboatTemplate;
 
         [Header("Scene References")]
         public ArenaView Arena;
@@ -229,9 +234,24 @@ namespace PirateRoyale.View
 
         private Transform GetShipTemplate(Entity e)
         {
-            return e.Side == Side.Player
-                ? playerKingTemplate
-                : enemyKingTemplate;
+            // Only the king hull uses the king template — flank ships and
+            // deployed ship cards use their own library prefabs, and sideboats
+            // use the gunboat slots above (drag Blue/Red gunboat prefabs here).
+            // Returning null makes GetView fall back to the unit prefab library.
+            if (e.CardId == "sideboat")
+            {
+                GameObject gunboat = e.Side == Side.Player
+                    ? playerSideboatTemplate
+                    : enemySideboatTemplate;
+                return gunboat != null ? gunboat.transform : null;
+            }
+            if (e.Role == UnitRole.King)
+            {
+                return e.Side == Side.Player
+                    ? playerKingTemplate
+                    : enemyKingTemplate;
+            }
+            return null;
         }
 
         private UnitView GetView(
@@ -552,6 +572,7 @@ namespace PirateRoyale.View
 
                         bool isTower =
                             ev.AttackerCardId == "king_ship" ||
+                            ev.AttackerCardId == "sideboat" ||
                             ev.AttackerCardId == "flank_ship";
 
                         float mx = ev.X;

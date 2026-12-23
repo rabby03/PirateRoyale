@@ -62,6 +62,27 @@ group with all six ships at their real spawn positions: `PlayerKing`, `PlayerFla
 `EnemyKing`, `EnemyFlankL/R`. They are inactive (greyed) so they don't render during Play —
 battle views clone their contents at spawn.
 
+### Sideboats beside the king (gunboats)
+
+By default (`BalanceConfig.useSideboatsAsFlanks = on`) each king ship in the
+middle gets two small gunboats lashed beside its hull (port + starboard,
+`sideboatOffsetX`/`sideboatForwardOffset` in HTML units) instead of two more
+full-size flank ships in the lanes. Their stats are the `*Sideboat*` fields in
+`BalanceConfig`; turn the toggle off to restore the legacy full flank ships at
+`flankX`/`flankZ`.
+
+Gunboat models are attached on the **BattleController** in the scene, exactly
+like the king templates: select the BattleController and drag
+`Assets/Models/BlueGunboat.prefab` into **Player Sideboat Template** and
+`Assets/Models/RedGunboat.prefab` into **Enemy Sideboat Template** (the FBX
+prefabs work directly; a muzzle node named e.g. `blue_muzzle` is picked up for
+cannon fire). Menu **PirateRoyale > Build Sideboat Option** builds the fallback
+primitive `sideboat` prefab, registers it in the prefab library, enables the
+toggle, and auto-assigns those two gunboat prefabs if present. Leave a slot
+empty to fall back to the built-in `sideboat` prefab. Only the centre ship uses
+the king template — sideboats use the gunboat slots, flank/deployed ships use
+their own prefabs.
+
 To use your own model for a ship:
 1. In the Hierarchy select the template (e.g. `ShipTemplates/PlayerKing`).
 2. Drag your FBX/model under it as a child (delete the built-in parts you don't want),

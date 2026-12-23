@@ -734,6 +734,7 @@ namespace PirateRoyale.View
             _plungeCooldown = 0f;
             _floatParams = ShipFloatParams.ForClass(
                 entity.Role == UnitRole.King ? ShipFloatClass.King :
+                entity.CardId == "sideboat" ? ShipFloatClass.Skiff :
                 entity.IsShip ? ShipFloatClass.Ship :
                 entity.Role == UnitRole.Ship ? ShipFloatClass.SmallShip :
                 ShipFloatClass.Skiff);

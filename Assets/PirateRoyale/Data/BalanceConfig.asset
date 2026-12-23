@@ -73,6 +73,17 @@ MonoBehaviour:
   flankX: 245
   flankZ: 455
   kingZ: 540
+  useSideboatsAsFlanks: 1
+  playerSideboatHp: 1100
+  playerSideboatDmg: 80
+  playerSideboatRange: 200
+  playerSideboatCd: 1.25
+  enemySideboatHp: 1100
+  enemySideboatDmg: 75
+  enemySideboatRange: 200
+  enemySideboatCd: 1.3
+  sideboatOffsetX: 140
+  sideboatForwardOffset: 15
   beaconProgressRate: 24
   beaconCaptureThreshold: 60
   beaconCountRx: 115

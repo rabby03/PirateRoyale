@@ -359,6 +359,95 @@ namespace PirateRoyale.EditorTools
             return $"{PrefabDir}/Units/{key}.prefab";
         }
 
+        /// <summary>Small open gunboat used beside the king when sideboats are on.
+        /// Fallback visual only — when BattleController.player/enemySideboatTemplate
+        /// is assigned (Blue/Red gunboat prefabs), that model is used instead.</summary>
+        public static string BuildSideboatPrefab(string key, Mesh ringMesh, TMP_FontAsset font)
+        {
+            var root = NewUnitRoot(key, 0.65f, 1.05f, 0.42f, ringMesh);
+            var tint = Mat("unit_tint");
+            Part(root.transform, "FixedPart_Hull", PrimitiveType.Cube, new Vector3(0, 0.18f, 0), new Vector3(0.42f, 0.24f, 0.95f), Mat("wood"));
+            ConePart(root.transform, "FixedPart_Bow", new Vector3(0, 0.19f, 0.62f), new Vector3(0.34f, 0.3f, 0.34f), Mat("wood"), new Vector3(90f, 0, 0));
+            Part(root.transform, "FixedPart_Trim", PrimitiveType.Cube, new Vector3(0, 0.31f, 0.02f), new Vector3(0.46f, 0.05f, 0.9f), Mat("gold"));
+            Part(root.transform, "FixedPart_Gun", PrimitiveType.Sphere, new Vector3(0, 0.3f, 0.18f), Vector3.one * 0.16f, Mat("iron"));
+            Part(root.transform, "FixedPart_BowCannon", PrimitiveType.Cylinder, new Vector3(0, 0.33f, 0.42f), new Vector3(0.1f, 0.34f, 0.1f), Mat("iron"), new Vector3(90f, 0, 0));
+            Part(root.transform, "FixedPart_Mast", PrimitiveType.Cylinder, new Vector3(0, 0.62f, -0.28f), new Vector3(0.05f, 0.65f, 0.05f), Mat("trunk"));
+            Part(root.transform, "BodyPart_Sail", PrimitiveType.Cube, new Vector3(0, 0.68f, -0.24f), new Vector3(0.42f, 0.45f, 0.03f), tint);
+            Part(root.transform, "BodyPart_Gunner", PrimitiveType.Sphere, new Vector3(0, 0.36f, -0.18f), Vector3.one * 0.15f, tint);
+            AddBarAndLabel(root, 1.45f, font, 0.55f);
+            SavePrefab(root, key);
+            return $"{PrefabDir}/Units/{key}.prefab";
+        }
+
+        /// <summary>Menu PirateRoyale/Build Sideboat Option — builds the fallback
+        /// sideboat prefab, registers it in the UnitPrefabLibrary, enables
+        /// BalanceConfig.useSideboatsAsFlanks, and assigns the Blue/Red gunboat
+        /// prefabs (Assets/Models/BlueGunboat.prefab / RedGunboat.prefab, if
+        /// present) to BattleController's sideboat template slots in Main.unity.</summary>
+        [MenuItem("PirateRoyale/Build Sideboat Option")]
+        public static void BuildSideboatOption()
+        {
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+            string prefabPath = BuildSideboatPrefab("sideboat", ring, font);
+            var sideboatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            var libraryPath = "Assets/PirateRoyale/Data/UnitPrefabLibrary.asset";
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>(libraryPath);
+            if (library != null && sideboatPrefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int idx = keys.IndexOf("sideboat");
+                if (idx < 0) { keys.Add("sideboat"); prefabs.Add(sideboatPrefab); }
+                else if (idx < prefabs.Count) prefabs[idx] = sideboatPrefab;
+                else prefabs.Add(sideboatPrefab);
+                library.keys = keys.ToArray();
+                library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+
+            var balancePath = "Assets/PirateRoyale/Data/BalanceConfig.asset";
+            var balance = AssetDatabase.LoadAssetAtPath<BalanceConfig>(balancePath);
+            if (balance == null && !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(balancePath)))
+            {
+                // Existing asset has a broken m_Script ref and loads as null:
+                // recreate it (builder rewires BattleController.BalanceConfigAsset below).
+                AssetDatabase.DeleteAsset(balancePath);
+                balance = ScriptableObject.CreateInstance<BalanceConfig>();
+                AssetDatabase.CreateAsset(balance, balancePath);
+            }
+            if (balance != null)
+            {
+                balance.useSideboatsAsFlanks = true;
+                balance.playerSideboatHp = 1100f; balance.playerSideboatDmg = 80f; balance.playerSideboatRange = 200f; balance.playerSideboatCd = 1.25f;
+                balance.enemySideboatHp = 1100f; balance.enemySideboatDmg = 75f; balance.enemySideboatRange = 200f; balance.enemySideboatCd = 1.3f;
+                balance.sideboatOffsetX = 140f; balance.sideboatForwardOffset = 15f;
+                EditorUtility.SetDirty(balance);
+            }
+
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PirateRoyale/Scenes/Main.unity");
+            var bc = Object.FindObjectOfType<BattleController>();
+            if (bc != null)
+            {
+                var blue = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/BlueGunboat.prefab");
+                var red = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/RedGunboat.prefab");
+                bc.playerSideboatTemplate = blue != null ? blue : sideboatPrefab;
+                bc.enemySideboatTemplate = red != null ? red : sideboatPrefab;
+                if (balance != null) bc.BalanceConfigAsset = balance;
+                EditorUtility.SetDirty(bc);
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+                Debug.Log($"[PirateRoyale] Sideboat option built: sideboat prefab={prefabPath}, player template={(blue != null ? blue.name : "(built-in sideboat prefab)")}, enemy template={(red != null ? red.name : "(built-in sideboat prefab)")}.");
+            }
+            AssetDatabase.SaveAssets();
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         public static void BuildFxPrefabs()
         {
             // Projectile

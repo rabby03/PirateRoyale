@@ -1625,6 +1625,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   playerKingTemplate: {fileID: 824232796}
   enemyKingTemplate: {fileID: 1974550609}
+  playerSideboatTemplate: {fileID: 4944633464571264947, guid: 6b631045587b3620ab979e2619d76f8f, type: 3}
+  enemySideboatTemplate: {fileID: 4944633464571264947, guid: 38ac3a4a05c7b834d8928a9aaa2e2d65, type: 3}
   Arena: {fileID: 712377926}
   CameraRigComp: {fileID: 914228505}
   Library: {fileID: 11400000, guid: 7d966501f7509f220be598531ae9fa03, type: 2}

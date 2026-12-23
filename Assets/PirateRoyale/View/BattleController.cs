@@ -753,7 +753,7 @@ namespace PirateRoyale.View
                     case SimEventType.ShipSunk:
                         CameraRigComp?.AddShake(0.9f);
                         Audio?.Splash();
-                        WaterSplash(ev.X, ev.Z, 1.2f, 2.4f);
+                        WaterSplash(ev.X, ev.Z, 1.5f, 3.2f);
                         break;
 
                     case SimEventType.Capture:

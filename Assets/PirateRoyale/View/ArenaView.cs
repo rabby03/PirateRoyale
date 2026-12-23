@@ -576,6 +576,7 @@ namespace PirateRoyale.View
             UpdateFx(dt);
             UpdateTracers(dt);
             UpdatePuffs(dt);
+            UpdateSplashes(dt);
         }
 
         public void SyncBeacon(Side? owner)
@@ -626,7 +627,7 @@ namespace PirateRoyale.View
         {
             get
             {
-                int n = _tracers.Count + _puffs.Count;
+                int n = _tracers.Count + _puffs.Count + _droplets.Count + _crowns.Count;
 
                 foreach (var g in _projPool)
                 {
@@ -900,6 +901,198 @@ namespace PirateRoyale.View
             }
         }
 
+        // ----------------------------------------------------
+        // SHIP SINKING SPLASH (droplet burst + translucent crown column)
+        // ----------------------------------------------------
+
+        private readonly List<GameObject> _dropletPool = new List<GameObject>();
+        private readonly List<GameObject> _crownPool = new List<GameObject>();
+        private static Material s_splashCrownMat;
+
+        private struct Droplet
+        {
+            public GameObject Go;
+            public Vector3 Vel;
+            public float Age, BaseScale;
+        }
+
+        private readonly List<Droplet> _droplets = new List<Droplet>();
+
+        private struct SplashCrown
+        {
+            public GameObject Go;
+            public float Age, PeakH, BaseX, BaseZ;
+        }
+
+        private readonly List<SplashCrown> _crowns = new List<SplashCrown>();
+
+        private static Material SplashCrownMat()
+        {
+            if (s_splashCrownMat != null) return s_splashCrownMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_splashCrownMat = new Material(sh)
+            {
+                color = new Color(0.62f, 0.84f, 0.94f, 0.38f),
+                renderQueue = 3000
+            };
+            if (s_splashCrownMat.HasProperty("_BaseColor"))
+                s_splashCrownMat.SetColor("_BaseColor", new Color(0.62f, 0.84f, 0.94f, 0.38f));
+            if (s_splashCrownMat.HasProperty("_Color"))
+                s_splashCrownMat.SetColor("_Color", new Color(0.62f, 0.84f, 0.94f, 0.38f));
+            if (s_splashCrownMat.HasProperty("_Cull"))
+                s_splashCrownMat.SetInt("_Cull", 0);
+            s_splashCrownMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            if (s_splashCrownMat.HasProperty("_Surface"))
+                s_splashCrownMat.SetFloat("_Surface", 1f);
+            return s_splashCrownMat;
+        }
+
+        private void EnsureSplashPools()
+        {
+            if (_dropletPool.Count == 0)
+            {
+                var mat = ProjMat("splash_drop", new Color(0.78f, 0.92f, 0.98f));
+                for (int i = 0; i < 180; i++)
+                {
+                    var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    go.name = "SplashDrop";
+                    go.transform.SetParent(transform, false);
+                    var r = go.GetComponent<Renderer>();
+                    if (r != null)
+                    {
+                        r.sharedMaterial = mat;
+                        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                    var col = go.GetComponent<Collider>();
+                    if (col != null) Destroy(col);
+                    go.SetActive(false);
+                    _dropletPool.Add(go);
+                }
+            }
+            if (_crownPool.Count == 0)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    var go = new GameObject("SplashCrown");
+                    go.transform.SetParent(transform, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = ConeMesh();
+                    var r = go.AddComponent<MeshRenderer>();
+                    r.sharedMaterial = SplashCrownMat();
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    go.SetActive(false);
+                    _crownPool.Add(go);
+                }
+            }
+        }
+
+        /// <summary>Big, tall splash thrown up when a hull goes under: a crown
+        /// column of displaced water plus gravity-driven droplets arcing out
+        /// from around the hull. <paramref name="size"/> scales with hull size
+        /// (king ~1.6, flank ship ~1.3, sideboat ~0.85, skiff ~0.5): droplet
+        /// speeds scale with sqrt(size) under real gravity, so splash height
+        /// grows naturally with displacement.</summary>
+        public void SpawnShipSplash(Vector3 worldPos, float size)
+        {
+            EnsureSplashPools();
+            size = Mathf.Clamp(size, 0.35f, 2.2f);
+            float sq = Mathf.Sqrt(size);
+            worldPos.y = 0f;
+
+            int count = Mathf.Clamp(Mathf.RoundToInt(34f * size), 10, 72);
+            float rx = 0.38f * size + 0.25f;   // across hull (x)
+            float rz = 0.75f * size + 0.3f;    // along hull (z)
+            for (int i = 0; i < count; i++)
+            {
+                GameObject go = null;
+                foreach (var g in _dropletPool)
+                {
+                    if (!g.activeSelf) { go = g; break; }
+                }
+                if (go == null) break;
+
+                float along = Random.Range(-1f, 1f);
+                float across = Random.Range(-1f, 1f);
+                float endW = 0.65f + 0.6f * Mathf.Abs(along);
+                var pos = worldPos + new Vector3(across * rx, 0.03f, along * rz);
+                var vel = new Vector3(
+                    across * (0.3f + Random.value * 0.9f) * sq,
+                    (2.4f + Random.value * 2.9f) * sq * endW,
+                    along * (0.5f + Random.value * 1.0f) * sq + (Random.value - 0.5f) * 0.6f);
+                float s = (0.06f + Random.value * 0.13f) * (0.7f + 0.45f * size);
+
+                go.SetActive(true);
+                go.transform.position = pos;
+                go.transform.rotation = Quaternion.identity;
+                go.transform.localScale = new Vector3(s, s * 1.6f, s);
+                _droplets.Add(new Droplet { Go = go, Vel = vel, Age = 0f, BaseScale = s });
+            }
+
+            GameObject crownGo = null;
+            foreach (var g in _crownPool)
+            {
+                if (!g.activeSelf) { crownGo = g; break; }
+            }
+            if (crownGo != null)
+            {
+                crownGo.SetActive(true);
+                crownGo.transform.position = worldPos;
+                crownGo.transform.rotation = Quaternion.identity;
+                _crowns.Add(new SplashCrown
+                {
+                    Go = crownGo,
+                    Age = 0f,
+                    PeakH = 1.05f * size + 0.25f,
+                    BaseX = rx * 2f * 1.15f,
+                    BaseZ = rz * 2f * 1.1f
+                });
+            }
+        }
+
+        private void UpdateSplashes(float dt)
+        {
+            for (int i = _droplets.Count - 1; i >= 0; i--)
+            {
+                var d = _droplets[i];
+                d.Age += dt;
+                d.Vel.y -= 9.8f * dt;
+                var pos = d.Go.transform.position + d.Vel * dt;
+                if (d.Age > 1.4f || pos.y < 0.02f)
+                {
+                    d.Go.SetActive(false);
+                    _droplets.RemoveAt(i);
+                    continue;
+                }
+                d.Go.transform.position = pos;
+                float stretch = 1f + Mathf.Min(2.2f, Mathf.Abs(d.Vel.y) * 0.35f);
+                d.Go.transform.localScale = new Vector3(d.BaseScale, d.BaseScale * stretch, d.BaseScale);
+                _droplets[i] = d;
+            }
+
+            for (int i = _crowns.Count - 1; i >= 0; i--)
+            {
+                var c = _crowns[i];
+                c.Age += dt;
+                float k = c.Age / 0.85f;
+                if (k >= 1f)
+                {
+                    c.Go.SetActive(false);
+                    _crowns.RemoveAt(i);
+                    continue;
+                }
+                float rise = k < 0.3f
+                    ? k / 0.3f
+                    : 1f - (k - 0.3f) / 0.7f;
+                rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(rise));
+                float h = Mathf.Max(0.01f, c.PeakH * rise);
+                float w = 0.55f + 1.15f * k;
+                c.Go.transform.localScale = new Vector3(c.BaseX * w, h, c.BaseZ * w);
+                var p = c.Go.transform.position;
+                p.y = h * 0.5f;
+                c.Go.transform.position = p;
+                _crowns[i] = c;
+            }
+        }
+
         private void SetProjColor(GameObject go, Projectile p)
         {
             var r = go.GetComponentInChildren<Renderer>();
@@ -1057,6 +1250,11 @@ namespace PirateRoyale.View
                 g.SetActive(false);
 
             _fx.Clear();
+
+            foreach (var d in _droplets) d.Go.SetActive(false);
+            _droplets.Clear();
+            foreach (var c in _crowns) c.Go.SetActive(false);
+            _crowns.Clear();
 
             HidePlacement();
         }

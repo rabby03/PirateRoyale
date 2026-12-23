@@ -111,6 +111,9 @@ namespace PirateRoyale.View
         private float _sinkTimer;
         private Vector3 _sinkStartPosition;
         private Quaternion _sinkStartRotation;
+        private ArenaView _arena;
+        private float _sinkSize = 1f;
+        private int _sinkSplashStage;
 
         public bool IsSinking => _isSinking;
 
@@ -656,6 +659,18 @@ namespace PirateRoyale.View
 
             _hasDesiredYaw = false;
             _hasPrev = false;
+            _sinkSplashStage = 0;
+
+            // Sinking splash: displaced water erupts up around the hull —
+            // tall crown + droplet burst scaled to hull size, plus a strong
+            // expanding ripple. Smaller churn bursts follow as it rolls under
+            // (see UpdateSinking stages).
+            Vector3 splashPos = transform.position;
+            splashPos.y = 0.03f;
+            if (_arena != null)
+                _arena.SpawnShipSplash(splashPos, _sinkSize);
+            if (_water != null)
+                _water.EmitSplash(splashPos, 1.0f * _sinkSize, 3.4f * _sinkSize);
 
             _wakeTimer = 999f;
 
@@ -710,6 +725,27 @@ namespace PirateRoyale.View
                 smoothT
             );
 
+            // Churn bursts as air escapes and the hull rolls under: stern
+            // first, then bow, each smaller than the initial eruption.
+            if ((_sinkSplashStage == 0 && t >= 0.3f) ||
+                (_sinkSplashStage == 1 && t >= 0.6f))
+            {
+                int stage = _sinkSplashStage;
+                _sinkSplashStage++;
+                Vector3 fwd = transform.forward;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
+                fwd.Normalize();
+                float along = (stage == 0 ? -0.85f : 0.85f) * _sinkSize;
+                Vector3 burstPos = transform.position + fwd * along;
+                burstPos.y = 0.03f;
+                float burstSize = _sinkSize * (stage == 0 ? 0.5f : 0.38f);
+                if (_arena != null)
+                    _arena.SpawnShipSplash(burstPos, burstSize);
+                if (_water != null)
+                    _water.EmitSplash(burstPos, 0.8f * burstSize, 2.2f * burstSize);
+            }
+
             if (t >= 1f)
                 gameObject.SetActive(false);
         }
@@ -744,6 +780,17 @@ namespace PirateRoyale.View
                 entity.Role == UnitRole.Ship ? ShipFloatClass.SmallShip :
                 ShipFloatClass.Skiff);
             _floatParamsChosen = true;
+
+            // Sinking splash size by hull class (king biggest, skiff smallest).
+            _sinkSize =
+                entity.Role == UnitRole.King ? 1.6f :
+                entity.CardId == "sideboat" ? 0.85f :
+                entity.IsShip ? 1.3f :
+                entity.Role == UnitRole.Ship ? 1.15f * (definition != null ? definition.VisualScale : 1f) :
+                0.55f;
+            _sinkSplashStage = 0;
+            if (_arena == null)
+                _arena = FindFirstObjectByType<ArenaView>();
 
             if (_muzzle != null)
                 _muzzle.gameObject.SetActive(true);

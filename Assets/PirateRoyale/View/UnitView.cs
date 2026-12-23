@@ -26,8 +26,14 @@ namespace PirateRoyale.View
         private Vector3 _prevPos;
         private bool _hasPrev;
 
-        private float _fgFullW = 0.34f;
+        private float _fgFullW = 0.54f;
         private bool _barBuilt;
+
+        /// <summary>Every health bar has this world-space length, whatever the
+        /// unit root's scale (gunboat auto-fit, prefab scale, ...).</summary>
+        private const float BarWorldWidth = 0.62f;
+        private string _labelPrefix = "";
+        private int _lastHpShown = -1;
 
         private static Material s_barBgMat;
         private static Material s_barFgMat;
@@ -145,35 +151,6 @@ namespace PirateRoyale.View
                 slot.SetInt("_Cull", 0);
 
             return slot;
-        }
-
-        private static GameObject BarBox(
-            Transform parent,
-            string objectName,
-            Vector3 position,
-            Vector3 scale,
-            Material material)
-        {
-            GameObject go =
-                GameObject.CreatePrimitive(PrimitiveType.Cube);
-
-            go.name = objectName;
-
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = position;
-            go.transform.localScale = scale;
-
-            Collider collider = go.GetComponent<Collider>();
-
-            if (collider != null)
-                Destroy(collider);
-
-            Renderer renderer = go.GetComponent<Renderer>();
-
-            if (renderer != null && material != null)
-                renderer.sharedMaterial = material;
-
-            return go;
         }
 
         // ----------------------------------------------------
@@ -374,29 +351,90 @@ namespace PirateRoyale.View
             _barGroup.localPosition =
                 new Vector3(0f, barY, 0f);
 
-            BarBox(
+            // Capsule-shaped bar (rounded ends), rotated so its axis lies
+            // along local X. Capsule primitive: total height 2, diameter 1,
+            // axis Y — scale Y is half the total length (applied pre-rotation).
+            BarCapsule(
                 _barGroup,
                 "Bg",
                 new Vector3(0f, 0f, 0.002f),
-                new Vector3(barWidth, 0.1f, 0.045f),
+                BarWorldWidth,
+                0.12f,
+                0.05f,
                 BarMat(
                     ref s_barBgMat,
                     new Color(0.55f, 0.57f, 0.6f)
                 )
             );
 
-            GameObject foreground = BarBox(
+            GameObject foreground = BarCapsule(
                 _barGroup,
                 "Fg",
                 new Vector3(0f, 0f, 0.004f),
-                new Vector3(barWidth - 0.055f, 0.068f, 0.05f),
+                BarWorldWidth - 0.08f,
+                0.08f,
+                0.055f,
                 BarMat(ref s_barFgMat, Color.white)
             );
 
             _fg = foreground.transform;
-            _fgFullW = barWidth - 0.055f;
+            _fgFullW = BarWorldWidth - 0.08f;
+
+            // Raw FBX templates (gunboats) have no Label child — create one so
+            // every unit shows its short label + remaining HP.
+            if (GetComponentInChildren<TextMeshPro>(true) == null)
+            {
+                var labelGo = new GameObject("Label");
+                labelGo.transform.SetParent(transform, false);
+                var tmp = labelGo.AddComponent<TextMeshPro>();
+                if (TMPro.TMP_Settings.defaultFontAsset != null)
+                    tmp.font = TMPro.TMP_Settings.defaultFontAsset;
+                tmp.fontSize = 48f;
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMax = 64f;
+                tmp.fontSizeMin = 12f;
+                tmp.alignment = TMPro.TextAlignmentOptions.Center;
+                tmp.enableWordWrapping = false;
+                tmp.rectTransform.sizeDelta = new Vector2(220f, 50f);
+                tmp.color = Color.white;
+                tmp.outlineWidth = 0.25f;
+                tmp.outlineColor = new Color(0f, 0f, 0f, 0.9f);
+            }
 
             _barGroup.gameObject.SetActive(true);
+        }
+
+        private static GameObject BarCapsule(
+            Transform parent,
+            string objectName,
+            Vector3 position,
+            float totalLength,
+            float thickness,
+            float depth,
+            Material material)
+        {
+            GameObject go =
+                GameObject.CreatePrimitive(PrimitiveType.Capsule);
+
+            go.name = objectName;
+
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = position;
+            go.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            go.transform.localScale =
+                new Vector3(thickness, totalLength * 0.5f, depth);
+
+            Collider collider = go.GetComponent<Collider>();
+
+            if (collider != null)
+                Destroy(collider);
+
+            Renderer renderer = go.GetComponent<Renderer>();
+
+            if (renderer != null && material != null)
+                renderer.sharedMaterial = material;
+
+            return go;
         }
 
         // ----------------------------------------------------
@@ -457,7 +495,7 @@ namespace PirateRoyale.View
         // HEALTH BAR POSITIONING
         // ----------------------------------------------------
 
-        private void UpdateBarAnchor()
+        private void UpdateBarAnchor(Camera cam = null)
         {
             if (_barGroup == null)
                 return;
@@ -471,15 +509,27 @@ namespace PirateRoyale.View
                 bounds.center.z
             );
 
+            // Constant world size for bar + label whatever the unit root scale
+            // is (gunboat auto-fit, prefab visual scale): counter-scale by the
+            // root's lossy scale so every bar is BarWorldWidth long.
+            Vector3 rootScale = transform.lossyScale;
+            float avg = (Mathf.Abs(rootScale.x) + Mathf.Abs(rootScale.y) + Mathf.Abs(rootScale.z)) / 3f;
+            float inv = avg > 0.0001f ? 1f / avg : 1f;
+            _barGroup.localScale = Vector3.one * inv;
+
             _barGroup.position = anchor;
-            // Keep bar/label level even when the hull pitches/rolls on waves.
-            _barGroup.rotation = Quaternion.identity;
+            // Face the camera (full billboard): the capsule bar and label stay
+            // readable from the tilted 2.5D view and from the top-down view,
+            // and level even when the hull pitches/rolls on waves.
+            Quaternion face = cam != null ? cam.transform.rotation : Quaternion.identity;
+            _barGroup.rotation = face;
 
             if (_label != null)
             {
-                _label.transform.position =
-                    anchor + Vector3.up * 0.24f;
-                _label.transform.rotation = Quaternion.identity;
+                Vector3 up = cam != null ? cam.transform.up : Vector3.up;
+                _label.transform.position = anchor + up * 0.24f;
+                _label.transform.rotation = face;
+                _label.transform.localScale = Vector3.one * (0.0045f * inv);
             }
         }
 
@@ -496,7 +546,7 @@ namespace PirateRoyale.View
                 _fg = _barGroup.Find("Fg");
 
                 if (_fg != null)
-                    _fgFullW = Mathf.Abs(_fg.localScale.x);
+                    _fgFullW = Mathf.Abs(_fg.localScale.y) * 2f; // capsule: total length = 2 * scale.y
             }
 
             _label = GetComponentInChildren<TextMeshPro>(true);
@@ -888,12 +938,16 @@ namespace PirateRoyale.View
 
             if (_label != null)
             {
-                _label.text =
+                _labelPrefix =
                     definition != null
                         ? definition.ShortLabel
                         : isKing
                             ? "KING"
-                            : "SHIP";
+                            : entity.CardId == "sideboat"
+                                ? "GUNBOAT"
+                                : "SHIP";
+                _lastHpShown = Mathf.CeilToInt(Mathf.Max(0f, entity.Hp));
+                _label.text = _labelPrefix + " " + _lastHpShown;
 
                 _label.gameObject.SetActive(true);
             }
@@ -1273,7 +1327,7 @@ namespace PirateRoyale.View
 
             if (_barGroup != null)
             {
-                UpdateBarAnchor();
+                UpdateBarAnchor(cam);
 
                 float percentage =
                     entity.MaxHp > 0f
@@ -1284,22 +1338,29 @@ namespace PirateRoyale.View
 
                 if (_fg != null)
                 {
+                    // Capsule axis is local Y (rotated to bar X): length is
+                    // scale.y * 2. Anchor the left end, shrink from the right.
+                    float len = _fgFullW * percentage;
                     Vector3 scale = _fg.localScale;
-
-                    scale.x = Mathf.Max(
-                        0.001f,
-                        _fgFullW * percentage
-                    );
-
+                    scale.y = Mathf.Max(0.02f, len * 0.5f);
                     _fg.localScale = scale;
 
                     Vector3 localPosition =
                         _fg.localPosition;
 
                     localPosition.x =
-                        -(_fgFullW - scale.x) * 0.5f;
+                        -(_fgFullW - len) * 0.5f;
 
                     _fg.localPosition = localPosition;
+                }
+
+                // Remaining HP numbers next to the short label (updated only
+                // when the integer HP changes, no per-frame allocation).
+                int hpShown = Mathf.CeilToInt(Mathf.Max(0f, entity.Hp));
+                if (_label != null && hpShown != _lastHpShown)
+                {
+                    _lastHpShown = hpShown;
+                    _label.text = _labelPrefix + " " + hpShown;
                 }
 
                 _barGroup.gameObject.SetActive(

@@ -548,10 +548,15 @@ namespace PirateRoyale.View
             if (_muzzle != null)
                 return;
 
+            // King FBX nodes are muzzle_blue/muzzle_red; gunboat nodes are
+            // blue_muzzle/red_muzzle — match both orders, then any "muzzle".
             string[] priority =
             {
                 "muzzle_blue",
-                "muzzle_red"
+                "muzzle_red",
+                "blue_muzzle",
+                "red_muzzle",
+                "muzzle"
             };
 
             Transform[] all =

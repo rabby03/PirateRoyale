@@ -82,7 +82,7 @@ MonoBehaviour:
   enemySideboatDmg: 75
   enemySideboatRange: 200
   enemySideboatCd: 1.3
-  sideboatOffsetX: 140
+  sideboatOffsetX: 180
   sideboatForwardOffset: 15
   beaconProgressRate: 24
   beaconCaptureThreshold: 60

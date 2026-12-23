@@ -79,7 +79,7 @@ namespace PirateRoyale.Core
         public bool UseSideboatsAsFlanks = true;
         public float PlayerSideboatHp = 1100f, PlayerSideboatDmg = 80f, PlayerSideboatRange = 200f, PlayerSideboatCd = 1.25f;
         public float EnemySideboatHp = 1100f, EnemySideboatDmg = 75f, EnemySideboatRange = 200f, EnemySideboatCd = 1.3f;
-        public float SideboatOffsetX = 140f, SideboatForwardOffset = 15f;
+        public float SideboatOffsetX = 180f, SideboatForwardOffset = 15f;
         public float BeaconProgressRate = 24f, BeaconCaptureThreshold = 60f, BeaconCountRx = 115f, BeaconCountRz = 70f, BeaconCountRadius = 1.1f;
         public float TidalSpeed = 420f, TidalHitHalfWidth = 58f, TidalLifeOriginal = 1f, TidalLifeFullArena = 2.05f, TidalRemovalZ = 680f;
         public float KrakenRingFactor = 0.5f, KrakenDamageFactor = 1.3f, KrakenHitRadius = 55f, KrakenProjectileSpeed = 520f;

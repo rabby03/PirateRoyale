@@ -126,7 +126,7 @@ namespace PirateRoyale.Data
         public float playerSideboatHp = 1100f, playerSideboatDmg = 80f, playerSideboatRange = 200f, playerSideboatCd = 1.25f;
         public float enemySideboatHp = 1100f, enemySideboatDmg = 75f, enemySideboatRange = 200f, enemySideboatCd = 1.3f;
         [Tooltip("HTML units sideways from the king centre, and how far toward the enemy from the king line.")]
-        public float sideboatOffsetX = 140f, sideboatForwardOffset = 15f;
+        public float sideboatOffsetX = 180f, sideboatForwardOffset = 15f;
 
         [Header("Beacon")]
         public float beaconProgressRate = 24f;

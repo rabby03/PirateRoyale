@@ -43,6 +43,124 @@ namespace PirateRoyale.View
         private Material _beaconMat;
         private float _waveTime;
 
+        // ----------------------------------------------------
+        // LOCKED-AREA BLINK (invalid deploy feedback)
+        // ----------------------------------------------------
+
+        private const float LockedBlinkDuration = 2f;
+        private const float LockedBlinkRate = 5f; // on/off cycles per second
+        private readonly List<GameObject> _lockedBlinkPool = new List<GameObject>();
+        private Material _lockedBlinkMat;
+        private float _lockedBlinkT;
+
+        /// <summary>True while the locked-area blink overlay is showing.</summary>
+        public bool LockedAreaBlinking => _lockedBlinkT > 0f;
+
+        /// <summary>How many locked-area rectangles the current blink shows.</summary>
+        public int ActiveLockedBlinkCount { get; private set; }
+
+        /// <summary>Marks the given non-accessible html rects (centre x/z,
+        /// size w/d in HTML units) with a transparent red overlay blinking
+        /// for 2 seconds, then hides it. Replaces the invalid-deploy toast
+        /// for locked deployment pockets.</summary>
+        public void ShowLockedAreaBlink(IReadOnlyList<Vector4> htmlRects)
+        {
+            if (htmlRects == null || htmlRects.Count == 0)
+                return;
+
+            EnsureLockedBlinkPool(htmlRects.Count);
+
+            for (int i = 0; i < _lockedBlinkPool.Count; i++)
+                _lockedBlinkPool[i].SetActive(i < htmlRects.Count);
+
+            for (int i = 0; i < htmlRects.Count; i++)
+            {
+                var r = htmlRects[i];
+                var go = _lockedBlinkPool[i];
+                var pos = ToUnity(r.x, r.y);
+                // Raised well above the wave swell and thick enough to read
+                // at the tilt camera's grazing angle (a thin ground quad at
+                // y=0.06 was submerged/foreshortened to invisibility).
+                pos.y = 0.12f;
+                go.transform.position = pos;
+                go.transform.rotation = Quaternion.identity;
+                go.transform.localScale = new Vector3(
+                    Mathf.Max(0.01f, r.z * 0.01f), 0.12f, Mathf.Max(0.01f, r.w * 0.01f));
+            }
+
+            ActiveLockedBlinkCount = htmlRects.Count;
+            _lockedBlinkT = LockedBlinkDuration;
+            SetLockedBlinkVisible(true);
+        }
+
+        private void EnsureLockedBlinkPool(int count)
+        {
+            if (_lockedBlinkMat == null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+                _lockedBlinkMat = new Material(sh)
+                {
+                    color = new Color(1f, 0.12f, 0.08f, 0.5f),
+                    renderQueue = 3000
+                };
+                // Set blend state explicitly: flipping _Surface at runtime
+                // does not switch the pass blend mode, which can leave the
+                // material opaque or wrongly blended depending on defaults.
+                if (_lockedBlinkMat.HasProperty("_Surface"))
+                    _lockedBlinkMat.SetFloat("_Surface", 1f);
+                if (_lockedBlinkMat.HasProperty("_SrcBlend"))
+                    _lockedBlinkMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (_lockedBlinkMat.HasProperty("_DstBlend"))
+                    _lockedBlinkMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (_lockedBlinkMat.HasProperty("_ZWrite"))
+                    _lockedBlinkMat.SetFloat("_ZWrite", 0f);
+                _lockedBlinkMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+
+            while (_lockedBlinkPool.Count < count)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = "LockedAreaBlink";
+                go.transform.SetParent(transform, false);
+                var rend = go.GetComponent<Renderer>();
+                if (rend != null)
+                {
+                    rend.sharedMaterial = _lockedBlinkMat;
+                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    rend.receiveShadows = false;
+                }
+                var col = go.GetComponent<Collider>();
+                if (col != null) Destroy(col);
+                go.SetActive(false);
+                _lockedBlinkPool.Add(go);
+            }
+        }
+
+        private void SetLockedBlinkVisible(bool visible)
+        {
+            for (int i = 0; i < ActiveLockedBlinkCount && i < _lockedBlinkPool.Count; i++)
+                _lockedBlinkPool[i].SetActive(visible);
+        }
+
+        private void UpdateLockedBlink(float dt)
+        {
+            if (_lockedBlinkT <= 0f)
+                return;
+
+            _lockedBlinkT -= dt;
+            if (_lockedBlinkT <= 0f)
+            {
+                _lockedBlinkT = 0f;
+                SetLockedBlinkVisible(false);
+                ActiveLockedBlinkCount = 0;
+                return;
+            }
+
+            float elapsed = LockedBlinkDuration - _lockedBlinkT;
+            bool on = Mathf.FloorToInt(elapsed * LockedBlinkRate) % 2 == 0;
+            SetLockedBlinkVisible(on);
+        }
+
         private struct Fx
         {
             public GameObject Go;
@@ -577,6 +695,7 @@ namespace PirateRoyale.View
             UpdateTracers(dt);
             UpdatePuffs(dt);
             UpdateSplashes(dt);
+            UpdateLockedBlink(dt);
         }
 
         public void SyncBeacon(Side? owner)
@@ -1113,9 +1232,16 @@ namespace PirateRoyale.View
             r.sharedMaterial = ProjMat(p.ColorKey ?? "bullet", c);
         }
 
+        private readonly Dictionary<GameObject, Vector3> _waveBaseScale =
+            new Dictionary<GameObject, Vector3>();
+
         public void SyncWaves(MatchSim sim)
         {
             int idx = 0;
+            // Visual thickness follows the (widened) hit band: the wave
+            // prefab's local Z is scaled by halfWidth relative to the
+            // original 58, captured once per pooled object.
+            float widthScale = sim.Bal.TidalHitHalfWidth / 58f;
 
             foreach (var w in sim.Waves)
             {
@@ -1123,6 +1249,15 @@ namespace PirateRoyale.View
 
                 if (go == null)
                     continue;
+
+                if (!_waveBaseScale.TryGetValue(go, out var baseScale))
+                {
+                    baseScale = go.transform.localScale;
+                    _waveBaseScale[go] = baseScale;
+                }
+                var s = baseScale;
+                s.z *= widthScale;
+                go.transform.localScale = s;
 
                 var pos = ToUnity(0f, w.Z);
 
@@ -1255,6 +1390,10 @@ namespace PirateRoyale.View
             _droplets.Clear();
             foreach (var c in _crowns) c.Go.SetActive(false);
             _crowns.Clear();
+
+            _lockedBlinkT = 0f;
+            ActiveLockedBlinkCount = 0;
+            foreach (var g in _lockedBlinkPool) g.SetActive(false);
 
             HidePlacement();
         }

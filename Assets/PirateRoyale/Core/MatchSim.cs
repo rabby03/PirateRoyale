@@ -54,6 +54,15 @@ namespace PirateRoyale.Core
         public string DeathSpawn;
         public bool Awarded;
         public bool HasAttacked;
+        /// <summary>Whether this unit was inside the island hard ellipse at
+        /// spawn/last tick. The push-out only ejects units that ENTER from
+        /// outside; units spawned on the island may fight there.</summary>
+        public bool InsideIsland;
+        /// <summary>Persisted island pass side (+1/-1, 0 = unset): chosen on
+        /// first entering the steering ellipse and kept until well clear,
+        /// so the tangent direction never flip-flops tick to tick (that
+        /// oscillation made obstructed ships flicker).</summary>
+        public sbyte IslandSide;
         public bool Alive => Hp > 0f;
     }
 
@@ -205,12 +214,53 @@ namespace PirateRoyale.Core
         }
 
         // ---------------- deployment ----------------
+        /// <summary>Has <paramref name="owner"/>'s flank ship/gunboat on the
+        /// given world lane (left = x&lt;0, right = x&gt;0) been destroyed?
+        /// Dead ships stay in <see cref="Entities"/> with Hp&lt;=0.</summary>
+        public bool FlankDestroyed(Side owner, bool leftLane)
+        {
+            foreach (var e in Entities)
+            {
+                if (e.Role != UnitRole.Flank || e.Side != owner || e.Hp > 0f) continue;
+                if (leftLane ? e.X < 0f : e.X > 0f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Clash-Royale-style deploy pocket: beyond the middle line
+        /// a side may deploy on a lane whose enemy flank ship/gunboat has
+        /// been destroyed (that lane only, up to the enemy king line). With
+        /// both enemy flanks destroyed both lanes are open (whole area).</summary>
+        private bool DeployUnlocked(float x, float z, Side side)
+        {
+            Side foe = side == Side.Player ? Side.Enemy : Side.Player;
+            if (side == Side.Player)
+            {
+                if (z < -Bal.KingZ) return false;
+                return (x <= 0f && FlankDestroyed(foe, true)) ||
+                       (x >= 0f && FlankDestroyed(foe, false));
+            }
+            if (z > Bal.KingZ) return false;
+            return (x <= 0f && FlankDestroyed(foe, true)) ||
+                   (x >= 0f && FlankDestroyed(foe, false));
+        }
+
         public bool IsValidPosition(CardData def, float x, float z, Side side)
         {
             if (def == null) return false;
             if (def.Terrain == Terrain.Spell) return true;
-            if (side == Side.Player && z < Bal.PlayerDeployMinZ) return false;
-            if (side == Side.Enemy && z > Bal.EnemyDeployMaxZ) return false;
+            if (side == Side.Player && z < Bal.PlayerDeployMinZ && !DeployUnlocked(x, z, side)) return false;
+            if (side == Side.Enemy && z > Bal.EnemyDeployMaxZ && !DeployUnlocked(x, z, side)) return false;
+
+            // No (non-island) troops on the middle island: only island
+            // buildings may be placed there; water/air units must deploy
+            // in the water/air around it.
+            if (def.Terrain != Terrain.Island)
+            {
+                float ivx = x / Bal.IslandDeployRx, ivz = z / Bal.IslandDeployRz;
+                if ((float)Math.Sqrt(ivx * ivx + ivz * ivz) <= Bal.IslandDeployRadius) return false;
+            }
+
             if (def.Terrain == Terrain.Island)
             {
                 float v = (x / Bal.IslandDeployRx) * (x / Bal.IslandDeployRx) + (z / Bal.IslandDeployRz) * (z / Bal.IslandDeployRz);
@@ -289,6 +339,13 @@ namespace PirateRoyale.Core
                     Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, HealAura = def.HealAura,
                     LifeT = def.LifeT > 0f ? def.LifeT : 9999f, DeathSpawn = def.DeathSpawn
                 };
+
+                // Spawned-on-island units are exempt from the island push-out.
+                {
+                    float hx = Bal.IslandDeployRx * Bal.IslandHardFactor;
+                    float hz = Bal.IslandDeployRz * Bal.IslandHardFactor;
+                    e.InsideIsland = (e.X / hx) * (e.X / hx) + (e.Z / hz) * (e.Z / hz) < 1f;
+                }
                 Entities.Add(e);
                 Emit(SimEventType.Spawn, side, e.Id, def.Id, e.X, e.Z);
             }
@@ -471,6 +528,17 @@ namespace PirateRoyale.Core
             }
         }
 
+        /// <summary>Ground/water units steer around the middle island; air
+        /// units fly over it, island units belong on it, and a unit chasing
+        /// a target that sits on the island (a deployed building) is allowed
+        /// to approach that target.</summary>
+        private bool AvoidsIsland(Entity e, Entity target)
+        {
+            if (e.TerrainType == Terrain.Air || e.TerrainType == Terrain.Island) return false;
+            if (target != null && target.TerrainType == Terrain.Island) return false;
+            return true;
+        }
+
         private void UpdateEntities(float dt)
         {
             for (int i = 0; i < Entities.Count; i++)
@@ -521,8 +589,83 @@ namespace PirateRoyale.Core
                     float len = (float)Math.Sqrt(dx * dx + dz * dz);
                     if (len < 0.001f) len = 0.001f;
                     float sp = e.Speed * (e.SlowT > 0f ? Bal.SlowSpeedFactor : 1f);
-                    e.X += dx / len * sp * dt;
-                    e.Z += dz / len * sp * dt;
+                    float mx = dx / len, mz = dz / len;
+
+                    // Steer around the middle island instead of crossing it
+                    // (air units fly over; island units belong on it; a unit
+                    // whose target sits on the island may approach it).
+                    // The blend weight ramps smoothly from 0 at the steering
+                    // boundary to 1 well inside the hard ellipse, and the
+                    // pass side is persisted per unit — together these keep
+                    // the heading continuous (no boundary snap / tangent
+                    // flip-flop, which made obstructed ships flicker).
+                    if (AvoidsIsland(e, target))
+                    {
+                        float avx = Bal.IslandDeployRx + Bal.IslandAvoidMargin;
+                        float avz = Bal.IslandDeployRz + Bal.IslandAvoidMargin;
+                        float ex = e.X / avx, ez = e.Z / avz;
+                        if (ex * ex + ez * ez < 1f)
+                        {
+                            float gx = e.X / (avx * avx), gz = e.Z / (avz * avz);
+                            float gl = (float)Math.Sqrt(gx * gx + gz * gz);
+                            if (gl < 0.000001f) { gx = -mz; gz = mx; gl = 1f; }
+                            float nx = gx / gl, nz = gz / gl;       // outward
+                            float tx = -nz, tz = nx;                 // tangent
+                            if (e.IslandSide == 0)
+                                e.IslandSide = tx * mx + tz * mz < 0f ? (sbyte)-1 : (sbyte)1;
+                            tx *= e.IslandSide; tz *= e.IslandSide;
+
+                            float hx = Bal.IslandDeployRx * Bal.IslandHardFactor;
+                            float hz = Bal.IslandDeployRz * Bal.IslandHardFactor;
+                            float hvx = e.X / hx, hvz = e.Z / hz;
+                            float vh = hvx * hvx + hvz * hvz;
+                            float w = Math.Max(0f, Math.Min(1f, (1.25f - vh) / 0.45f));
+                            w = w * w * (3f - 2f * w); // smoothstep
+
+                            float ax = tx * 0.85f + nx * 0.45f;
+                            float az = tz * 0.85f + nz * 0.45f;
+                            float al = (float)Math.Sqrt(ax * ax + az * az);
+                            if (al > 0.000001f)
+                            {
+                                ax /= al; az /= al;
+                                float bx = mx * (1f - w) + ax * w;
+                                float bz = mz * (1f - w) + az * w;
+                                float bl = (float)Math.Sqrt(bx * bx + bz * bz);
+                                if (bl > 0.000001f) { mx = bx / bl; mz = bz / bl; }
+                            }
+                        }
+                        else
+                        {
+                            e.IslandSide = 0;
+                        }
+                    }
+
+                    e.X += mx * sp * dt;
+                    e.Z += mz * sp * dt;
+                }
+
+                // Hard guarantee: a unit that ENTERS the island proper from
+                // outside (despite steering, or via knockback/kraken pull
+                // between moves) is put straight back on the boundary.
+                // Units spawned inside keep fighting there (InsideIsland).
+                if (!e.IsShip && AvoidsIsland(e, target))
+                {
+                    float hx = Bal.IslandDeployRx * Bal.IslandHardFactor;
+                    float hz = Bal.IslandDeployRz * Bal.IslandHardFactor;
+                    float ex = e.X / hx, ez = e.Z / hz;
+                    float v = ex * ex + ez * ez;
+                    if (v < 1f && !e.InsideIsland && v > 0.000001f)
+                    {
+                        float f = 1f / (float)Math.Sqrt(v);
+                        e.X *= f; e.Z *= f;
+                        v = 1f;
+                    }
+                    e.InsideIsland = v < 1f;
+                    if (v >= 1.2f) e.IslandSide = 0; // well clear: forget pass side
+                }
+                else
+                {
+                    e.InsideIsland = false;
                 }
             }
         }

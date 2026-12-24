@@ -27,11 +27,13 @@ MonoBehaviour:
   aiThinkSailor: 3.3
   aiThinkCorsair: 2.5
   aiThinkAdmiral: 1.8
-  playerDeployMinZ: -120
-  enemyDeployMaxZ: 120
+  playerDeployMinZ: 0
+  enemyDeployMaxZ: 0
   islandDeployRx: 105
   islandDeployRz: 58
   islandDeployRadius: 1.05
+  islandAvoidMargin: 18
+  islandHardFactor: 1.15
   deployBoundX: 400
   deployBoundZ: 480
   groupOffsetX: 34
@@ -90,7 +92,7 @@ MonoBehaviour:
   beaconCountRz: 70
   beaconCountRadius: 1.1
   tidalSpeed: 420
-  tidalHitHalfWidth: 58
+  tidalHitHalfWidth: 85
   tidalLifeOriginal: 1
   tidalLifeFullArena: 2.05
   tidalRemovalZ: 680

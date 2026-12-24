@@ -994,6 +994,45 @@ namespace PirateRoyale.View
             return true;
         }
 
+        /// <summary>Marks the player's locked (non-accessible) deployment
+        /// pockets — enemy-side lanes whose flank ship/gunboat is still
+        /// alive — with the 2-second transparent-red blink.</summary>
+        private void ShowLockedPocketBlink(float attemptX, float attemptZ)
+        {
+            if (Arena == null || Sim == null)
+                return;
+
+            var bal = Sim.Bal;
+
+            // Attempt was on the middle island (where no non-island troop may
+            // be placed): blink the island itself.
+            float ivx = attemptX / bal.IslandDeployRx, ivz = attemptZ / bal.IslandDeployRz;
+            if ((float)System.Math.Sqrt(ivx * ivx + ivz * ivz) <= bal.IslandDeployRadius)
+            {
+                Arena.ShowLockedAreaBlink(new System.Collections.Generic.List<Vector4>
+                {
+                    new Vector4(0f, 0f,
+                        bal.IslandDeployRx * 2f * bal.IslandDeployRadius,
+                        bal.IslandDeployRz * 2f * bal.IslandDeployRadius)
+                });
+                return;
+            }
+            bool leftLocked = !Sim.FlankDestroyed(Side.Enemy, true);
+            bool rightLocked = !Sim.FlankDestroyed(Side.Enemy, false);
+            if (!leftLocked && !rightLocked)
+                leftLocked = rightLocked = true; // attempt fell outside even the unlocked extent
+
+            float zFar = -bal.KingZ, zNear = bal.PlayerDeployMinZ;
+            float cz = (zFar + zNear) * 0.5f;
+            float dz = Mathf.Abs(zNear - zFar);
+
+            var rects = new System.Collections.Generic.List<Vector4>();
+            if (leftLocked) rects.Add(new Vector4(-225f, cz, 450f, dz));
+            if (rightLocked) rects.Add(new Vector4(225f, cz, 450f, dz));
+
+            Arena.ShowLockedAreaBlink(rects);
+        }
+
         public bool TryDeploySelected(float x, float z)
         {
             if (Sim == null || SelectedSlot < 0)
@@ -1016,11 +1055,18 @@ namespace PirateRoyale.View
                 {
                     var def = CardDatabase.Get(Sim.Hand[SelectedSlot]);
 
-                    OnToast?.Invoke(
-                        def.Terrain == Terrain.Island
-                            ? "Place on the Central Island!"
-                            : "Invalid deployment zone!"
-                    );
+                    if (def.Terrain == Terrain.Island)
+                    {
+                        OnToast?.Invoke("Place on the Central Island!");
+                    }
+                    else
+                    {
+                        // Toast guidance plus blinking transparent-red mark
+                        // over the non-accessible area (locked pocket, or the
+                        // middle island when the attempt was on it).
+                        OnToast?.Invoke("Deploy on valid zone!");
+                        ShowLockedPocketBlink(x, z);
+                    }
                 }
 
                 return false;

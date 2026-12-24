@@ -61,8 +61,13 @@ namespace PirateRoyale.Core
         public float PlayerRegen = 0.38f, PlayerOvertimeRegen = 0.72f, BeaconBonusElixir = 0.08f;
         public float AiRegenSailor = 0.34f, AiRegenCorsair = 0.39f, AiRegenAdmiral = 0.44f, AiOvertimeMultiplier = 1.8f;
         public float AiFirstThinkDelay = 2f, AiThinkSailor = 3.3f, AiThinkCorsair = 2.5f, AiThinkAdmiral = 1.8f;
-        public float PlayerDeployMinZ = -120f, EnemyDeployMaxZ = 120f;
+        public float PlayerDeployMinZ = 0f, EnemyDeployMaxZ = 0f;
         public float IslandDeployRx = 105f, IslandDeployRz = 58f, IslandDeployRadius = 1.05f;
+        // Troop pathing around the middle island: steering deflects inside
+        // deploy-radii + margin, and units are pushed out of deploy-radii *
+        // hard factor (kept inside the beacon capture ring so Beacon Siege
+        // units can still crowd the island edge).
+        public float IslandAvoidMargin = 18f, IslandHardFactor = 1.15f;
         public float DeployBoundX = 400f, DeployBoundZ = 480f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
         public float FirstAttackDelay = 0.35f, LevelScalePerLevel = 0.1f;
         public float ProjectileSpeed = 460f, ProjectileHitSlack = 14f, DefaultProjectileSplash = 32f;
@@ -81,7 +86,7 @@ namespace PirateRoyale.Core
         public float EnemySideboatHp = 1100f, EnemySideboatDmg = 75f, EnemySideboatRange = 200f, EnemySideboatCd = 1.3f;
         public float SideboatOffsetX = 215f, SideboatForwardOffset = 15f;
         public float BeaconProgressRate = 24f, BeaconCaptureThreshold = 60f, BeaconCountRx = 115f, BeaconCountRz = 70f, BeaconCountRadius = 1.1f;
-        public float TidalSpeed = 420f, TidalHitHalfWidth = 58f, TidalLifeOriginal = 1f, TidalLifeFullArena = 2.05f, TidalRemovalZ = 680f;
+        public float TidalSpeed = 420f, TidalHitHalfWidth = 85f, TidalLifeOriginal = 1f, TidalLifeFullArena = 2.05f, TidalRemovalZ = 680f;
         public float KrakenRingFactor = 0.5f, KrakenDamageFactor = 1.3f, KrakenHitRadius = 55f, KrakenProjectileSpeed = 520f;
         public float SpellFallDelay = 0.4f;
         // Fixes
@@ -114,6 +119,7 @@ namespace PirateRoyale.Core
             b.AiThinkSailor = c.aiThinkSailor; b.AiThinkCorsair = c.aiThinkCorsair; b.AiThinkAdmiral = c.aiThinkAdmiral;
             b.PlayerDeployMinZ = c.playerDeployMinZ; b.EnemyDeployMaxZ = c.enemyDeployMaxZ;
             b.IslandDeployRx = c.islandDeployRx; b.IslandDeployRz = c.islandDeployRz; b.IslandDeployRadius = c.islandDeployRadius;
+            b.IslandAvoidMargin = c.islandAvoidMargin; b.IslandHardFactor = c.islandHardFactor;
             b.DeployBoundX = c.deployBoundX; b.DeployBoundZ = c.deployBoundZ; b.GroupOffsetX = c.groupOffsetX; b.GroupOffsetAltZ = c.groupOffsetAltZ;
             b.FirstAttackDelay = c.firstAttackDelay; b.LevelScalePerLevel = c.levelScalePerLevel;
             b.ProjectileSpeed = c.projectileSpeed; b.ProjectileHitSlack = c.projectileHitSlack; b.DefaultProjectileSplash = c.defaultProjectileSplash;

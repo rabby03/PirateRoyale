@@ -1,11 +1,14 @@
 using System.Collections;
 using NUnit.Framework;
 using PirateRoyale.Core;
+using PirateRoyale.Data;
+using PirateRoyale.UI;
 using TMPro;
 using UnityEngine.TestTools;
 using PirateRoyale.Data;
 using PirateRoyale.View;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 using Terrain = PirateRoyale.Data.Terrain;
 
@@ -150,6 +153,57 @@ namespace PirateRoyale.PlayTests
                 Object.DestroyImmediate(camGo);
                 Object.DestroyImmediate(go);
             }
+        }
+
+        /// <summary>Invalid (locked pocket) deploy shows the "Deploy on
+        /// valid zone!" toast and blinks the non-accessible area red ~2s.</summary>
+        [UnityTest]
+        public IEnumerator InvalidDeploy_BlinksLockedAreaFor2Sec()
+        {
+            yield return SceneManager.LoadSceneAsync("Main");
+            yield return null; yield return null;
+
+            var gm = Object.FindObjectOfType<GameManager>();
+            Assert.That(gm, Is.Not.Null);
+            gm.StartBattle(MatchMode.Standard);
+            yield return null; yield return null;
+            var bc = gm.Controller;
+            Assert.That(bc.InBattle, Is.True);
+            Assert.That(bc.Arena.LockedAreaBlinking, Is.False, "no blink before any invalid attempt");
+
+            bc.Sim.PlayerElixir = 10f;
+            bc.SelectSlot(0);
+            Assert.That(bc.SelectedSlot, Is.EqualTo(0));
+
+            // Beyond the middle line with both enemy gunboats alive: rejected,
+            // with a "valid zone" toast AND the locked pockets blinking.
+            string toast = null;
+            bc.OnToast = s => toast = s;
+            Assert.That(bc.TryDeploySelected(0f, -300f), Is.False);
+            Assert.That(toast, Is.EqualTo("Deploy on valid zone!"));
+            Assert.That(bc.Arena.LockedAreaBlinking, Is.True, "locked area starts blinking");
+            Assert.That(bc.Arena.ActiveLockedBlinkCount, Is.EqualTo(2),
+                "both locked lanes marked while both gunboats live");
+            var blinkBox = bc.Arena.transform.Find("LockedAreaBlink");
+            Assert.That(blinkBox, Is.Not.Null);
+            Assert.That(blinkBox.position.y, Is.GreaterThan(0.1f),
+                "overlay raised above the wave swell");
+            Assert.That(blinkBox.lossyScale.y, Is.GreaterThan(0.1f),
+                "overlay thick enough to read at tilt angle");
+
+            float deadline = Time.realtimeSinceStartup + 2.5f;
+            bool sawBlinkOffPhase = false;
+            while (bc.Arena.LockedAreaBlinking && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+                // During the 2s window the overlay must blink off sometimes:
+                // pool objects deactivate while LockedAreaBlinking stays true.
+                if (!bc.Arena.transform.Find("LockedAreaBlink").gameObject.activeSelf)
+                    sawBlinkOffPhase = true;
+            }
+            Assert.That(bc.Arena.LockedAreaBlinking, Is.False, "blink stops after ~2s");
+            Assert.That(sawBlinkOffPhase, Is.True, "overlay actually blinks off during the window");
+            bc.ExitToHub();
         }
 
         /// <summary>Regression: unit prefabs carry a baked BarGroup+Label.

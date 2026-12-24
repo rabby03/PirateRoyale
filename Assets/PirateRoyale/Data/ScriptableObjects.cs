@@ -83,11 +83,14 @@ namespace PirateRoyale.Data
         public float aiThinkAdmiral = 1.8f;
 
         [Header("Deployment")]
-        public float playerDeployMinZ = -120f;
-        public float enemyDeployMaxZ = 120f;
+        public float playerDeployMinZ = 0f;
+        public float enemyDeployMaxZ = 0f;
         public float islandDeployRx = 105f;
         public float islandDeployRz = 58f;
         public float islandDeployRadius = 1.05f;
+        [Tooltip("Troops steer around the middle island inside deploy-radii + this margin, and are pushed out of deploy-radii * hardFactor.")]
+        public float islandAvoidMargin = 18f;
+        public float islandHardFactor = 1.15f;
         public float deployBoundX = 400f;
         public float deployBoundZ = 480f;
         public float groupOffsetX = 34f;
@@ -137,7 +140,7 @@ namespace PirateRoyale.Data
 
         [Header("Spells")]
         public float tidalSpeed = 420f;
-        public float tidalHitHalfWidth = 58f;
+        public float tidalHitHalfWidth = 85f;
         public float tidalLifeOriginal = 1.0f;
         public float tidalLifeFullArena = 2.05f;
         public float tidalRemovalZ = 680f;

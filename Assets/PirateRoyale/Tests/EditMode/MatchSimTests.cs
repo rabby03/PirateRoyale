@@ -102,9 +102,9 @@ namespace PirateRoyale.Tests
         [Test] public void Combat_MeleeSplash55()
         {
             var sim = NewSim();
-            sim.TryDeploy(Side.Player, "surf_goblin", 0f, 0f, -1, out _);
-            sim.TryDeploy(Side.Enemy, "trained_shark", 20f, 0f, -1, out _);
-            sim.TryDeploy(Side.Enemy, "buccaneer", 30f, 10f, -1, out _);
+            sim.TryDeploy(Side.Player, "surf_goblin", 200f, 20f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "trained_shark", 215f, -15f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "buccaneer", 245f, -5f, -1, out _);
             var gob = Find(sim, "surf_goblin", Side.Player);
             var primary = Find(sim, "trained_shark", Side.Enemy);
             var secondary = Find(sim, "buccaneer", Side.Enemy);
@@ -168,8 +168,8 @@ namespace PirateRoyale.Tests
         [Test] public void Combat_DualShotTwoShots60()
         {
             var sim = NewSim();
-            sim.TryDeploy(Side.Player, "musketeer", 0f, 0f, -1, out _);
-            sim.TryDeploy(Side.Enemy, "trained_shark", 100f, 0f, -1, out _);
+            sim.TryDeploy(Side.Player, "musketeer", 0f, 100f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "trained_shark", 100f, -100f, -1, out _);
             var mus = Find(sim, "musketeer", Side.Player);
             int maxShots = 0;
             for (int i = 0; i < 180 && !mus.HasAttacked; i++)
@@ -190,8 +190,8 @@ namespace PirateRoyale.Tests
         [Test] public void Combat_ExplodeOnFirstAttack()
         {
             var sim = NewSim();
-            sim.TryDeploy(Side.Player, "powder_barge", 0f, 0f, -1, out _);
-            sim.TryDeploy(Side.Enemy, "reef_giant", 30f, 0f, -1, out _);
+            sim.TryDeploy(Side.Player, "powder_barge", 200f, 100f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "reef_giant", 230f, -100f, -1, out _);
             var barge = sim.Entities.First(e => e.CardId == "powder_barge");
             var giant = Find(sim, "reef_giant", Side.Enemy);
             float g0 = giant.Hp;
@@ -204,8 +204,9 @@ namespace PirateRoyale.Tests
         {
             var sim = NewSim();
             sim.TryDeploy(Side.Player, "wooden_dock", 0f, 0f, -1, out _);
-            sim.TryDeploy(Side.Player, "trained_shark", 0f, 20f, -1, out _);
+            sim.TryDeploy(Side.Player, "trained_shark", 0f, 140f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Player);
+            shark.Speed = 0f; // stay inside the dock's heal radius for the window
             shark.Hp -= 100f;
             float hp0 = shark.Hp;
             StepSec(sim, 1f);
@@ -241,6 +242,70 @@ namespace PirateRoyale.Tests
             StepSec(sim, 2f);
             Assert.That(sim.BeaconOwner, Is.EqualTo(Side.Player));
             Assert.That(sim.BeaconProg, Is.LessThanOrEqualTo(100f));
+        }
+
+        [Test] public void Deploy_BeyondMiddleLineLockedUntilFlankDestroyed()
+        {
+            var bal = BalanceData.Default;
+            var sim = NewSim(bal);
+            var shark = CardDatabase.Get("trained_shark");
+
+            // Base zones: own half only.
+            Assert.That(sim.IsValidPosition(shark, -150f, -200f, Side.Player), Is.False, "player left pocket locked");
+            Assert.That(sim.IsValidPosition(shark, 150f, -200f, Side.Player), Is.False, "player right pocket locked");
+            Assert.That(sim.IsValidPosition(shark, 150f, 200f, Side.Player), Is.True, "player own side still open");
+            Assert.That(sim.IsValidPosition(shark, -150f, 200f, Side.Enemy), Is.False, "enemy pocket locked");
+
+            // Mid lines sit exactly at z=0 for both sides.
+            Assert.That(sim.IsValidPosition(shark, 200f, -1f, Side.Player), Is.False, "player: z<0 locked");
+            Assert.That(sim.IsValidPosition(shark, 200f, 1f, Side.Player), Is.True, "player: z>=0 open");
+            Assert.That(sim.IsValidPosition(shark, 200f, 1f, Side.Enemy), Is.False, "enemy: z>0 locked");
+            Assert.That(sim.IsValidPosition(shark, 200f, -1f, Side.Enemy), Is.True, "enemy: z<=0 open");
+
+            // Destroy enemy LEFT gunboat (x<0 flank): only the left pocket opens.
+            var leftBoat = sim.Entities.First(e => e.Role == UnitRole.Flank && e.Side == Side.Enemy && e.X < 0f);
+            leftBoat.Hp = 0f;
+            Assert.That(sim.IsValidPosition(shark, -150f, -200f, Side.Player), Is.True, "left pocket unlocked");
+            Assert.That(sim.IsValidPosition(shark, 150f, -200f, Side.Player), Is.False, "right pocket still locked");
+            Assert.That(sim.IsValidPosition(shark, -150f, -500f, Side.Player), Is.False,
+                "pocket does not extend behind the enemy king line");
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", -150f, -200f, -1, out var fail), Is.True,
+                $"deploy into unlocked pocket works (fail={fail})");
+
+            // Destroy the other flank too: whole enemy side opens.
+            var rightBoat = sim.Entities.First(e => e.Role == UnitRole.Flank && e.Side == Side.Enemy && e.X > 0f);
+            rightBoat.Hp = 0f;
+            Assert.That(sim.IsValidPosition(shark, 150f, -200f, Side.Player), Is.True, "both flanks down: whole area");
+
+            // Symmetric for the enemy: player flanks gate pockets on the player side.
+            Assert.That(sim.IsValidPosition(shark, 150f, 200f, Side.Enemy), Is.False, "enemy right pocket locked");
+            var pRight = sim.Entities.First(e => e.Role == UnitRole.Flank && e.Side == Side.Player && e.X > 0f);
+            pRight.Hp = 0f;
+            Assert.That(sim.IsValidPosition(shark, 150f, 200f, Side.Enemy), Is.True, "enemy right pocket unlocked by player right flank");
+            Assert.That(sim.IsValidPosition(shark, -150f, 200f, Side.Enemy), Is.False, "enemy left pocket still locked");
+        }
+
+        [Test] public void Troops_SteerAroundMiddleIslandNeverInside()
+        {
+            var bal = BalanceData.Default;
+            var sim = NewSim(bal, enemyDeck: Eight("sea_kraken")); // no enemy troops interfering
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", -40f, 90f, -1, out _), Is.True);
+            sim.EnemyElixir = 0f; sim.PlayerElixir = 0f;
+            var unit = Find(sim, "trained_shark", Side.Player);
+            Assert.That(unit, Is.Not.Null);
+
+            float hx = bal.IslandDeployRx * bal.IslandHardFactor;
+            float hz = bal.IslandDeployRz * bal.IslandHardFactor;
+            bool crossed = false;
+            for (int i = 0; i < 60 * 12 && unit.Hp > 0f; i++)
+            {
+                sim.Tick();
+                float v = (unit.X / hx) * (unit.X / hx) + (unit.Z / hz) * (unit.Z / hz);
+                Assert.That(v, Is.GreaterThanOrEqualTo(0.999f),
+                    $"tick {i}: unit inside island at ({unit.X:F1},{unit.Z:F1})");
+                if (unit.Z < -150f) { crossed = true; break; }
+            }
+            Assert.That(crossed, Is.True, "unit steered around the island and crossed to the enemy side");
         }
 
         [Test] public void ArenaKings_CloserTogetherThanBefore()
@@ -420,12 +485,80 @@ namespace PirateRoyale.Tests
             Assert.That(sim2.Waves.Count, Is.EqualTo(0), "fix off: original 1.0s life");
         }
 
+        [Test] public void Spell_TidalWave_DamagesOnlyEnemiesNotOwnShipsTroops()
+        {
+            Assert.That(BalanceData.Default.TidalHitHalfWidth, Is.EqualTo(85f), "widened hit band");
+
+            var sim = NewSim(enemyDeck: Eight("sea_kraken")); // AI can't afford interference casts
+            sim.TryDeploy(Side.Player, "pirate_ship", -300f, 100f, -1, out _);
+            sim.TryDeploy(Side.Player, "trained_shark", -350f, 100f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "pirate_ship", 350f, -100f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "trained_shark", -300f, -200f, -1, out _); // clear of own ship at (-300,-100)
+            foreach (var e in sim.Entities)
+                if (!e.IsShip) e.Speed = 0f;
+
+            var ownKing = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Player);
+            var ownBoat = sim.Entities.First(e => e.CardId == "sideboat" && e.Side == Side.Player);
+            var ownShip = Find(sim, "pirate_ship", Side.Player);
+            var ownTroop = Find(sim, "trained_shark", Side.Player);
+            var foeKing = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy);
+            var foeBoat = sim.Entities.First(e => e.CardId == "sideboat" && e.Side == Side.Enemy);
+            var foeShip = Find(sim, "pirate_ship", Side.Enemy);
+            var foeTroop = Find(sim, "trained_shark", Side.Enemy);
+            float ownShipX = ownShip.X, ownShipZ = ownShip.Z, ownTroopZ = ownTroop.Z;
+            float foeShipHp = foeShip.Hp, foeTroopHp = foeTroop.Hp, foeBoatHp = foeBoat.Hp;
+
+            // Player wave travels the arena: own advanced units stand in its path.
+            sim.EnemyElixir = 0f; sim.PlayerElixir = 3f;
+            Assert.That(sim.TryDeploy(Side.Player, "tidal_wave", 0f, 0f, -1, out _), Is.True);
+            StepSec(sim, 2.5f);
+
+            Assert.That(ownKing.Hp, Is.EqualTo(ownKing.MaxHp), "own king untouched by own tidal");
+            Assert.That(ownBoat.Hp, Is.EqualTo(ownBoat.MaxHp), "own gunboat untouched");
+            Assert.That(ownShip.Hp, Is.EqualTo(ownShip.MaxHp), "own deployed ship untouched");
+            Assert.That(ownShip.X, Is.EqualTo(ownShipX), "own ship not knocked back");
+            Assert.That(ownShip.Z, Is.EqualTo(ownShipZ));
+            Assert.That(ownTroop.Hp, Is.EqualTo(ownTroop.MaxHp), "own troop in wave path untouched");
+            Assert.That(ownTroop.Z, Is.EqualTo(ownTroopZ), "own troop not knocked back");
+
+            Assert.That(foeTroop.Hp, Is.LessThan(foeTroopHp), "enemy troop damaged");
+            Assert.That(foeShip.Hp, Is.LessThan(foeShipHp), "enemy deployed ship damaged");
+            Assert.That(foeBoat.Hp, Is.LessThan(foeBoatHp), "enemy gunboat damaged");
+
+            // Mirror: enemy wave must not hurt enemy units, but hits the player king.
+            foreach (var e in sim.Entities) e.Hp = e.MaxHp;
+            ownShip.X = -300f; ownShip.Z = 100f;
+            sim.EnemyElixir = 3f; sim.PlayerElixir = 0f;
+            Assert.That(sim.TryDeploy(Side.Enemy, "tidal_wave", 0f, 0f, -1, out _), Is.True);
+            StepSec(sim, 2.5f);
+            Assert.That(foeKing.Hp, Is.EqualTo(foeKing.MaxHp), "enemy king untouched by own tidal");
+            Assert.That(foeShip.Hp, Is.EqualTo(foeShip.MaxHp), "enemy ship untouched by own tidal");
+            Assert.That(ownKing.Hp, Is.LessThan(ownKing.MaxHp), "player king damaged by enemy tidal");
+        }
+
+        [Test] public void Deploy_NoNonIslandTroopsOnMiddleIsland()
+        {
+            var sim = NewSim();
+            Assert.That(sim.IsValidPosition(CardDatabase.Get("trained_shark"), 0f, 0f, Side.Player), Is.False,
+                "water troop cannot be placed on the island");
+            Assert.That(sim.IsValidPosition(CardDatabase.Get("parrot_bomb"), 0f, 0f, Side.Player), Is.False,
+                "air troop cannot be placed on the island");
+            Assert.That(sim.IsValidPosition(CardDatabase.Get("pirate_ship"), 0f, 0f, Side.Player), Is.False,
+                "deployed ship cannot be placed on the island");
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", 0f, 0f, -1, out var fail), Is.False);
+            Assert.That(fail, Is.EqualTo(DeployFail.InvalidTerrain));
+            Assert.That(sim.IsValidPosition(CardDatabase.Get("cannon_post"), 0f, 0f, Side.Player), Is.True,
+                "island buildings still placeable on the island");
+            Assert.That(sim.IsValidPosition(CardDatabase.Get("trained_shark"), 0f, 150f, Side.Player), Is.True,
+                "water troop fine just off the island");
+        }
+
         [Test] public void LevelScale_ScalesHpAndDamage()
         {
             var levels = new System.Collections.Generic.Dictionary<string, int> { ["trained_shark"] = 3 };
             var sim = new MatchSim(BalanceData.Default, CardDatabase.DefaultDeck, null, 3, MatchMode.Standard, AiTierId.Sailor, levels);
             sim.PlayerElixir = 10f;
-            sim.TryDeploy(Side.Player, "trained_shark", 0f, 0f, -1, out _);
+            sim.TryDeploy(Side.Player, "trained_shark", 0f, 150f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Player);
             Assert.That(shark.MaxHp, Is.EqualTo(460f * 1.2f).Within(1f));
             Assert.That(shark.Dmg, Is.EqualTo(126f).Within(1f));

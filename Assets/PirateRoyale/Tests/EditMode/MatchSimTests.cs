@@ -132,7 +132,7 @@ namespace PirateRoyale.Tests
         [Test] public void Combat_SlowStunBurnStatus()
         {
             var sim = NewSim();
-            sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -400f, -1, out _);
+            sim.TryDeploy(Side.Enemy, "trained_shark", 200f, -300f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Enemy);
             float z0 = shark.Z;
             sim.ApplyDamage(Side.Player, shark, 0f, slow: 0.35f);
@@ -294,8 +294,8 @@ namespace PirateRoyale.Tests
             var unit = Find(sim, "trained_shark", Side.Player);
             Assert.That(unit, Is.Not.Null);
 
-            float hx = bal.IslandDeployRx * bal.IslandHardFactor;
-            float hz = bal.IslandDeployRz * bal.IslandHardFactor;
+            float hx = bal.IslandCollideRx;
+            float hz = bal.IslandCollideRz;
             bool crossed = false;
             for (int i = 0; i < 60 * 12 && unit.Hp > 0f; i++)
             {
@@ -534,6 +534,77 @@ namespace PirateRoyale.Tests
             Assert.That(foeKing.Hp, Is.EqualTo(foeKing.MaxHp), "enemy king untouched by own tidal");
             Assert.That(foeShip.Hp, Is.EqualTo(foeShip.MaxHp), "enemy ship untouched by own tidal");
             Assert.That(ownKing.Hp, Is.LessThan(ownKing.MaxHp), "player king damaged by enemy tidal");
+        }
+
+        [Test] public void Units_CollideAndSeparate_NoPassThrough()
+        {
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            sim.TryDeploy(Side.Player, "trained_shark", 300f, 300f, -1, out _);
+            sim.TryDeploy(Side.Player, "trained_shark", 340f, 300f, -1, out _);
+            sim.TryDeploy(Side.Player, "pirate_ship", 300f, 200f, -1, out _);
+            sim.EnemyElixir = 0f; sim.PlayerElixir = 0f;
+            var a = sim.Entities.First(e => e.CardId == "trained_shark" && e.X < 320f);
+            var b = sim.Entities.First(e => e.CardId == "trained_shark" && e.X > 320f);
+            var ship = sim.Entities.First(e => e.CardId == "pirate_ship" && e.Side == Side.Player);
+            foreach (var e in new[] { a, b, ship }) e.Speed = 0f;
+
+            // Force overlaps (direct placement bypasses deploy validity).
+            a.X = 300f; a.Z = 300f; b.X = 310f; b.Z = 300f;       // troop-troop: dist 10 < 28
+            ship.X = 300f; ship.Z = 290f;                        // ship-troop: dist 10 < 36
+            StepSec(sim, 0.5f);
+
+            Assert.That(MatchSim.Dist(a.X, a.Z, b.X, b.Z), Is.GreaterThanOrEqualTo(27.9f),
+                "troops pushed apart to body contact");
+            Assert.That(MatchSim.Dist(ship.X, ship.Z, a.X, a.Z), Is.GreaterThanOrEqualTo(35.9f),
+                "ship and troop pushed apart to body contact");
+        }
+
+        [Test] public void Deploy_NoOverlapExistingTroopsOrShips()
+        {
+            var sim = NewSim();
+            var shark = CardDatabase.Get("trained_shark");
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", 200f, 200f, -1, out _), Is.True);
+
+            Assert.That(sim.IsValidPosition(shark, 200f, 200f, Side.Player), Is.False, "on top of existing troop");
+            Assert.That(sim.IsValidPosition(shark, 220f, 200f, Side.Player), Is.False, "within body radii (28)");
+            Assert.That(sim.IsValidPosition(shark, 240f, 200f, Side.Player), Is.True, "clear of the troop");
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", 200f, 200f, -1, out var fail), Is.False);
+            Assert.That(fail, Is.EqualTo(DeployFail.InvalidTerrain));
+
+            // Arena ships count too: player king at (0,420) with place radius 60.
+            Assert.That(sim.IsValidPosition(shark, 0f, 380f, Side.Player), Is.False, "overlapping own king hull");
+            Assert.That(sim.IsValidPosition(shark, 0f, 300f, Side.Player), Is.True, "clear of the king hull");
+        }
+
+        [Test] public void IslandCollide_CustomEllipse_CentreAndRadiiHonoured()
+        {
+            var bal = BalanceData.Default;
+            bal.IslandCollideCx = 100f; bal.IslandCollideCz = -100f;
+            bal.IslandCollideRx = 200f; bal.IslandCollideRz = 100f;
+            var sim = NewSim(bal, enemyDeck: Eight("sea_kraken"));
+            var shark = CardDatabase.Get("trained_shark");
+
+            // Inside the custom ellipse (but outside the default island): banned.
+            Assert.That(sim.IsValidPosition(shark, 150f, -100f, Side.Enemy), Is.False,
+                "custom collide ellipse blocks placement");
+            Assert.That(sim.IsValidPosition(shark, 350f, -100f, Side.Enemy), Is.True,
+                "outside custom ellipse is fine");
+
+            // A player unit heading through the custom centre steers around it.
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", 100f, 150f, -1, out _), Is.True);
+            sim.EnemyElixir = 0f; sim.PlayerElixir = 0f;
+            var unit = Find(sim, "trained_shark", Side.Player);
+            bool crossed = false;
+            for (int i = 0; i < 60 * 12 && unit.Hp > 0f; i++)
+            {
+                sim.Tick();
+                float ex = (unit.X - bal.IslandCollideCx) / bal.IslandCollideRx;
+                float ez = (unit.Z - bal.IslandCollideCz) / bal.IslandCollideRz;
+                Assert.That(ex * ex + ez * ez, Is.GreaterThanOrEqualTo(0.999f),
+                    $"tick {i}: inside custom island ellipse at ({unit.X:F1},{unit.Z:F1})");
+                if (unit.Z < -220f) { crossed = true; break; }
+            }
+            Assert.That(crossed, Is.True, "unit rounds the custom ellipse and crosses");
         }
 
         [Test] public void Deploy_NoNonIslandTroopsOnMiddleIsland()

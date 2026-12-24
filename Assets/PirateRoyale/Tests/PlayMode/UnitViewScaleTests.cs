@@ -155,6 +155,36 @@ namespace PirateRoyale.PlayTests
             }
         }
 
+        /// <summary>Manually selected island collision: a scene object assigned
+        /// to ArenaView.islandCollideArea overrides the balance ellipse at
+        /// match start (scale = diameter metres, position = centre).</summary>
+        [UnityTest]
+        public IEnumerator IslandCollideArea_SceneObjectOverridesBalance()
+        {
+            yield return SceneManager.LoadSceneAsync("Main");
+            yield return null; yield return null;
+
+            var gm = Object.FindObjectOfType<GameManager>();
+            Assert.That(gm, Is.Not.Null);
+            var bc = gm.Controller;
+
+            var areaGo = new GameObject("IslandCollideArea");
+            areaGo.transform.position = new Vector3(1f, 0f, -0.5f);
+            areaGo.transform.localScale = new Vector3(4f, 1f, 2f);
+            bc.Arena.islandCollideArea = areaGo.transform;
+
+            gm.StartBattle(MatchMode.Standard);
+            yield return null; yield return null;
+
+            Assert.That(bc.Sim.Bal.IslandCollideRx, Is.EqualTo(200f).Within(0.01f), "scale.x 4m -> rx 200 html");
+            Assert.That(bc.Sim.Bal.IslandCollideRz, Is.EqualTo(100f).Within(0.01f), "scale.z 2m -> rz 100 html");
+            Assert.That(bc.Sim.Bal.IslandCollideCx, Is.EqualTo(100f).Within(0.01f), "centre x from position");
+            Assert.That(bc.Sim.Bal.IslandCollideCz, Is.EqualTo(50f).Within(0.01f), "centre z from position (html flip)");
+
+            bc.ExitToHub();
+            Object.DestroyImmediate(areaGo);
+        }
+
         /// <summary>Invalid (locked pocket) deploy shows the "Deploy on
         /// valid zone!" toast and blinks the non-accessible area red ~2s.</summary>
         [UnityTest]

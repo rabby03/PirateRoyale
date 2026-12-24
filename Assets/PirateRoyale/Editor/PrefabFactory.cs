@@ -556,6 +556,45 @@ namespace PirateRoyale.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        /// <summary>Menu PirateRoyale/Build Island Collide Area — creates (or
+        /// reuses) an "IslandCollideArea" empty under Arena and assigns it to
+        /// ArenaView.islandCollideArea. Move/scale it in the Scene view to
+        /// manually select the middle-island collision ellipse: position =
+        /// centre, scale = diameter in metres (default 2.42 x 1.34 matches
+        /// BalanceConfig islandCollideRx/Rz 121/67). Troops steer around it,
+        /// are pushed out of it, and cannot be placed on it. Re-running keeps
+        /// your adjustments (only reassigns if missing).</summary>
+        [MenuItem("PirateRoyale/Build Island Collide Area")]
+        public static void BuildIslandCollideArea()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PirateRoyale/Scenes/Main.unity");
+            var arena = Object.FindObjectOfType<ArenaView>();
+            if (arena == null)
+            {
+                Debug.LogError("[PirateRoyale] Build Island Collide Area: no ArenaView in Main.unity.");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
+            var t = arena.transform.Find("IslandCollideArea");
+            if (t == null)
+            {
+                var go = new GameObject("IslandCollideArea");
+                go.transform.SetParent(arena.transform, false);
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localScale = new Vector3(2.42f, 1f, 1.34f);
+                t = go.transform;
+            }
+
+            arena.islandCollideArea = t;
+            EditorUtility.SetDirty(arena);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[PirateRoyale] IslandCollideArea ready under Arena (position = centre, scale = diameter in metres); assigned to ArenaView.islandCollideArea. Select the Arena object in the Scene view to see the collision ellipse gizmo.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         public static void BuildFxPrefabs()
         {
             // Projectile

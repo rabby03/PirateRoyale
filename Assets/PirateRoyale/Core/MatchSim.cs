@@ -254,17 +254,38 @@ namespace PirateRoyale.Core
 
             // No (non-island) troops on the middle island: only island
             // buildings may be placed there; water/air units must deploy
-            // in the water/air around it.
+            // in the water/air around it (inside the island collide ellipse).
             if (def.Terrain != Terrain.Island)
             {
-                float ivx = x / Bal.IslandDeployRx, ivz = z / Bal.IslandDeployRz;
-                if ((float)Math.Sqrt(ivx * ivx + ivz * ivz) <= Bal.IslandDeployRadius) return false;
+                float ivx = (x - Bal.IslandCollideCx) / Bal.IslandCollideRx;
+                float ivz = (z - Bal.IslandCollideCz) / Bal.IslandCollideRz;
+                if (ivx * ivx + ivz * ivz <= 1f) return false;
             }
 
             if (def.Terrain == Terrain.Island)
             {
                 float v = (x / Bal.IslandDeployRx) * (x / Bal.IslandDeployRx) + (z / Bal.IslandDeployRz) * (z / Bal.IslandDeployRz);
-                return Math.Sqrt(v) <= Bal.IslandDeployRadius;
+                if (Math.Sqrt(v) > Bal.IslandDeployRadius) return false;
+            }
+
+            // No deployment over existing troops/ships: every unit this card
+            // would spawn (centre + group offsets, clamped as in SpawnUnits)
+            // must be clear of every living entity's body radius.
+            int count = Math.Max(1, def.Count);
+            float candR = PlacementRadius(def);
+            for (int i = 0; i < count; i++)
+            {
+                float ox = count > 1 ? (i - (count - 1) / 2f) * Bal.GroupOffsetX : 0f;
+                float oz = count > 1 ? (i % 2 == 0 ? -Bal.GroupOffsetAltZ : Bal.GroupOffsetAltZ) : 0f;
+                float cx = Clamp(x + ox, -Bal.DeployBoundX, Bal.DeployBoundX);
+                float cz = Clamp(z + oz, -Bal.DeployBoundZ, Bal.DeployBoundZ);
+                foreach (var e in Entities)
+                {
+                    if (e.Hp <= 0f) continue;
+                    float rr = candR + EntityPlaceRadius(e);
+                    float dx = e.X - cx, dz = e.Z - cz;
+                    if (dx * dx + dz * dz < rr * rr) return false;
+                }
             }
             return true;
         }
@@ -342,9 +363,9 @@ namespace PirateRoyale.Core
 
                 // Spawned-on-island units are exempt from the island push-out.
                 {
-                    float hx = Bal.IslandDeployRx * Bal.IslandHardFactor;
-                    float hz = Bal.IslandDeployRz * Bal.IslandHardFactor;
-                    e.InsideIsland = (e.X / hx) * (e.X / hx) + (e.Z / hz) * (e.Z / hz) < 1f;
+                    float exx = (e.X - Bal.IslandCollideCx) / Bal.IslandCollideRx;
+                    float ezz = (e.Z - Bal.IslandCollideCz) / Bal.IslandCollideRz;
+                    e.InsideIsland = exx * exx + ezz * ezz < 1f;
                 }
                 Entities.Add(e);
                 Emit(SimEventType.Spawn, side, e.Id, def.Id, e.X, e.Z);
@@ -484,6 +505,7 @@ namespace PirateRoyale.Core
             if (Over) return;
 
             UpdateEntities(dt);
+            SeparateUnits();
             HandleDeaths();
             if (Over) return;
             UpdateProjectiles(dt);
@@ -601,12 +623,13 @@ namespace PirateRoyale.Core
                     // flip-flop, which made obstructed ships flicker).
                     if (AvoidsIsland(e, target))
                     {
-                        float avx = Bal.IslandDeployRx + Bal.IslandAvoidMargin;
-                        float avz = Bal.IslandDeployRz + Bal.IslandAvoidMargin;
-                        float ex = e.X / avx, ez = e.Z / avz;
+                        float avx = Bal.IslandCollideRx + Bal.IslandAvoidMargin;
+                        float avz = Bal.IslandCollideRz + Bal.IslandAvoidMargin;
+                        float relX = e.X - Bal.IslandCollideCx, relZ = e.Z - Bal.IslandCollideCz;
+                        float ex = relX / avx, ez = relZ / avz;
                         if (ex * ex + ez * ez < 1f)
                         {
-                            float gx = e.X / (avx * avx), gz = e.Z / (avz * avz);
+                            float gx = relX / (avx * avx), gz = relZ / (avz * avz);
                             float gl = (float)Math.Sqrt(gx * gx + gz * gz);
                             if (gl < 0.000001f) { gx = -mz; gz = mx; gl = 1f; }
                             float nx = gx / gl, nz = gz / gl;       // outward
@@ -615,9 +638,7 @@ namespace PirateRoyale.Core
                                 e.IslandSide = tx * mx + tz * mz < 0f ? (sbyte)-1 : (sbyte)1;
                             tx *= e.IslandSide; tz *= e.IslandSide;
 
-                            float hx = Bal.IslandDeployRx * Bal.IslandHardFactor;
-                            float hz = Bal.IslandDeployRz * Bal.IslandHardFactor;
-                            float hvx = e.X / hx, hvz = e.Z / hz;
+                            float hvx = relX / Bal.IslandCollideRx, hvz = relZ / Bal.IslandCollideRz;
                             float vh = hvx * hvx + hvz * hvz;
                             float w = Math.Max(0f, Math.Min(1f, (1.25f - vh) / 0.45f));
                             w = w * w * (3f - 2f * w); // smoothstep
@@ -650,14 +671,14 @@ namespace PirateRoyale.Core
                 // Units spawned inside keep fighting there (InsideIsland).
                 if (!e.IsShip && AvoidsIsland(e, target))
                 {
-                    float hx = Bal.IslandDeployRx * Bal.IslandHardFactor;
-                    float hz = Bal.IslandDeployRz * Bal.IslandHardFactor;
-                    float ex = e.X / hx, ez = e.Z / hz;
+                    float relX = e.X - Bal.IslandCollideCx, relZ = e.Z - Bal.IslandCollideCz;
+                    float ex = relX / Bal.IslandCollideRx, ez = relZ / Bal.IslandCollideRz;
                     float v = ex * ex + ez * ez;
                     if (v < 1f && !e.InsideIsland && v > 0.000001f)
                     {
                         float f = 1f / (float)Math.Sqrt(v);
-                        e.X *= f; e.Z *= f;
+                        e.X = Bal.IslandCollideCx + relX * f;
+                        e.Z = Bal.IslandCollideCz + relZ * f;
                         v = 1f;
                     }
                     e.InsideIsland = v < 1f;
@@ -795,6 +816,89 @@ namespace PirateRoyale.Core
                 }
                 if (s.Life <= 0f || Math.Abs(s.Z) > Bal.TidalRemovalZ) Waves.RemoveAt(i);
             }
+        }
+
+        // Body radii for unit-unit collision and placement overlap. Kept
+        // below melee ranges so units can still reach attack distance;
+        // arena ships (IsShip) are towers measured by range from their
+        // centre and are excluded from separation.
+        private static float BodyRadius(Entity e) =>
+            e.Role == UnitRole.Ship ? 22f :
+            e.Role == UnitRole.Building ? 20f : 14f;
+
+        private static float PlacementRadius(CardData def) =>
+            def.Role == UnitRole.Ship ? 22f :
+            def.Role == UnitRole.Building ? 20f : 14f;
+
+        private static float EntityPlaceRadius(Entity e) =>
+            e.IsShip ? (e.Role == UnitRole.King ? 60f : 45f) : BodyRadius(e);
+
+        private static float BodyMass(Entity e) =>
+            e.Role == UnitRole.Building ? float.PositiveInfinity :
+            e.Role == UnitRole.Ship ? 3f : 1f;
+
+        /// <summary>Physics-style positional separation: overlapping units
+        /// (troops and deployed ships alike) are pushed apart along their
+        /// connecting axis by mass share, so nothing passes through another
+        /// unit. Air units only collide with air units. A separation step
+        /// that would push a unit into the island from outside is cancelled
+        /// for that unit (island push-out owns that boundary).</summary>
+        private void SeparateUnits()
+        {
+            var ents = Entities;
+            for (int i = 0; i < ents.Count; i++)
+            {
+                var a = ents[i];
+                if (a.IsShip || a.Hp <= 0f) continue;
+                bool aAir = a.TerrainType == Terrain.Air;
+
+                for (int j = i + 1; j < ents.Count; j++)
+                {
+                    var b = ents[j];
+                    if (b.IsShip || b.Hp <= 0f) continue;
+                    if (aAir != (b.TerrainType == Terrain.Air)) continue;
+
+                    float dx = b.X - a.X, dz = b.Z - a.Z;
+                    float rr = BodyRadius(a) + BodyRadius(b);
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 >= rr * rr) continue;
+
+                    float dist = (float)Math.Sqrt(d2);
+                    float ux, uz;
+                    if (dist > 0.0001f) { ux = dx / dist; uz = dz / dist; }
+                    else { ux = 1f; uz = 0f; dist = 0f; }
+
+                    float overlap = rr - dist;
+                    float ma = BodyMass(a), mb = BodyMass(b);
+                    float ia = float.IsPositiveInfinity(ma) ? 0f : 1f / ma;
+                    float ib = float.IsPositiveInfinity(mb) ? 0f : 1f / mb;
+                    float sum = ia + ib;
+                    if (sum <= 0f) continue;
+
+                    TrySeparatePush(a, -ux * overlap * ia / sum, -uz * overlap * ia / sum);
+                    TrySeparatePush(b, ux * overlap * ib / sum, uz * overlap * ib / sum);
+                }
+            }
+        }
+
+        private void TrySeparatePush(Entity e, float pushX, float pushZ)
+        {
+            float nx = e.X + pushX, nz = e.Z + pushZ;
+
+            // Don't let separation shove a unit into the island from outside.
+            if (e.TerrainType != Terrain.Island)
+            {
+                float ox = (e.X - Bal.IslandCollideCx) / Bal.IslandCollideRx;
+                float oz = (e.Z - Bal.IslandCollideCz) / Bal.IslandCollideRz;
+                if (ox * ox + oz * oz >= 1f)
+                {
+                    float ex = (nx - Bal.IslandCollideCx) / Bal.IslandCollideRx;
+                    float ez = (nz - Bal.IslandCollideCz) / Bal.IslandCollideRz;
+                    if (ex * ex + ez * ez < 1f) return;
+                }
+            }
+
+            e.X = nx; e.Z = nz;
         }
 
         public static float Dist(float ax, float az, float bx, float bz)

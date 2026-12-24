@@ -182,7 +182,7 @@ namespace PirateRoyale.View
                 (uint)UnityEngine.Random.Range(1, int.MaxValue);
 
             Sim = new MatchSim(
-                Balance,
+                ApplyIslandCollideSelection(),
                 deck,
                 null,
                 seed,
@@ -994,6 +994,38 @@ namespace PirateRoyale.View
             return true;
         }
 
+        /// <summary>Resolves the effective island collision ellipse for this
+        /// match: BalanceConfig values by default, overridden by the scene
+        /// object assigned to ArenaView.islandCollideArea when set (its
+        /// world scale = ellipse diameter in metres, its position = centre).
+        /// Also feeds ArenaView's editor gizmo. Returns the balance to use.</summary>
+        private BalanceData ApplyIslandCollideSelection()
+        {
+            var bal = Balance;
+
+            // Start from the config values each match (undoes any previous
+            // scene override on the cached balance instance).
+            if (BalanceConfigAsset != null)
+            {
+                bal.IslandCollideCx = BalanceConfigAsset.islandCollideCx;
+                bal.IslandCollideCz = BalanceConfigAsset.islandCollideCz;
+                bal.IslandCollideRx = BalanceConfigAsset.islandCollideRx;
+                bal.IslandCollideRz = BalanceConfigAsset.islandCollideRz;
+            }
+
+            if (Arena != null && Arena.islandCollideArea != null)
+            {
+                var t = Arena.islandCollideArea;
+                bal.IslandCollideRx = Mathf.Abs(t.lossyScale.x) * 50f;
+                bal.IslandCollideRz = Mathf.Abs(t.lossyScale.z) * 50f;
+                bal.IslandCollideCx = t.position.x * 100f;
+                bal.IslandCollideCz = -t.position.z * 100f;
+            }
+
+            Arena?.SetIslandCollideForGizmo(bal);
+            return bal;
+        }
+
         /// <summary>Marks the player's locked (non-accessible) deployment
         /// pockets — enemy-side lanes whose flank ship/gunboat is still
         /// alive — with the 2-second transparent-red blink.</summary>
@@ -1006,14 +1038,14 @@ namespace PirateRoyale.View
 
             // Attempt was on the middle island (where no non-island troop may
             // be placed): blink the island itself.
-            float ivx = attemptX / bal.IslandDeployRx, ivz = attemptZ / bal.IslandDeployRz;
-            if ((float)System.Math.Sqrt(ivx * ivx + ivz * ivz) <= bal.IslandDeployRadius)
+            float ivx = (attemptX - bal.IslandCollideCx) / bal.IslandCollideRx;
+            float ivz = (attemptZ - bal.IslandCollideCz) / bal.IslandCollideRz;
+            if (ivx * ivx + ivz * ivz <= 1f)
             {
                 Arena.ShowLockedAreaBlink(new System.Collections.Generic.List<Vector4>
                 {
-                    new Vector4(0f, 0f,
-                        bal.IslandDeployRx * 2f * bal.IslandDeployRadius,
-                        bal.IslandDeployRz * 2f * bal.IslandDeployRadius)
+                    new Vector4(bal.IslandCollideCx, bal.IslandCollideCz,
+                        bal.IslandCollideRx * 2f, bal.IslandCollideRz * 2f)
                 });
                 return;
             }

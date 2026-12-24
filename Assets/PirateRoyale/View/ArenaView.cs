@@ -35,6 +35,48 @@ namespace PirateRoyale.View
         public GameObject ringFxPrefab;
         [Tooltip("Generate side mountains/trees/bushes procedurally at runtime (DecorateSides). Turn OFF after running PirateRoyale > Build Editable Side Decor, which bakes them into the scene as editable objects under Arena/SideDecor.")]
         public bool generateSideDecor = true;
+        [Tooltip("Optional manually-selected middle-island collision area: assign any scene object (e.g. the IslandCollideArea empty from PirateRoyale > Build Island Collide Area). Its world position = ellipse centre, its world scale = ellipse diameter in metres. When assigned, troops steer/stay out of it and cannot be placed on it (overrides BalanceConfig islandCollide* at match start). Leave empty to use the BalanceConfig values.")]
+        public Transform islandCollideArea;
+
+        // Effective collide ellipse (HTML units) for the editor gizmo,
+        // refreshed from the active balance at match start.
+        private float _gizmoCx, _gizmoCz, _gizmoRx = 121f, _gizmoRz = 67f, _gizmoMargin = 18f;
+
+        public void SetIslandCollideForGizmo(BalanceData bal)
+        {
+            if (bal == null) return;
+            _gizmoCx = bal.IslandCollideCx;
+            _gizmoCz = bal.IslandCollideCz;
+            _gizmoRx = bal.IslandCollideRx;
+            _gizmoRz = bal.IslandCollideRz;
+            _gizmoMargin = bal.IslandAvoidMargin;
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            // Cyan = hard collision ellipse, pale cyan = steering ellipse.
+            DrawEllipseGizmo(_gizmoCx, _gizmoCz, _gizmoRx, _gizmoRz, new Color(0f, 0.9f, 1f, 0.9f));
+            DrawEllipseGizmo(_gizmoCx, _gizmoCz,
+                _gizmoRx + _gizmoMargin, _gizmoRz + _gizmoMargin,
+                new Color(0f, 0.9f, 1f, 0.3f));
+        }
+
+        private void DrawEllipseGizmo(float cxHtml, float czHtml, float rxHtml, float rzHtml, Color color)
+        {
+            var centre = ToUnity(cxHtml, czHtml);
+            centre.y = 0.12f;
+            float rx = rxHtml * 0.01f, rz = rzHtml * 0.01f;
+            Gizmos.color = color;
+            const int seg = 48;
+            Vector3 prev = centre + new Vector3(rx, 0f, 0f);
+            for (int i = 1; i <= seg; i++)
+            {
+                float a = i / (float)seg * Mathf.PI * 2f;
+                var p = centre + new Vector3(Mathf.Cos(a) * rx, 0f, Mathf.Sin(a) * rz);
+                Gizmos.DrawLine(prev, p);
+                prev = p;
+            }
+        }
 
         private readonly List<Transform> _bands = new List<Transform>();
         private readonly List<GameObject> _projPool = new List<GameObject>();

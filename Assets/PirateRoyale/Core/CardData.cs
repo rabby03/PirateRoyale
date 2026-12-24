@@ -63,11 +63,16 @@ namespace PirateRoyale.Core
         public float AiFirstThinkDelay = 2f, AiThinkSailor = 3.3f, AiThinkCorsair = 2.5f, AiThinkAdmiral = 1.8f;
         public float PlayerDeployMinZ = 0f, EnemyDeployMaxZ = 0f;
         public float IslandDeployRx = 105f, IslandDeployRz = 58f, IslandDeployRadius = 1.05f;
-        // Troop pathing around the middle island: steering deflects inside
-        // deploy-radii + margin, and units are pushed out of deploy-radii *
-        // hard factor (kept inside the beacon capture ring so Beacon Siege
-        // units can still crowd the island edge).
-        public float IslandAvoidMargin = 18f, IslandHardFactor = 1.15f;
+        // Middle-island collision ellipse (centre + radii, HTML units),
+        // manually selectable: set here/BalanceConfig, or override in the
+        // scene with ArenaView.islandCollideArea (applied at match start).
+        // Troop steering deflects inside radii + margin; units are pushed
+        // out of the collide ellipse (kept inside the beacon capture ring
+        // by default so Beacon Siege units can still crowd the island edge);
+        // non-island troops cannot be placed inside it.
+        public float IslandCollideCx = 0f, IslandCollideCz = 0f;
+        public float IslandCollideRx = 121f, IslandCollideRz = 67f;
+        public float IslandAvoidMargin = 18f;
         public float DeployBoundX = 400f, DeployBoundZ = 480f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
         public float FirstAttackDelay = 0.35f, LevelScalePerLevel = 0.1f;
         public float ProjectileSpeed = 460f, ProjectileHitSlack = 14f, DefaultProjectileSplash = 32f;
@@ -119,7 +124,9 @@ namespace PirateRoyale.Core
             b.AiThinkSailor = c.aiThinkSailor; b.AiThinkCorsair = c.aiThinkCorsair; b.AiThinkAdmiral = c.aiThinkAdmiral;
             b.PlayerDeployMinZ = c.playerDeployMinZ; b.EnemyDeployMaxZ = c.enemyDeployMaxZ;
             b.IslandDeployRx = c.islandDeployRx; b.IslandDeployRz = c.islandDeployRz; b.IslandDeployRadius = c.islandDeployRadius;
-            b.IslandAvoidMargin = c.islandAvoidMargin; b.IslandHardFactor = c.islandHardFactor;
+            b.IslandCollideCx = c.islandCollideCx; b.IslandCollideCz = c.islandCollideCz;
+            b.IslandCollideRx = c.islandCollideRx; b.IslandCollideRz = c.islandCollideRz;
+            b.IslandAvoidMargin = c.islandAvoidMargin;
             b.DeployBoundX = c.deployBoundX; b.DeployBoundZ = c.deployBoundZ; b.GroupOffsetX = c.groupOffsetX; b.GroupOffsetAltZ = c.groupOffsetAltZ;
             b.FirstAttackDelay = c.firstAttackDelay; b.LevelScalePerLevel = c.levelScalePerLevel;
             b.ProjectileSpeed = c.projectileSpeed; b.ProjectileHitSlack = c.projectileHitSlack; b.DefaultProjectileSplash = c.defaultProjectileSplash;

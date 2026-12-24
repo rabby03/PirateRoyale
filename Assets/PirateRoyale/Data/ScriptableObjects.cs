@@ -88,9 +88,12 @@ namespace PirateRoyale.Data
         public float islandDeployRx = 105f;
         public float islandDeployRz = 58f;
         public float islandDeployRadius = 1.05f;
-        [Tooltip("Troops steer around the middle island inside deploy-radii + this margin, and are pushed out of deploy-radii * hardFactor.")]
+        [Header("Middle Island Collision (manually selectable)")]
+        [Tooltip("Collision ellipse centre (HTML units, island at 0,0) and radii. Overridden at match start by ArenaView.islandCollideArea when assigned in the scene (its scale = diameter in metres, position = centre).")]
+        public float islandCollideCx = 0f, islandCollideCz = 0f;
+        public float islandCollideRx = 121f, islandCollideRz = 67f;
+        [Tooltip("Troops steer around the island inside collide-radii + this margin.")]
         public float islandAvoidMargin = 18f;
-        public float islandHardFactor = 1.15f;
         public float deployBoundX = 400f;
         public float deployBoundZ = 480f;
         public float groupOffsetX = 34f;

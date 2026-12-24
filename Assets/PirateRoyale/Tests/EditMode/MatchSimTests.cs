@@ -243,10 +243,27 @@ namespace PirateRoyale.Tests
             Assert.That(sim.BeaconProg, Is.LessThanOrEqualTo(100f));
         }
 
+        [Test] public void ArenaKings_CloserTogetherThanBefore()
+        {
+            var bal = BalanceData.Default;
+            var sim = NewSim(bal);
+            var playerKing = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Player);
+            var enemyKing = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy);
+            float gap = playerKing.Z - enemyKing.Z;
+            Assert.That(gap, Is.EqualTo(2f * bal.KingZ).Within(0.01f), "kings symmetric about centre");
+            Assert.That(gap, Is.LessThan(1080f), "gap reduced from the old 1080 (kingZ 540)");
+            Assert.That(gap, Is.GreaterThan(2f * bal.PlayerKingRange), "kings still out of each other's firing range at spawn");
+            // Dependent lines keep their offsets from the king line.
+            Assert.That(bal.GoalZEnemy, Is.EqualTo(bal.KingZ - 20f).Within(0.01f), "units walk to just short of the enemy king line");
+            Assert.That(Math.Abs(bal.FlankZ - bal.KingZ), Is.EqualTo(85f).Within(0.01f), "legacy flank ships stay 85 forward of the king line");
+            Assert.That(bal.DeployBoundZ, Is.LessThan(bal.KingZ + 120f), "deploy clamp tightened with the arena");
+        }
+
         [Test] public void Sideboats_BesideKingWhenEnabled()
         {
             var bal = BalanceData.Default;
             Assert.That(bal.UseSideboatsAsFlanks, Is.True, "sideboats are the default option");
+            Assert.That(bal.SideboatOffsetX, Is.GreaterThan(200f), "gunboats sit wider of the king than the old 180");
             var sim = NewSim(bal);
             foreach (var side in new[] { Side.Player, Side.Enemy })
             {

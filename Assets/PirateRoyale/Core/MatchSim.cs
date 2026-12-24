@@ -302,7 +302,7 @@ namespace PirateRoyale.Core
             {
                 Waves.Add(new WaveSpell
                 {
-                    Side = side, Z = side == Side.Player ? 420f : -420f, Dir = side == Side.Player ? -1f : 1f,
+                    Side = side, Z = side == Side.Player ? Bal.KingZ - 120f : -(Bal.KingZ - 120f), Dir = side == Side.Player ? -1f : 1f,
                     Dmg = dmg, Kb = def.Kb > 0f ? def.Kb : 65f, Slow = def.Slow > 0f ? def.Slow : 0.45f,
                     Speed = Bal.TidalSpeed, Life = Bal.FixTidalWaveFullArena ? Bal.TidalLifeFullArena : Bal.TidalLifeOriginal
                 });

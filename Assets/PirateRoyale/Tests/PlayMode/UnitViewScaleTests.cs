@@ -1,0 +1,230 @@
+using System.Collections;
+using NUnit.Framework;
+using PirateRoyale.Core;
+using TMPro;
+using UnityEngine.TestTools;
+using PirateRoyale.Data;
+using PirateRoyale.View;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using Terrain = PirateRoyale.Data.Terrain;
+
+namespace PirateRoyale.PlayTests
+{
+    /// <summary>Ship-visual-scale bookkeeping across Bind / pooled reuse:
+    /// ships get ShipVisualScale folded into the captured base scale, troops
+    /// don't, and re-binding must never compound the factor. (PlayMode
+    /// because Bind destroys colliders, which EditMode tests flag.)</summary>
+    public class UnitViewScaleTests
+    {
+        private static Entity King(Side side) => new Entity
+        {
+            Id = 1, CardId = "king_ship", Side = side, Role = UnitRole.King,
+            TerrainType = Terrain.Water, IsShip = true,
+            Hp = 100f, MaxHp = 100f, Z = side == Side.Player ? 420f : -420f,
+        };
+
+        private static Entity Troop() => new Entity
+        {
+            Id = 2, CardId = "trained_shark", Side = Side.Player, Role = UnitRole.Melee,
+            TerrainType = Terrain.Water, IsShip = false, Hp = 100f, MaxHp = 100f, Z = 420f,
+        };
+
+        [Test] public void Bind_ShipScaledTroopNot_AndPooledReuseDoesNotCompound()
+        {
+            var go = new GameObject("ScaleTestView");
+            var camGo = new GameObject("ScaleTestCam");
+            try
+            {
+                var view = go.AddComponent<UnitView>();
+                go.transform.localScale = Vector3.one * 2f; // raw prefab scale
+                var cam = camGo.AddComponent<Camera>();
+                camGo.transform.position = new Vector3(0f, 13f, -11.5f); // tilt pose
+                camGo.transform.LookAt(Vector3.zero);
+
+                // King (enemy side): raw x ShipVisualScale.
+                var king = King(Side.Enemy);
+                view.Bind(king, null, "king_ship");
+                Assert.That(view.BaseScale.x,
+                    Is.EqualTo(2f * UnitView.ShipVisualScale).Within(1e-5f),
+                    "ship base scale includes the ship visual factor");
+                Assert.That(go.transform.localScale.x,
+                    Is.EqualTo(view.BaseScale.x).Within(1e-5f),
+                    "root scale reset to base on bind (depth comp cleared)");
+
+                // Sync from the tilt camera applies enemy depth comp
+                // (smoothed, so loop until it converges).
+                for (int i = 0; i < 300; i++) view.Sync(king, 0f, cam);
+                Assert.That(go.transform.localScale.x,
+                    Is.EqualTo(view.BaseScale.x * UnitView.DepthCompensation(
+                        camGo.transform.position, new Vector3(0f, 0f, 4.2f))).Within(0.01f),
+                    "sync scales root by base x depth compensation");
+
+                // Pooled reuse for another ship: factor must not compound.
+                view.Bind(King(Side.Enemy), null, "king_ship");
+                Assert.That(view.BaseScale.x,
+                    Is.EqualTo(2f * UnitView.ShipVisualScale).Within(1e-4f),
+                    "rebinding a ship recovers the same base scale");
+
+                // Reuse for a troop: no ship factor.
+                view.Bind(Troop(), CardDatabase.Get("trained_shark"), "trained_shark");
+                Assert.That(view.BaseScale.x, Is.EqualTo(2f).Within(1e-4f),
+                    "troop base scale is the raw prefab scale");
+            }
+            finally
+            {
+                Object.DestroyImmediate(camGo);
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        // UnityTest: label-less TMP defers glyph generation to the next
+        // rendered frame, so yield before asserting generated glyphs.
+        [UnityTest]
+        public IEnumerator Bind_HpTextOnBar_BlackWhiteOutlineSameHeightAsBar()
+        {
+            var go = new GameObject("HpBarTestView");
+            var camGo = new GameObject("HpBarTestCam");
+            try
+            {
+                // Model renderer outside the bar group (bounds drive the anchor).
+                var model = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                model.name = "Model";
+                model.transform.SetParent(go.transform, false);
+
+                var view = go.AddComponent<UnitView>();
+                var cam = camGo.AddComponent<Camera>();
+                camGo.transform.position = new Vector3(0f, 13f, -11.5f);
+                camGo.transform.LookAt(Vector3.zero);
+
+                var king = King(Side.Player);
+                king.Hp = 100f; king.MaxHp = 100f;
+                view.Bind(king, null, "king_ship");
+                for (int i = 0; i < 5; i++) view.Sync(king, 0f, cam);
+                yield return null; yield return null;
+
+                var barGroup = go.transform.Find("BarGroup");
+                Assert.That(barGroup, Is.Not.Null, "health bar group built");
+                var hpGo = barGroup.Find("HpText");
+                Assert.That(hpGo, Is.Not.Null, "HP text sits on the health bar");
+                var tmp = hpGo.GetComponent<TextMeshPro>();
+                Assert.That(tmp, Is.Not.Null);
+                Assert.That(tmp.text, Is.EqualTo("100"), "shows current HP");
+                Assert.That(tmp.color.r + tmp.color.g + tmp.color.b, Is.LessThan(0.1f),
+                    "HP text fill is black");
+                Assert.That(tmp.outlineWidth, Is.GreaterThan(0f), "HP text has an outline");
+                Assert.That(tmp.outlineColor.r + tmp.outlineColor.g + tmp.outlineColor.b,
+                    Is.GreaterThan(2.5f), "HP text outline is white");
+                Assert.That(tmp.fontStyle & FontStyles.Bold, Is.Not.EqualTo(FontStyles.Normal),
+                    "HP text is bold");
+
+                // Actual glyph height (mesh bounds in world) matches the bar
+                // (Bg cube) height — this is what was ~7% before the fix.
+                float textWorldH = tmp.mesh.bounds.size.y * hpGo.lossyScale.y;
+                var bg = barGroup.Find("Bg");
+                Assert.That(bg, Is.Not.Null);
+                float barWorldH = bg.lossyScale.y; // unit cube scaled to bar height
+                Assert.That(textWorldH / barWorldH, Is.InRange(0.85f, 1.15f),
+                    "HP glyph height equals health bar height");
+
+                // HP text follows damage.
+                king.Hp = 37f;
+                view.Sync(king, 0f, cam);
+                yield return null;
+                Assert.That(tmp.text, Is.EqualTo("37"));
+
+                // Front-facing: TMP glyphs face local -Z, so under the bar's
+                // camera rotation -forward must point at the camera, +right
+                // must point screen-right, and glyphs must be generated.
+                var toCam = (camGo.transform.position - hpGo.position).normalized;
+                Assert.That(Vector3.Dot(-hpGo.forward, toCam), Is.GreaterThan(0.9f),
+                    "HP text glyphs face the camera");
+                Assert.That(Vector3.Dot(hpGo.right, camGo.transform.right), Is.GreaterThan(0.9f),
+                    "HP text reads left-to-right (not mirrored)");
+                Assert.That(tmp.textInfo, Is.Not.Null);
+                Assert.That(tmp.textInfo.characterCount, Is.GreaterThan(0),
+                    "HP text generated glyphs (font resolved)");
+            }
+            finally
+            {
+                Object.DestroyImmediate(camGo);
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        /// <summary>Regression: unit prefabs carry a baked BarGroup+Label.
+        /// Bind must rebuild THAT group (not create a second one), otherwise
+        /// Sync drives the baked group while HpText sits orphaned and
+        /// back-facing in the duplicate — invisible in the real game.</summary>
+        [Test] public void Bind_WithPrefabBakedBarGroup_HpTextOnActiveBarAndFacingCamera()
+        {
+            var go = new GameObject("BakedBarView");
+            var camGo = new GameObject("BakedBarCam");
+            try
+            {
+                // Simulate a built unit prefab: direct BarGroup with Bg/Fg + a Label.
+                var baked = new GameObject("BarGroup");
+                baked.transform.SetParent(go.transform, false);
+                foreach (var n in new[] { "Bg", "Fg" })
+                {
+                    var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    box.name = n;
+                    box.transform.SetParent(baked.transform, false);
+                }
+                var labelGo = new GameObject("Label");
+                labelGo.transform.SetParent(go.transform, false);
+                labelGo.AddComponent<TextMeshPro>();
+
+                var model = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                model.name = "Model";
+                model.transform.SetParent(go.transform, false);
+
+                var view = go.AddComponent<UnitView>();
+                var cam = camGo.AddComponent<Camera>();
+                camGo.transform.position = new Vector3(0f, 13f, -11.5f);
+                camGo.transform.LookAt(Vector3.zero);
+
+                var king = King(Side.Enemy);
+                view.Bind(king, null, "king_ship");
+                for (int i = 0; i < 5; i++) view.Sync(king, 0f, cam);
+
+                int barGroups = 0;
+                Transform activeBar = null, hpGo = null;
+                for (int i = 0; i < go.transform.childCount; i++)
+                {
+                    var child = go.transform.GetChild(i);
+                    if (child.name != "BarGroup") continue;
+                    barGroups++;
+                    var hp = child.Find("HpText");
+                    if (hp != null) { activeBar = child; hpGo = hp; }
+                }
+                Assert.That(barGroups, Is.EqualTo(1),
+                    "no duplicate BarGroup created alongside the baked one");
+                Assert.That(hpGo, Is.Not.Null, "HpText lives under the (single) bar group");
+                Assert.That(Quaternion.Angle(activeBar.rotation, camGo.transform.rotation),
+                    Is.LessThan(0.5f), "Sync billboards the bar group containing HpText");
+
+                var tmp = hpGo.GetComponent<TextMeshPro>();
+                Assert.That(tmp.text, Is.EqualTo("100"));
+                var toCam = (camGo.transform.position - hpGo.position).normalized;
+                Assert.That(Vector3.Dot(-hpGo.forward, toCam), Is.GreaterThan(0.9f),
+                    "HP text glyphs front-face the camera");
+                Assert.That(Vector3.Dot(hpGo.right, camGo.transform.right), Is.GreaterThan(0.9f),
+                    "HP text reads left-to-right (not mirrored)");
+                // In front of the fill from the viewer's side: closer to the
+                // camera than the Fg box centre.
+                var fg = activeBar.Find("Fg");
+                Assert.That(fg, Is.Not.Null);
+                Assert.That(
+                    Vector3.Distance(camGo.transform.position, hpGo.position),
+                    Is.LessThan(Vector3.Distance(camGo.transform.position, fg.position)),
+                    "HP text sits on the camera side of the fill");
+            }
+            finally
+            {
+                Object.DestroyImmediate(camGo);
+                Object.DestroyImmediate(go);
+            }
+        }
+    }
+}

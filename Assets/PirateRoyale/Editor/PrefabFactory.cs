@@ -426,7 +426,7 @@ namespace PirateRoyale.EditorTools
                 balance.useSideboatsAsFlanks = true;
                 balance.playerSideboatHp = 1100f; balance.playerSideboatDmg = 80f; balance.playerSideboatRange = 200f; balance.playerSideboatCd = 1.25f;
                 balance.enemySideboatHp = 1100f; balance.enemySideboatDmg = 75f; balance.enemySideboatRange = 200f; balance.enemySideboatCd = 1.3f;
-                balance.sideboatOffsetX = 180f; balance.sideboatForwardOffset = 15f;
+                balance.sideboatOffsetX = 215f; balance.sideboatForwardOffset = 15f;
                 EditorUtility.SetDirty(balance);
             }
 

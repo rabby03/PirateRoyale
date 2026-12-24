@@ -17,6 +17,11 @@ namespace PirateRoyale.View
         private static readonly Vector3 TopPos = new Vector3(0f, 18.5f, -0.6f);
         private static readonly Vector3 TopLook = new Vector3(0f, 0f, 0.2f);
 
+        // Vertical FOV per mode. Tilt was 60 (zoomed in a little to 55,
+        // ~11% larger on screen); lower = more zoom.
+        private const float TiltFov = 55f;
+        private const float TopFov = 52f;
+
         private void Awake()
         {
             if (Cam == null) Cam = GetComponent<Camera>();
@@ -28,10 +33,10 @@ namespace PirateRoyale.View
             TopMode = top;
             transform.position = top ? TopPos : TiltPos;
             transform.LookAt(top ? TopLook : TiltLook);
-            if (Cam != null) Cam.fieldOfView = top ? 52f : 60f;
+            if (Cam != null) Cam.fieldOfView = top ? TopFov : TiltFov;
             _fromPos = _toPos = transform.position;
             _lookFrom = _lookTo = top ? TopLook : TiltLook;
-            _fovFrom = _fovTo = Cam != null ? Cam.fieldOfView : 60f;
+            _fovFrom = _fovTo = Cam != null ? Cam.fieldOfView : TiltFov;
             _transT = 1f;
         }
 
@@ -41,7 +46,7 @@ namespace PirateRoyale.View
             TopMode = top;
             _fromPos = transform.position; _toPos = top ? TopPos : TiltPos;
             _lookFrom = CurrentLookTarget(); _lookTo = top ? TopLook : TiltLook;
-            _fovFrom = Cam != null ? Cam.fieldOfView : 60f; _fovTo = top ? 52f : 60f;
+            _fovFrom = Cam != null ? Cam.fieldOfView : TiltFov; _fovTo = top ? TopFov : TiltFov;
             _transT = 0f;
         }
 

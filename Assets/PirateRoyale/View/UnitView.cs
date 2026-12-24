@@ -23,6 +23,13 @@ namespace PirateRoyale.View
         private Transform _fg;
         private TextMeshPro _label;
 
+        /// <summary>HP number drawn on the health bar (child of the bar
+        /// group, so it inherits the camera-facing billboard rotation):
+        /// black fill, white outline, glyph height = bar height.</summary>
+        private TextMeshPro _hpText;
+        private string _hpShown = "";
+        private bool _hpStyled;
+
         private Vector3 _prevPos;
         private bool _hasPrev;
 
@@ -35,6 +42,30 @@ namespace PirateRoyale.View
         /// length holds whatever the root's scale (gunboat auto-fit, prefab
         /// visual scale, ...). Ships ignore any prefab-baked BarGroup.</summary>
         private float _barWorldWidth = 0.62f;
+
+        /// <summary>Extra visual scale applied to every ship hull (king,
+        /// flank/sideboats and deployed ship cards) so ships read a bit
+        /// larger; troops/buildings are unchanged.</summary>
+        public const float ShipVisualScale = 1.12f;
+
+        /// <summary>Ship factor included in the currently captured
+        /// <see cref="_baseScale"/> (1 for non-ships). Divided back out on
+        /// pooled reuse so re-binding never compounds the factor.</summary>
+        private float _appliedShipScale = 1f;
+
+        /// <summary>Root scale captured in Bind (prefab/template scale, incl.
+        /// sideboat auto-fit and <see cref="ShipVisualScale"/> for ships),
+        /// before any depth compensation is applied.</summary>
+        private Vector3 _baseScale = Vector3.one;
+        private bool _baseScaleCaptured;
+
+        /// <summary>Un-compensated root scale captured by the last Bind.</summary>
+        public Vector3 BaseScale => _baseScale;
+
+        /// <summary>Depth-compensation multiplier currently applied on top of
+        /// <see cref="_baseScale"/>. Divides back out in Bind so pooled views
+        /// don't accumulate scale drift across reuses.</summary>
+        private float _depthComp = 1f;
 
         private static Material s_barBgMat;
         private static Material s_barFgMat;
@@ -339,6 +370,13 @@ namespace PirateRoyale.View
 
             _barBuilt = true;
 
+            // Reuse a prefab-baked BarGroup when present: Collect (called
+            // after EnsureBar in Bind) finds the FIRST BarGroup child, so
+            // creating a second one would orphan the rebuilt bar (and the
+            // HP text) in a group Sync never rotates/scales.
+            if (_barGroup == null)
+                _barGroup = transform.Find("BarGroup");
+
             if (_barGroup == null)
             {
                 GameObject go = new GameObject("BarGroup");
@@ -375,6 +413,37 @@ namespace PirateRoyale.View
 
             _fg = foreground.transform;
             _fgFullW = _barWorldWidth - 0.055f;
+
+            // HP number centred on the bar, on the camera side of the fill.
+            // The bar group is billboarded with the camera's rotation, whose
+            // local +Z points AWAY from the viewer (into the scene), so the
+            // camera-facing side of the boxes is local -Z: Fg's front face
+            // towards the viewer is at z = 0.004 - 0.05/2 = -0.021, hence
+            // the text plane at z = -0.035.
+            // Sizing is deterministic (no auto-sizing): measured TMP glyph
+            // (digit) height = fontSize * 0.0737 local units, so with the
+            // text at scale 1 inside the bar group (bar-geometry units),
+            // fontSize = barHeight / 0.0737 makes glyphs exactly bar-height.
+            // (Auto-sizing against a rect proved unusable here: it maxed at
+            // fontSizeMax and rendered glyphs at ~7% of the bar height.)
+            float barHeight = _barWorldWidth * 0.16f;
+            var hpGo = new GameObject("HpText");
+            hpGo.transform.SetParent(_barGroup, false);
+            hpGo.transform.localPosition = new Vector3(0f, 0f, -0.035f);
+            _hpText = hpGo.AddComponent<TextMeshPro>();
+            _hpText.rectTransform.sizeDelta = new Vector2(_barWorldWidth * 1.2f, barHeight * 1.2f);
+            _hpText.alignment = TextAlignmentOptions.Center;
+            _hpText.verticalAlignment = VerticalAlignmentOptions.Middle;
+            _hpText.enableWordWrapping = false;
+            _hpText.overflowMode = TextOverflowModes.Overflow;
+            _hpText.enableAutoSizing = false;
+            _hpText.fontSize = barHeight / 0.0737f;
+            // Font/colour/outline are applied lazily in Sync (StyleHpText):
+            // battle instances are cloned from inactive templates, so at
+            // Bind time this TMP hasn't Awake-n yet and has no font
+            // material — setting outlineWidth here throws.
+            _hpStyled = false;
+            _hpShown = "";
 
             _barGroup.gameObject.SetActive(true);
         }
@@ -466,6 +535,29 @@ namespace PirateRoyale.View
         // HEALTH BAR POSITIONING
         // ----------------------------------------------------
 
+        /// <summary>Applies font + black fill + white outline to the HP text
+        /// exactly once, on first Sync — by then the view is active and the
+        /// TMP component has Awake-n (font material exists). Prefers the
+        /// prefab label's font asset when the unit has one.</summary>
+        private void StyleHpText()
+        {
+            _hpStyled = true;
+            if (_hpText == null)
+                return;
+
+            if (_label != null && _label.font != null)
+                _hpText.font = _label.font;
+            else if (_hpText.font == null)
+                _hpText.font = TMP_Settings.defaultFontAsset;
+
+            _hpText.color = Color.black;
+            _hpText.outlineWidth = 0.3f;
+            _hpText.outlineColor = Color.white;
+            // Bold via the SDF shader's faux-bold weight (no separate bold
+            // font face needed for this font asset).
+            _hpText.fontStyle = FontStyles.Bold;
+        }
+
         private void UpdateBarAnchor(Camera cam = null)
         {
             if (_barGroup == null)
@@ -483,9 +575,12 @@ namespace PirateRoyale.View
             // Constant world size for bar + label whatever the unit root scale
             // is (gunboat auto-fit, prefab visual scale): counter-scale by the
             // root's lossy scale so every bar keeps its class world length.
+            // The depth compensation (and ship visual scale) are NOT divided
+            // out: the bar should grow with the compensated hull so it keeps
+            // the same on-screen proportion (and apparent size) everywhere.
             Vector3 rootScale = transform.lossyScale;
             float avg = (Mathf.Abs(rootScale.x) + Mathf.Abs(rootScale.y) + Mathf.Abs(rootScale.z)) / 3f;
-            float inv = avg > 0.0001f ? 1f / avg : 1f;
+            float inv = avg > 0.0001f ? _depthComp * _appliedShipScale / avg : 1f;
             _barGroup.localScale = Vector3.one * inv;
 
             _barGroup.position = anchor;
@@ -494,6 +589,11 @@ namespace PirateRoyale.View
             // collapses to a thin blade from above). Rectangular bar, unlike
             // the removed grey capsule tube.
             _barGroup.rotation = cam != null ? cam.transform.rotation : Quaternion.identity;
+
+            // No per-text rotation needed: TMP glyphs face local -Z, which
+            // under the group's camera rotation points back at the viewer
+            // (and local +X stays screen-right), so the HP text inherits a
+            // correct billboard from the bar group.
         }
 
         // ----------------------------------------------------
@@ -502,7 +602,26 @@ namespace PirateRoyale.View
 
         private void Collect()
         {
-            _barGroup = transform.Find("BarGroup");
+            // Prefer the BarGroup that contains our HP text (in case a
+            // prefab/template carries a second baked BarGroup); Sync drives
+            // bar position/rotation/fill through this reference.
+            _barGroup = null;
+            Transform firstBarGroup = null;
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                var child = transform.GetChild(i);
+                if (child.name != "BarGroup")
+                    continue;
+                if (firstBarGroup == null)
+                    firstBarGroup = child;
+                if (child.Find("HpText") != null)
+                {
+                    _barGroup = child;
+                    break;
+                }
+            }
+            if (_barGroup == null)
+                _barGroup = firstBarGroup;
 
             if (_barGroup != null)
             {
@@ -512,7 +631,20 @@ namespace PirateRoyale.View
                     _fgFullW = Mathf.Abs(_fg.localScale.x);
             }
 
-            _label = GetComponentInChildren<TextMeshPro>(true);
+            // The HP text lives under the bar group; the (hidden, unused)
+            // prefab label is any other TMP in the hierarchy. Keep them
+            // distinct so Bind's label-hiding never hides the HP number.
+            _label = null;
+            _hpText = null;
+            foreach (var t in GetComponentsInChildren<TextMeshPro>(true))
+            {
+                if (t.gameObject.name == "HpText")
+                    _hpText = t;
+                else if (_label == null)
+                    _label = t;
+            }
+            // Font is applied in StyleHpText (first Sync, once this view is
+            // active); _label's font is preferred there when available.
 
             // No team ring disc under troops (ship rings are kept).
             if (!_isShipLike)
@@ -784,6 +916,26 @@ namespace PirateRoyale.View
             _isSinking = false;
             _sinkTimer = 0f;
 
+            // Recover the raw prefab/template scale: a pooled view still
+            // carries the last unit's depth compensation and ship factor,
+            // so divide both back out before capturing this bind's base
+            // scale. Fresh instances (comp == 1, ship factor == 1, not yet
+            // captured) capture their scale as-is (sideboat auto-fit is
+            // applied before Bind). Ships then get ShipVisualScale folded
+            // into the base scale; depth compensation multiplies on top.
+            if (_baseScaleCaptured)
+            {
+                float undo = _depthComp * _appliedShipScale;
+                if (undo > 0.0001f)
+                    transform.localScale /= undo;
+            }
+            _appliedShipScale =
+                entity.IsShip || entity.Role == UnitRole.Ship ? ShipVisualScale : 1f;
+            _baseScale = transform.localScale * _appliedShipScale;
+            transform.localScale = _baseScale;
+            _baseScaleCaptured = true;
+            _depthComp = 1f;
+
             _wakeTimer = 0f;
             _hasPrev = false;
             _hasDesiredYaw = false;
@@ -920,6 +1072,48 @@ namespace PirateRoyale.View
         }
 
         // ----------------------------------------------------
+        // DEPTH SIZE COMPENSATION (2.5D readability)
+        // ----------------------------------------------------
+
+        /// <summary>Scale multiplier that makes a unit at
+        /// <paramref name="groundPos"/> appear the same size on screen as
+        /// the same unit at the arena centre: apparent size is
+        /// scale/distance, so scaling by distance-to-camera relative to the
+        /// centre distance cancels perspective foreshortening. In the tilt
+        /// camera the far (enemy) side is scaled up and the near (player)
+        /// side down by matching amounts; in the near-top-down camera the
+        /// distances barely differ, so the factor stays ~1. Clamped so
+        /// extreme positions/camera moves can't blow units up or vanish them.</summary>
+        public static float DepthCompensation(Vector3 camPos, Vector3 groundPos)
+        {
+            float refDist = camPos.magnitude; // arena centre ground point = origin
+            if (refDist < 0.001f)
+                return 1f;
+
+            groundPos.y = 0f;
+            float dist = Vector3.Distance(camPos, groundPos);
+            return Mathf.Clamp(dist / refDist, 0.7f, 1.5f);
+        }
+
+        private void ApplyDepthCompensation(Vector3 position, Camera cam)
+        {
+            if (!_baseScaleCaptured)
+                return;
+
+            float target = cam != null
+                ? DepthCompensation(cam.transform.position, position)
+                : 1f;
+
+            // Smooth toward the target so crossing the arena (and camera
+            // toggle/shake jitter) scales gradually instead of popping.
+            float dt = Time.deltaTime;
+            float blend = dt > 0.0001f ? 1f - Mathf.Exp(-dt * 8f) : 1f;
+            _depthComp = Mathf.Lerp(_depthComp, target, blend);
+
+            transform.localScale = _baseScale * _depthComp;
+        }
+
+        // ----------------------------------------------------
         // SYNC
         // ----------------------------------------------------
 
@@ -958,6 +1152,12 @@ namespace PirateRoyale.View
                 (entity.IsShip ? 0.05f : 0f) + bob;
 
             transform.position = position;
+
+            // Equalise on-screen size across the arena in the perspective
+            // tilt camera (far/enemy units would otherwise read ~1.4x smaller
+            // than near/player ones). Hull shadows are children and follow;
+            // the health bar divides the compensation back out below.
+            ApplyDepthCompensation(position, cam);
 
             // ------------------------------------------------
             // PLANAR VELOCITY (shared by wakes + buoyancy surf terms)
@@ -1286,6 +1486,19 @@ namespace PirateRoyale.View
             if (_barGroup != null)
             {
                 UpdateBarAnchor(cam);
+
+                if (_hpText != null)
+                {
+                    if (!_hpStyled)
+                        StyleHpText();
+
+                    string hp = Mathf.CeilToInt(entity.Hp).ToString();
+                    if (hp != _hpShown)
+                    {
+                        _hpShown = hp;
+                        _hpText.text = hp;
+                    }
+                }
 
                 float percentage =
                     entity.MaxHp > 0f

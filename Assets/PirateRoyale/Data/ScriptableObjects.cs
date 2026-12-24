@@ -89,7 +89,7 @@ namespace PirateRoyale.Data
         public float islandDeployRz = 58f;
         public float islandDeployRadius = 1.05f;
         public float deployBoundX = 400f;
-        public float deployBoundZ = 600f;
+        public float deployBoundZ = 480f;
         public float groupOffsetX = 34f;
         public float groupOffsetAltZ = 12f;
         public float firstAttackDelay = 0.35f;
@@ -105,8 +105,8 @@ namespace PirateRoyale.Data
         public float burnDps = 24f;
         public float tankStunDamageFactor = 0.85f;
         public float healAuraRadius = 150f;
-        public float goalZPlayer = -520f;
-        public float goalZEnemy = 520f;
+        public float goalZPlayer = -400f;
+        public float goalZEnemy = 400f;
         public float laneX = 210f;
         public float aiLaneJitter = 35f;
         public float aiDeployZ = -240f;
@@ -118,7 +118,7 @@ namespace PirateRoyale.Data
         public float playerFlankHp = 1650f, playerFlankDmg = 105f, playerFlankRange = 215f, playerFlankCd = 1.35f;
         public float enemyKingHp = 2800f, enemyKingDmg = 140f, enemyKingRange = 245f, enemyKingCd = 1.3f;
         public float enemyFlankHp = 1650f, enemyFlankDmg = 100f, enemyFlankRange = 215f, enemyFlankCd = 1.4f;
-        public float flankX = 245f, flankZ = 455f, kingZ = 540f;
+        public float flankX = 245f, flankZ = 335f, kingZ = 420f;
 
         [Header("Sideboats beside the king (replaces the full flank ships when on)")]
         [Tooltip("On: each king gets two small sideboats lashed beside its hull instead of two full flank ships. Off: legacy full flank ships at flankX/flankZ.")]
@@ -126,7 +126,7 @@ namespace PirateRoyale.Data
         public float playerSideboatHp = 1100f, playerSideboatDmg = 80f, playerSideboatRange = 200f, playerSideboatCd = 1.25f;
         public float enemySideboatHp = 1100f, enemySideboatDmg = 75f, enemySideboatRange = 200f, enemySideboatCd = 1.3f;
         [Tooltip("HTML units sideways from the king centre, and how far toward the enemy from the king line.")]
-        public float sideboatOffsetX = 180f, sideboatForwardOffset = 15f;
+        public float sideboatOffsetX = 215f, sideboatForwardOffset = 15f;
 
         [Header("Beacon")]
         public float beaconProgressRate = 24f;

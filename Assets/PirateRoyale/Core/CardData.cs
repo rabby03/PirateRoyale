@@ -63,23 +63,23 @@ namespace PirateRoyale.Core
         public float AiFirstThinkDelay = 2f, AiThinkSailor = 3.3f, AiThinkCorsair = 2.5f, AiThinkAdmiral = 1.8f;
         public float PlayerDeployMinZ = -120f, EnemyDeployMaxZ = 120f;
         public float IslandDeployRx = 105f, IslandDeployRz = 58f, IslandDeployRadius = 1.05f;
-        public float DeployBoundX = 400f, DeployBoundZ = 600f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
+        public float DeployBoundX = 400f, DeployBoundZ = 480f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
         public float FirstAttackDelay = 0.35f, LevelScalePerLevel = 0.1f;
         public float ProjectileSpeed = 460f, ProjectileHitSlack = 14f, DefaultProjectileSplash = 32f;
         public float MeleeSplashFactor = 0.55f, SlowDuration = 2.2f, SlowSpeedFactor = 0.55f, BurnDps = 24f;
         public float TankStunDamageFactor = 0.85f, HealAuraRadius = 150f;
-        public float GoalZPlayer = -520f, GoalZEnemy = 520f, LaneX = 210f, AiLaneJitter = 35f;
+        public float GoalZPlayer = -400f, GoalZEnemy = 400f, LaneX = 210f, AiLaneJitter = 35f;
         public float AiDeployZ = -240f, AiIslandZ = 0f, AiSpellZ = 220f;
         public float PlayerKingHp = 2800f, PlayerKingDmg = 145f, PlayerKingRange = 245f, PlayerKingCd = 1.25f;
         public float PlayerFlankHp = 1650f, PlayerFlankDmg = 105f, PlayerFlankRange = 215f, PlayerFlankCd = 1.35f;
         public float EnemyKingHp = 2800f, EnemyKingDmg = 140f, EnemyKingRange = 245f, EnemyKingCd = 1.3f;
         public float EnemyFlankHp = 1650f, EnemyFlankDmg = 100f, EnemyFlankRange = 215f, EnemyFlankCd = 1.4f;
-        public float FlankX = 245f, FlankZ = 455f, KingZ = 540f;
+        public float FlankX = 245f, FlankZ = 335f, KingZ = 420f;
         // Sideboats beside the king (option replacing full flank ships)
         public bool UseSideboatsAsFlanks = true;
         public float PlayerSideboatHp = 1100f, PlayerSideboatDmg = 80f, PlayerSideboatRange = 200f, PlayerSideboatCd = 1.25f;
         public float EnemySideboatHp = 1100f, EnemySideboatDmg = 75f, EnemySideboatRange = 200f, EnemySideboatCd = 1.3f;
-        public float SideboatOffsetX = 180f, SideboatForwardOffset = 15f;
+        public float SideboatOffsetX = 215f, SideboatForwardOffset = 15f;
         public float BeaconProgressRate = 24f, BeaconCaptureThreshold = 60f, BeaconCountRx = 115f, BeaconCountRz = 70f, BeaconCountRadius = 1.1f;
         public float TidalSpeed = 420f, TidalHitHalfWidth = 58f, TidalLifeOriginal = 1f, TidalLifeFullArena = 2.05f, TidalRemovalZ = 680f;
         public float KrakenRingFactor = 0.5f, KrakenDamageFactor = 1.3f, KrakenHitRadius = 55f, KrakenProjectileSpeed = 520f;

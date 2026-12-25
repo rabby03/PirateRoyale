@@ -1,0 +1,338 @@
+fileFormatVersion: 2
+guid: ceca935f9389f16d884797998811f421
+ModelImporter:
+  serializedVersion: 24000
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 045_Goldenrod
+    second: {fileID: 2100000, guid: cf007b2b18870e1cd9ba46c1a774cae3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 136_Charcoal
+    second: {fileID: 2100000, guid: e9bd5590fc92af68f9393701977b1a7a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: 136_Charcoal_1
+    second: {fileID: 2100000, guid: 0948af300098778eda01cc166e10bc3f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Material5
+    second: {fileID: 2100000, guid: 915138b8a49c7f8bdbf73d4975911d8e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Material9
+    second: {fileID: 2100000, guid: 20d9a4a50c85eb81aa008fd8910b07b6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Metal_Corrogated_Shiny
+    second: {fileID: 2100000, guid: 8406956a934b218b8b3989f2c93605cd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_31
+    second: {fileID: 2100000, guid: afb86656b8a201afd9e7bd4e9cce5035, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_32
+    second: {fileID: 2100000, guid: e0cb04c927605da82a0294e44f3b6ced, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_35
+    second: {fileID: 2100000, guid: 6441f0ec2fed6bf6e81555ca7df86208, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_35_5
+    second: {fileID: 2100000, guid: f112e142507ab64bda4221da8cf5ef18, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_45
+    second: {fileID: 2100000, guid: dba6f349041fddd23a2693dabec10b6c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_46
+    second: {fileID: 2100000, guid: 1c27346e110213e238557ef0d188d257, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_49
+    second: {fileID: 2100000, guid: c833915b43e02cc79bde951a96fa9513, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_50
+    second: {fileID: 2100000, guid: 8b9b78bad5533313db894237748cfca5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_51
+    second: {fileID: 2100000, guid: 44e7e10d68ef073c3bd3da6456513dbf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_57
+    second: {fileID: 2100000, guid: e9140aa894422fc3c992f1391bbf1314, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_60
+    second: {fileID: 2100000, guid: 3f7eab45e7d9150ef988ea6055281382, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_76
+    second: {fileID: 2100000, guid: f45bb6df835d63a2caeeff2d00b4aa6b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_77
+    second: {fileID: 2100000, guid: 26f034b11b8a4f012b612236d1da17e6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Split_Face_Concrete_Block_78
+    second: {fileID: 2100000, guid: 00bb5bf470a39519e97bad672b9cadd8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Brushed_Khaki
+    second: {fileID: 2100000, guid: 0f5dd386ce94df892be1c28fd143082a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Brushed_Khaki_1
+    second: {fileID: 2100000, guid: f7b546fabb9d91276aba19a19f81d31c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Coursed_Rough
+    second: {fileID: 2100000, guid: 3e04b0ce2f0e1e987ba6f13e774229b9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Coursed_Rough_2
+    second: {fileID: 2100000, guid: 7639e28f3b745d30f975ac93c82a161b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Coursed_Rough_3
+    second: {fileID: 2100000, guid: 0f1a028528a537ae7a80b2d07055064a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Coursed_Rough_4
+    second: {fileID: 2100000, guid: 2a949eaee86e0a2af92593ae0b139e52, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Coursed_Rough_4_1
+    second: {fileID: 2100000, guid: 4946a9a338a53ffec92fc31052da65fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Coursed_Rough_5
+    second: {fileID: 2100000, guid: 6a9451593c6e7dbb39bb8435f401bced, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Flagstone_Ashlar_1
+    second: {fileID: 2100000, guid: 03d8932a2b1f78377b0d0d894892751e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Marble
+    second: {fileID: 2100000, guid: 56636eca1a3d27f02900b5375b10010c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Marble_0
+    second: {fileID: 2100000, guid: 71dfa998663bc739b8e0695bb4d7b1ef, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Marble_4
+    second: {fileID: 2100000, guid: 6c8f826fa3b2b6c28a42f903785aa635, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Sandstone_Ashlar_Light
+    second: {fileID: 2100000, guid: 7684c29b0c22da0b384f863722bfd6c4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Sandstone_Ashlar_Light_2
+    second: {fileID: 2100000, guid: abf4d38c7fe8ff746ab0ba57cdeb6113, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Sandstone_Ashlar_Light_3
+    second: {fileID: 2100000, guid: 7546dd5054c8af74c8e1f057c82f1473, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Sandstone_Ashlar_Light_4
+    second: {fileID: 2100000, guid: ff24cc476468caa06bef1774ec9c4bf6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Sandstone_Ashlar_Light_5
+    second: {fileID: 2100000, guid: 66ec938bac04209c78c7ee055e4ec745, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stone_Vein_Gray_1
+    second: {fileID: 2100000, guid: 0dc5b8aba7a3292cc911427d2ee33cfb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Vegetation_Grass1
+    second: {fileID: 2100000, guid: 10f1a6d5175ad46d89b57b5ac8b07765, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Vegetation_Grass1_6
+    second: {fileID: 2100000, guid: ed92cf63ba79df90d861ac45a38f9276, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Water_Pool_Light_4
+    second: {fileID: 2100000, guid: b26af5aa67477a88bb0247bb2a541cd4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: WhiteSmoke
+    second: {fileID: 2100000, guid: d827ba785e0d98f05bd6ace7e51d2e38, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: crowd_bodies_opt1
+    second: {fileID: 2100000, guid: a0cbde94845030967b09003cd9b2f871, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: crowd_heads1
+    second: {fileID: 2100000, guid: cdcaeb224f70fee948e32b662236e6bb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: material
+    second: {fileID: 2100000, guid: 788c0dbeb4f390e65a09d8930c037680, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: material_2
+    second: {fileID: 2100000, guid: c257a44aab0b911a9b4a6f35e81fdc36, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+    searchTexturesGlobally: 0
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 1
+    importLights: 1
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+  referencedClips: []
+  importAnimation: 1
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 2
+  humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

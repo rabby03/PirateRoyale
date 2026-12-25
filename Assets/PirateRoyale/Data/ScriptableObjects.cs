@@ -35,6 +35,8 @@ namespace PirateRoyale.Data
         public float pull;          // kraken pull distance (flag-gated in sim)
         public bool dualShot;
         public bool shellArmor;
+        [Tooltip("Bomber Parrots: target only the enemy King and gunboats (arena Flank ships), ignoring all intermediary troops/buildings.")]
+        public bool targetsKingGunboats;
         public float healAura;
         public float lifeT;         // 0 = no lifetime limit
         public string deathSpawn;

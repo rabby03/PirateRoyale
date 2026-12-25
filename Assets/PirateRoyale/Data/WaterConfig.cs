@@ -22,6 +22,7 @@ namespace PirateRoyale.Data
         [Range(0f, 1f)] public float glintStrength = 0.14f;
         [Range(0f, 2f)] public float rippleStrength = 0.5f;
         [Range(0f, 1f)] public float sparkleStrength = 0.35f;
+        [Range(0.1f, 1f)] public float opacity = 0.64f;
         [Header("Ship-water physics")]
         [Range(0.2f, 3f)] public float buoyancyResponseScale = 1f;
         [Range(0f, 3f)] public float surfStrength = 1f;

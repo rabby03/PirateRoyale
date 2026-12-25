@@ -24,7 +24,6 @@ namespace PirateRoyale.View
         }
 
         [Header("Scene refs (wired by Editor builder)")]
-        public Transform waterBandsRoot;
         public Transform beaconCrystal;
         public Renderer beaconRingRenderer;
         public Renderer beaconCrystalRenderer;
@@ -78,7 +77,6 @@ namespace PirateRoyale.View
             }
         }
 
-        private readonly List<Transform> _bands = new List<Transform>();
         private readonly List<GameObject> _projPool = new List<GameObject>();
         private readonly List<GameObject> _wavePool = new List<GameObject>();
 
@@ -531,6 +529,100 @@ namespace PirateRoyale.View
             if (col != null) Destroy(col);
         }
 
+        private readonly List<Transform> _sideDecorGroups = new List<Transform>();
+        private bool _sideDecorResolved;
+
+        /// <summary>Index into the discovered SideDecor groups (0 = SideDecor,
+        /// 1 = SideDecor_2, ...). No mode locking: the player picks the
+        /// environment in the hub menu, and it applies to both modes.</summary>
+        public int SelectedEnvironmentIndex { get; private set; }
+
+        public int EnvironmentCount => ResolveSideDecorGroups().Count;
+
+        /// <summary>Display label for menu chips, e.g. "Env 1", "Env 2".</summary>
+        public string GetEnvironmentLabel(int index)
+        {
+            var groups = ResolveSideDecorGroups();
+            if (index < 0 || index >= groups.Count)
+                return "Env " + (index + 1);
+
+            return "Env " + EnvironmentNumber(groups[index].name);
+        }
+
+        /// <summary>Shows only the selected SideDecor group, hides the rest.
+        /// Groups are discovered by name (SideDecor, SideDecor_2, SideDecor_3,
+        /// ...), so a new group added under Arena appears in the environment
+        /// menu automatically — no code change needed. With no groups (pure
+        /// procedural decor) this is a no-op.</summary>
+        public void SetEnvironment(int index)
+        {
+            var groups = ResolveSideDecorGroups();
+            if (groups.Count == 0)
+                return;
+
+            SelectedEnvironmentIndex = Mathf.Clamp(index, 0, groups.Count - 1);
+
+            for (int i = 0; i < groups.Count; i++)
+                groups[i].gameObject.SetActive(i == SelectedEnvironmentIndex);
+        }
+
+        private List<Transform> ResolveSideDecorGroups()
+        {
+            if (_sideDecorResolved)
+                return _sideDecorGroups;
+
+            _sideDecorResolved = true;
+
+            foreach (Transform child in transform)
+            {
+                if (IsSideDecorGroup(child.name))
+                    _sideDecorGroups.Add(child);
+            }
+
+            if (_sideDecorGroups.Count == 0)
+            {
+                // Fallback: groups placed at the scene root instead of under
+                // Arena. Inactive objects must be included (hidden groups).
+                foreach (var cand in FindObjectsByType<Transform>(
+                             FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (cand.gameObject.scene.IsValid() && IsSideDecorGroup(cand.name))
+                        _sideDecorGroups.Add(cand);
+                }
+            }
+
+            _sideDecorGroups.Sort((a, b) =>
+            {
+                int byNumber = EnvironmentNumber(a.name).CompareTo(EnvironmentNumber(b.name));
+                return byNumber != 0 ? byNumber : string.Compare(a.name, b.name, System.StringComparison.Ordinal);
+            });
+
+            return _sideDecorGroups;
+        }
+
+        private static bool IsSideDecorGroup(string groupName)
+        {
+            if (groupName == "SideDecor")
+                return true;
+
+            const string prefix = "SideDecor_";
+            if (!groupName.StartsWith(prefix))
+                return false;
+
+            string suffix = groupName.Substring(prefix.Length);
+            return suffix.Length > 0 && int.TryParse(suffix, out _);
+        }
+
+        private static int EnvironmentNumber(string groupName)
+        {
+            const string prefix = "SideDecor_";
+            if (groupName.StartsWith(prefix) &&
+                int.TryParse(groupName.Substring(prefix.Length), out int number))
+                return number;
+
+            return 1; // plain "SideDecor"
+        }
+
         private void Awake()
         {
             _mpb = new MaterialPropertyBlock();
@@ -539,18 +631,9 @@ namespace PirateRoyale.View
 
             if (generateSideDecor) DecorateSides();
 
-            if (waterBandsRoot != null)
-            {
-                waterBandsRoot.gameObject.SetActive(false);
-                foreach (Transform t in waterBandsRoot)
-                {
-                    _bands.Add(t);
-                    // The old broad translucent bands read as horizontal stripes
-                    // in the portrait camera. The water shader now supplies the
-                    // animated surface detail and shoreline/wake foam.
-                    t.gameObject.SetActive(false);
-                }
-            }
+            // Default backdrop is the first environment (SideDecor / Env 1);
+            // the hub menu selection is applied again at battle start.
+            SetEnvironment(SelectedEnvironmentIndex);
 
             SoftenDeployLines();
             InitIslandFoam();
@@ -692,16 +775,6 @@ namespace PirateRoyale.View
         {
             _waveTime += dt;
 
-            for (int i = 0; i < _bands.Count; i++)
-            {
-                var b = _bands[i];
-
-                float z = -6.5f +
-                          Mathf.Repeat(i * 1.05f + _waveTime * 0.28f, 13f);
-
-                b.position = new Vector3(0f, 0.02f, z);
-            }
-
             float sway = Mathf.Sin(_waveTime * 2.4f) * 3f;
 
             if (palmLeft != null)
@@ -736,6 +809,7 @@ namespace PirateRoyale.View
             UpdateFx(dt);
             UpdateTracers(dt);
             UpdatePuffs(dt);
+            UpdateFallingBombs(dt);
             UpdateSplashes(dt);
             UpdateLockedBlink(dt);
         }
@@ -773,7 +847,10 @@ namespace PirateRoyale.View
                 EnsurePool(_tracerPool, projectilePrefab, 16);
 
             if (_puffPool.Count == 0 && projectilePrefab != null)
-                EnsurePool(_puffPool, projectilePrefab, 24);
+                EnsurePool(_puffPool, projectilePrefab, 48);
+
+            if (_bombPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_bombPool, projectilePrefab, 12);
 
             if (projectilePrefab == null)
             {
@@ -788,7 +865,7 @@ namespace PirateRoyale.View
         {
             get
             {
-                int n = _tracers.Count + _puffs.Count + _droplets.Count + _crowns.Count;
+                int n = _tracers.Count + _puffs.Count + _droplets.Count + _crowns.Count + _fallingBombs.Count;
 
                 foreach (var g in _projPool)
                 {
@@ -994,7 +1071,8 @@ namespace PirateRoyale.View
         private struct Puff
         {
             public GameObject Go;
-            public float Age;
+            public float Age, Life, Rise, StartScale, Grow;
+            public Vector3 Drift;
         }
 
         private readonly List<Puff> _puffs = new List<Puff>();
@@ -1033,9 +1111,67 @@ namespace PirateRoyale.View
 
             _puffs.Add(new Puff
             {
-                Go = go,
-                Age = 0f
+                Go = go, Age = 0f, Life = 0.65f, Rise = 0.35f,
+                StartScale = 0.4f, Grow = 1.5f, Drift = Vector3.zero
             });
+        }
+
+        private static Material s_smokeMat;
+
+        private static Material SmokeMat()
+        {
+            if (s_smokeMat != null) return s_smokeMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_smokeMat = new Material(sh);
+            var c = new Color(0.52f, 0.52f, 0.56f, 0.38f);
+            if (s_smokeMat.HasProperty("_BaseColor")) s_smokeMat.SetColor("_BaseColor", c);
+            if (s_smokeMat.HasProperty("_Color")) s_smokeMat.SetColor("_Color", c);
+            if (s_smokeMat.HasProperty("_Surface")) s_smokeMat.SetFloat("_Surface", 1f);
+            s_smokeMat.renderQueue = 3000;
+            if (s_smokeMat.HasProperty("_ZWrite")) s_smokeMat.SetInt("_ZWrite", 0);
+            if (s_smokeMat.HasProperty("_SrcBlend")) s_smokeMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (s_smokeMat.HasProperty("_DstBlend")) s_smokeMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (s_smokeMat.HasProperty("_Cull")) s_smokeMat.SetInt("_Cull", 0);
+            return s_smokeMat;
+        }
+
+        /// <summary>Grey smoke burst where a Bomber Parrots bomb lands:
+        /// a cluster of slow, expanding, rising puffs.</summary>
+        public void SpawnSmokeBurst(Vector3 worldPos)
+        {
+            if (_puffPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_puffPool, projectilePrefab, 48);
+
+            int spawned = 0;
+            for (int i = 0; i < 7 && spawned < 7; i++)
+            {
+                GameObject go = null;
+                foreach (var g in _puffPool)
+                {
+                    if (!g.activeSelf) { go = g; break; }
+                }
+                if (go == null) break;
+
+                float a = i * 2.39996f + _waveTime * 3.1f; // golden-angle spread
+                float r = 0.10f + 0.05f * (i % 3);
+                var off = new Vector3(Mathf.Cos(a) * r, 0.06f * i, Mathf.Sin(a) * r);
+
+                go.SetActive(true);
+                go.transform.position = worldPos + off;
+                go.transform.rotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one * 2.2f;
+
+                var rend = go.GetComponentInChildren<Renderer>();
+                if (rend != null) rend.sharedMaterial = SmokeMat();
+
+                _puffs.Add(new Puff
+                {
+                    Go = go, Age = 0f, Life = 1.5f, Rise = 0.55f,
+                    StartScale = 2.2f, Grow = 2.2f,
+                    Drift = new Vector3(Mathf.Cos(a) * 0.35f, 0f, Mathf.Sin(a) * 0.35f)
+                });
+                spawned++;
+            }
         }
 
         private void UpdatePuffs(float dt)
@@ -1046,19 +1182,87 @@ namespace PirateRoyale.View
 
                 pf.Age += dt;
 
-                if (pf.Age >= 0.65f)
+                if (pf.Age >= pf.Life)
                 {
                     pf.Go.SetActive(false);
                     _puffs.RemoveAt(i);
                     continue;
                 }
 
-                float sc = 0.4f + pf.Age * 1.5f;
+                float sc = pf.StartScale + pf.Age * pf.Grow;
 
                 pf.Go.transform.localScale = Vector3.one * sc;
-                pf.Go.transform.position += new Vector3(0f, dt * 0.35f, 0f);
+                pf.Go.transform.position += (pf.Drift + new Vector3(0f, pf.Rise, 0f)) * dt;
 
                 _puffs[i] = pf;
+            }
+        }
+
+        // ----------------------------------------------------
+        // BOMBER PARROTS: visible falling bomb -> smoke burst on impact
+        // ----------------------------------------------------
+
+        private readonly List<GameObject> _bombPool = new List<GameObject>();
+
+        private struct FallingBomb
+        {
+            public GameObject Go;
+            public float Age, Dur, Spin;
+            public Vector3 From, To;
+        }
+
+        private readonly List<FallingBomb> _fallingBombs = new List<FallingBomb>();
+
+        public void SpawnFallingBomb(Vector3 from, Vector3 to)
+        {
+            if (_bombPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_bombPool, projectilePrefab, 12);
+
+            GameObject go = null;
+            foreach (var g in _bombPool)
+            {
+                if (!g.activeSelf) { go = g; break; }
+            }
+            if (go == null) return;
+
+            go.SetActive(true);
+            go.transform.position = from;
+            go.transform.rotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one * 2.6f; // ~0.31 m iron ball, readable at battle distance
+
+            var r = go.GetComponentInChildren<Renderer>();
+            if (r != null)
+                r.sharedMaterial = ProjMat("bomb_iron", new Color(0.10f, 0.10f, 0.12f));
+
+            _fallingBombs.Add(new FallingBomb
+            {
+                Go = go, Age = 0f, Dur = 0.5f,
+                Spin = 1f + Mathf.Abs(Mathf.Sin(_waveTime * 7.3f + from.x)) * 0.8f,
+                From = from, To = to
+            });
+        }
+
+        private void UpdateFallingBombs(float dt)
+        {
+            for (int i = _fallingBombs.Count - 1; i >= 0; i--)
+            {
+                var b = _fallingBombs[i];
+                b.Age += dt;
+                float k = b.Dur > 0f ? b.Age / b.Dur : 1f;
+
+                if (k >= 1f)
+                {
+                    b.Go.SetActive(false);
+                    _fallingBombs.RemoveAt(i);
+                    SpawnSmokeBurst(b.To + new Vector3(0f, 0.18f, 0f));
+                    continue;
+                }
+
+                var pos = Vector3.Lerp(b.From, b.To, k);
+                pos.y = Mathf.Lerp(b.From.y, b.To.y, k * k) + Mathf.Sin(k * Mathf.PI) * 0.12f;
+                b.Go.transform.position = pos;
+                b.Go.transform.rotation = Quaternion.Euler(b.Spin * b.Age * 540f, b.Spin * b.Age * 180f, 0f);
+                _fallingBombs[i] = b;
             }
         }
 
@@ -1427,6 +1631,11 @@ namespace PirateRoyale.View
                 g.SetActive(false);
 
             _fx.Clear();
+
+            foreach (var b in _fallingBombs) b.Go.SetActive(false);
+            _fallingBombs.Clear();
+            foreach (var p in _puffs) p.Go.SetActive(false);
+            _puffs.Clear();
 
             foreach (var d in _droplets) d.Go.SetActive(false);
             _droplets.Clear();

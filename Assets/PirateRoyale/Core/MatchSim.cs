@@ -50,6 +50,7 @@ namespace PirateRoyale.Core
         public ProjKind Proj;
         public float Splash, Slow;   // Slow = slow amount carried by this unit's hits
         public bool DualShot, ShellArmor;
+        public bool TargetsKingGunboats;
         public float HealAura, LifeT, SlowT, BurnT, StunT;
         public string DeathSpawn;
         public bool Awarded;
@@ -357,7 +358,7 @@ namespace PirateRoyale.Core
                     Hp = (float)Math.Round(def.Hp * scale), MaxHp = (float)Math.Round(def.Hp * scale),
                     Dmg = (float)Math.Round(def.Dmg * scale), Range = def.Range, Speed = def.Speed,
                     AtkCd = def.AtkCd, Cd = Bal.FirstAttackDelay, Proj = def.Proj, Splash = def.Splash,
-                    Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, HealAura = def.HealAura,
+                    Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, TargetsKingGunboats = def.TargetsKingGunboats, HealAura = def.HealAura,
                     LifeT = def.LifeT > 0f ? def.LifeT : 9999f, DeathSpawn = def.DeathSpawn
                 };
 
@@ -591,6 +592,9 @@ namespace PirateRoyale.Core
                 {
                     if (other.Side == e.Side || other.Hp <= 0f) continue;
                     if (e.Role == UnitRole.Ship && other.TerrainType == Terrain.Air && !e.DualShot) continue;
+                    // Bomber Parrots: no intermediary targets — only the enemy
+                    // King and its gunboats (arena Flank ships) are valid prey.
+                    if (e.TargetsKingGunboats && !(other.IsShip && (other.Role == UnitRole.King || other.Role == UnitRole.Flank))) continue;
                     float d = Dist(other.X, other.Z, e.X, e.Z);
                     if (d < best) { best = d; target = other; }
                 }

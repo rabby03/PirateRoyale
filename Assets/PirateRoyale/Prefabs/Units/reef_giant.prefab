@@ -660,3 +660,7 @@ MonoBehaviour:
   EntityId: 0
   PrefabKey: 
   _barHeightOffset: 0.18
+  _sinkDuration: 3
+  _sinkDepth: 2
+  _sinkPitch: 25
+  _sinkRoll: 35

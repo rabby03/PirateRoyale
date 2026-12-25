@@ -14,19 +14,24 @@ namespace PirateRoyale.Core
         public float Hp, Dmg, Range, Speed, AtkCd, Splash, Slow, Burn, Stun, Kb, Radius, Pull, HealAura, LifeT;
         public ProjKind Proj;
         public bool DualShot, ShellArmor;
+        /// <summary>Bomber Parrots: ignores intermediary troops/buildings/deployed
+        /// ships entirely — flies straight for the enemy King and gunboats
+        /// (arena Flank ships) and only bombs those.</summary>
+        public bool TargetsKingGunboats;
         public float VisualScale = 1f;
 
         public static CardData Spawn(string id, string name, string label, int cost, Terrain t, UnitRole r,
             float hp, float dmg, float range, float speed, float cd, int count = 1, ProjKind proj = ProjKind.None,
             float splash = 0f, float slow = 0f, float healAura = 0f, float lifeT = 0f, string deathSpawn = null,
-            bool dualShot = false, bool shellArmor = false, float visualScale = 1f)
+            bool dualShot = false, bool shellArmor = false, float visualScale = 1f, bool kingGunboatsOnly = false)
         {
             return new CardData
             {
                 Id = id, Name = name, ShortLabel = label, Cost = cost, Terrain = t, Role = r,
                 Hp = hp, Dmg = dmg, Range = range, Speed = speed, AtkCd = cd, Count = count, Proj = proj,
                 Splash = splash, Slow = slow, HealAura = healAura, LifeT = lifeT, DeathSpawn = deathSpawn,
-                DualShot = dualShot, ShellArmor = shellArmor, VisualScale = visualScale
+                DualShot = dualShot, ShellArmor = shellArmor, VisualScale = visualScale,
+                TargetsKingGunboats = kingGunboatsOnly
             };
         }
 
@@ -170,6 +175,7 @@ namespace PirateRoyale.Core
             CardData.Spawn("musketeer","Musketeer","MU",4,Terrain.Water,UnitRole.Ranged,340,118,215,54,1.3f,proj:ProjKind.Bullet,dualShot:true),
             CardData.Spawn("sea_witch","Sea Witch","SW",5,Terrain.Water,UnitRole.Ranged,420,92,190,50,1.45f,proj:ProjKind.Orb,splash:55),
             CardData.Spawn("parrot_bomb","Parrot Bomber","PB",2,Terrain.Air,UnitRole.Air,160,145,48,98,1.1f,splash:65),
+            CardData.Spawn("bomber_parrots","Bomber Parrots","BMB",4,Terrain.Air,UnitRole.Air,300,175,58,106,1.8f,count:3,splash:65,visualScale:0.85f,kingGunboatsOnly:true),
             CardData.Spawn("gull_gliders","Gull Gliders","GG",3,Terrain.Air,UnitRole.Swarm,95,44,52,105,0.9f,count:3),
             CardData.Spawn("bat_corsairs","Bat Corsairs","BC",3,Terrain.Air,UnitRole.Swarm,105,52,42,96,0.85f,count:3),
             CardData.Spawn("kite_sniper","Kite Sniper","KS",4,Terrain.Air,UnitRole.Ranged,250,102,220,64,1.25f,proj:ProjKind.Bullet),
@@ -217,7 +223,7 @@ namespace PirateRoyale.Core
         public static readonly (string Id, string Name, string[] Cards)[] Presets =
         {
             ("balanced", "Balanced", DefaultDeck),
-            ("rush", "Rush", new[] { "skelly_crew", "parrot_bomb", "gull_gliders", "surf_goblin", "barrel_float", "powder_barge", "bat_corsairs", "tidal_wave" }),
+            ("rush", "Rush", new[] { "skelly_crew", "bomber_parrots", "gull_gliders", "surf_goblin", "barrel_float", "powder_barge", "bat_corsairs", "tidal_wave" }),
             ("siege", "Siege", new[] { "reef_giant", "armored_galleon", "pirate_mortar", "cannon_post", "harpoon_ballista", "wooden_dock", "iron_anchor", "musketeer" }),
             ("kraken", "Kraken", new[] { "sea_kraken", "sea_witch", "triton_merc", "tidal_wave", "iron_anchor", "powder_barrel", "turtle_shield", "pirate_ship" }),
         };
@@ -245,6 +251,7 @@ namespace PirateRoyale.Core
                 Terrain = d.terrain, Role = d.role, Hp = d.hp, Dmg = d.dmg, Range = d.range, Speed = d.speed, AtkCd = d.atkCd,
                 Proj = d.proj, Splash = d.splash, Slow = d.slow, Burn = d.burn, Stun = d.stun, Kb = d.kb, Radius = d.radius,
                 Tentacles = d.tentacles, Pull = d.pull, DualShot = d.dualShot, ShellArmor = d.shellArmor,
+                TargetsKingGunboats = d.targetsKingGunboats,
                 HealAura = d.healAura, LifeT = d.lifeT, DeathSpawn = d.deathSpawn, VisualScale = d.visualScale
             };
         }

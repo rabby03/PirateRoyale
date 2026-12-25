@@ -23,15 +23,19 @@ Shader "PirateRoyale/Water"
         _GlintStrength ("Broad Glint", Range(0, 1)) = 0.14
         _RippleStrength ("Fragment Ripple", Range(0, 2)) = 0.5
         _SparkleStrength ("Sparkle", Range(0, 1)) = 0.35
+        _Opacity ("Water Opacity", Range(0, 1)) = 0.64
     }
 
     SubShader
     {
-        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
+        Tags { "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" }
         Pass
         {
             Name "WaterForward"
             Tags { "LightMode" = "UniversalForward" }
+            Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite Off
+            Cull Back
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
@@ -62,6 +66,7 @@ Shader "PirateRoyale/Water"
                 half _GlintStrength;
                 half _RippleStrength;
                 half _SparkleStrength;
+                half _Opacity;
                 int _WakeCount;
                 float4 _WakePoints[16];
                 float4 _WakeData[16]; // x=expanded ring radius, y=strength, z=foam age frac, w=age seconds
@@ -284,7 +289,9 @@ Shader "PirateRoyale/Water"
                 foam = saturate(foam);
                 water = lerp(water, _FoamColor.rgb, foam);
                 water = MixFog(water, input.fogFactor);
-                return half4(water, 1.0);
+                // Keep the animated surface visible while allowing the sand,
+                // terrain and other underwater dressing to show through.
+                return half4(water, _Opacity);
             }
             ENDHLSL
         }

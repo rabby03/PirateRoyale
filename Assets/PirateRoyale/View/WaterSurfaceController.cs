@@ -26,6 +26,7 @@ namespace PirateRoyale.View
         [Range(0f, 1f)] public float glintStrength = 0.14f;
         [Range(0f, 2f)] public float rippleStrength = 0.5f;
         [Range(0f, 1f)] public float sparkleStrength = 0.35f;
+        [Range(0.1f, 1f)] public float opacity = 0.64f;
         [Min(0.01f)] public float shorelineWidth = 0.8f;
         [Min(0.01f)] public float wakeLifetime = 0.85f;
         [Header("Ship-water physics")]
@@ -36,7 +37,6 @@ namespace PirateRoyale.View
         [Min(0.01f)] public float wakeWaveLifetime = 1.6f;
 
         private readonly List<Wake> _wakes = new List<Wake>(24);
-        private readonly List<WaterHullExclusion> _exclusions = new List<WaterHullExclusion>(8);
         private readonly Vector4[] _wakePoints = new Vector4[16];
         private readonly Vector4[] _wakeData = new Vector4[16];
         private MaterialPropertyBlock _propertyBlock;
@@ -56,6 +56,7 @@ namespace PirateRoyale.View
         private static readonly int GlintStrengthId = Shader.PropertyToID("_GlintStrength");
         private static readonly int RippleStrengthId = Shader.PropertyToID("_RippleStrength");
         private static readonly int SparkleStrengthId = Shader.PropertyToID("_SparkleStrength");
+        private static readonly int OpacityId = Shader.PropertyToID("_Opacity");
         private static readonly int ShorelineWidthId = Shader.PropertyToID("_ShorelineWidth");
         private static readonly int WakeCountId = Shader.PropertyToID("_WakeCount");
         private static readonly int WakePointsId = Shader.PropertyToID("_WakePoints");
@@ -111,6 +112,7 @@ namespace PirateRoyale.View
             _propertyBlock.SetFloat(GlintStrengthId, Value(c => c.glintStrength, glintStrength));
             _propertyBlock.SetFloat(RippleStrengthId, Value(c => c.rippleStrength, rippleStrength));
             _propertyBlock.SetFloat(SparkleStrengthId, Value(c => c.sparkleStrength, sparkleStrength));
+            _propertyBlock.SetFloat(OpacityId, Value(c => c.opacity, opacity));
             float shoreline = Value(c => c.shorelineWidth, shorelineWidth);
             float horizontalScale = Mathf.Max(0.01f, Mathf.Max(transform.lossyScale.x, transform.lossyScale.z));
             _propertyBlock.SetFloat(ShorelineWidthId, shoreline / horizontalScale);
@@ -221,17 +223,5 @@ namespace PirateRoyale.View
 
         /// <summary>Number of live wakes (diagnostics/tests).</summary>
         public int WakeCount => _wakes.Count;
-
-        public void RegisterExclusion(WaterHullExclusion exclusion) { if (exclusion != null && !_exclusions.Contains(exclusion)) _exclusions.Add(exclusion); }
-        public void UnregisterExclusion(WaterHullExclusion exclusion) { _exclusions.Remove(exclusion); }
-        public bool IsExcluded(Vector3 worldPosition)
-        {
-            for (int i = _exclusions.Count - 1; i >= 0; i--)
-            {
-                if (_exclusions[i] == null) { _exclusions.RemoveAt(i); continue; }
-                if (_exclusions[i].Contains(worldPosition)) return true;
-            }
-            return false;
-        }
     }
 }

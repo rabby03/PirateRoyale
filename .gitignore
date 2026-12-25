@@ -4,3 +4,6 @@ Logs/
 UserSettings/
 obj/
 *.csproj
+.utmp/
+*.apk
+Pirate Royale_BurstDebugInformation_DoNotShip/

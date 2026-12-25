@@ -785,9 +785,50 @@ namespace PirateRoyale.Tests
 
         [Test] public void Codex_CountComputed()
         {
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(27));
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(28));
             Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(87));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(88));
+        }
+
+        [Test] public void BomberParrots_IgnoreIntermediaryTroops()
+        {
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _), Is.True);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            Assert.That(sim.TryDeploy(Side.Player, "bomber_parrots", 0f, 150f, -1, out _), Is.True);
+            StepSec(sim, 3f);
+            var birds = sim.Entities.Where(e => e.CardId == "bomber_parrots" && e.Hp > 0f).ToList();
+            Assert.That(birds.Count, Is.EqualTo(3));
+            // Flown straight past the shark toward the gunboats/king, untouched it.
+            Assert.That(birds.All(b => b.Z < -100f), Is.True, "bombers fly over intermediary troops without engaging");
+            Assert.That(shark.Hp, Is.EqualTo(shark.MaxHp), "intermediary troop takes no bomb damage");
+        }
+
+        [Test] public void BomberParrots_BombGunboatThenKing()
+        {
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Player, "bomber_parrots", 0f, 150f, -1, out _), Is.True);
+            var gunboat = sim.Entities.First(e => e.IsShip && e.Side == Side.Enemy && e.Role == UnitRole.Flank && e.X > 0f);
+            // Isolate the gunboat: the King also covers it with fire (140 dmg),
+            // which would muddy the gunboat-damage assertion below.
+            sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy).Dmg = 0f;
+            var bird = Find(sim, "bomber_parrots", Side.Player);
+            bird.X = gunboat.X - 40f; bird.Z = gunboat.Z;
+            float gunboatHp = gunboat.Hp;
+            for (int i = 0; i < 360 && gunboat.Hp >= gunboatHp; i++) sim.Tick();
+            Assert.That(gunboat.Hp, Is.LessThan(gunboatHp), "bomber drops its bomb on the gunboat");
+
+            // With both gunboats down, the King itself becomes the target.
+            foreach (var g in sim.Entities.Where(e => e.IsShip && e.Side == Side.Enemy && e.Role == UnitRole.Flank)) g.Hp = 0f;
+            sim.Tick();
+            var king = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy);
+            float kingHp = king.Hp;
+            sim.PlayerElixir = 10f;
+            Assert.That(sim.TryDeploy(Side.Player, "bomber_parrots", 0f, 150f, -1, out _), Is.True);
+            var bird2 = sim.Entities.Last(e => e.CardId == "bomber_parrots" && e.Hp > 0f);
+            bird2.X = 40f; bird2.Z = king.Z + 40f;
+            for (int i = 0; i < 360 && king.Hp >= kingHp; i++) sim.Tick();
+            Assert.That(king.Hp, Is.LessThan(kingHp), "bomber drops its bomb on the King once gunboats are down");
         }
     }
 }

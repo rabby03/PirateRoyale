@@ -54,6 +54,8 @@ namespace PirateRoyale.UI
         public void StartBattle(MatchMode mode)
         {
             ProfileSvc.MaybeResetQuests();
+            if (Hub != null)
+                Controller.SelectedEnvironmentIndex = Hub.SelectedEnvironmentIndex;
             Controller.StartMatch(mode, Hub != null ? Hub.SelectedTier : AiTierId.Sailor);
         }
     }

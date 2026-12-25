@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PirateRoyale.Core;
 using PirateRoyale.Data;
 using PirateRoyale.Services;
+using PirateRoyale.View;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,6 +15,9 @@ namespace PirateRoyale.UI
     {
         private GameManager _gm;
         public AiTierId SelectedTier = AiTierId.Sailor;
+        /// <summary>Index into ArenaView's discovered SideDecor groups (0 = Env 1).
+        /// Unlocked: every discovered environment can be picked for any mode.</summary>
+        public int SelectedEnvironmentIndex;
         private string _filter = "all";
         private string _selectedSwap;
         private bool _built;
@@ -23,6 +27,7 @@ namespace PirateRoyale.UI
         private Transform _hubDeckGrid, _chestsGrid, _deckSlotsGrid, _collectionGrid, _codexGrid, _questsList, _clanRoster;
         private readonly Dictionary<string, Button> _navBtns = new Dictionary<string, Button>();
         private readonly Dictionary<string, Button> _tierBtns = new Dictionary<string, Button>();
+        private readonly Dictionary<int, Button> _envBtns = new Dictionary<int, Button>();
         private TextMeshProUGUI _toast;
         private GameObject _modal;
         private TextMeshProUGUI _modalTitle, _modalBody;
@@ -150,6 +155,34 @@ namespace PirateRoyale.UI
                 var tierCopy = id;
                 b.onClick.AddListener(() => { SelectedTier = tierCopy; ClickSfx(); RefreshTierChips(); });
                 _tierBtns[label] = b;
+            }
+
+            // Environment menu: chips are built from the SideDecor groups
+            // discovered in the scene (SideDecor, SideDecor_2, ...), so adding
+            // SideDecor_3 under Arena adds its chip here automatically.
+            // Hidden when there is only one environment to pick.
+            var arenaView = _gm != null && _gm.Controller != null ? _gm.Controller.Arena : null;
+            int envCount = arenaView != null ? arenaView.EnvironmentCount : 0;
+            if (envCount > 1)
+            {
+                var envRow = UIFactory.Rect(hero.transform, "EnvRow");
+                UIFactory.LayoutElem(envRow, 60f, 60f);
+                var el = envRow.AddComponent<HorizontalLayoutGroup>();
+                el.spacing = 10f; el.childAlignment = TextAnchor.MiddleCenter; el.childForceExpandWidth = false; el.childForceExpandHeight = true;
+                for (int i = 0; i < envCount; i++)
+                {
+                    int envCopy = i;
+                    var b = UIFactory.Button(envRow.transform, arenaView.GetEnvironmentLabel(i), new Color(0.03f, 0.16f, 0.26f), UIFactory.Muted, 27f);
+                    UIFactory.LayoutElem(b.gameObject, 54f, 54f); var ble = b.GetComponent<LayoutElement>(); ble.minWidth = 220f; ble.preferredWidth = 220f;
+                    b.onClick.AddListener(() =>
+                    {
+                        SelectedEnvironmentIndex = envCopy;
+                        ClickSfx();
+                        _gm.Controller.Arena?.SetEnvironment(envCopy);
+                        RefreshEnvChips();
+                    });
+                    _envBtns[envCopy] = b;
+                }
             }
 
             var battleRow = UIFactory.Rect(hero.transform, "BattleRow");
@@ -424,6 +457,16 @@ namespace PirateRoyale.UI
             }
         }
 
+        private void RefreshEnvChips()
+        {
+            foreach (var kv in _envBtns)
+            {
+                bool active = kv.Key == SelectedEnvironmentIndex;
+                kv.Value.image.color = active ? new Color(0.008f, 0.518f, 0.78f) : new Color(0.03f, 0.16f, 0.26f);
+                kv.Value.GetComponentInChildren<TextMeshProUGUI>().color = active ? Color.white : UIFactory.Muted;
+            }
+        }
+
         public void Toast(string msg)
         {
             if (_toast == null) return;
@@ -484,6 +527,7 @@ namespace PirateRoyale.UI
             _avgText2.text = $"8-CARD DECK (Avg {avg})";
             _clanSunkText.text = $"Total Enemy Ships Sunk: {p.ShipsSunkTotal}";
             RefreshTierChips();
+            RefreshEnvChips();
 
             UIFactory.ClearChildren(_hubDeckGrid);
             for (int i = 0; i < Math.Min(4, p.Deck.Count); i++)

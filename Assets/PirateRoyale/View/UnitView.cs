@@ -71,6 +71,13 @@ namespace PirateRoyale.View
         private static Material s_barFgMat;
 
         private Transform _muzzle;
+        // Skeletal-model units (e.g. Bomber Parrots FBX): Fly loops while
+        // moving; an "Attack" state is played whenever the sim fires (Cd reset).
+        private Animator _animator;
+        private float _prevCd;
+        private bool _hasPrevCd;
+        private static readonly int AttackStateHash = Animator.StringToHash("Attack");
+        private static readonly int FlyStateHash = Animator.StringToHash("Fly");
 
         private bool _isShipLike;
         private float _desiredYaw;
@@ -384,8 +391,12 @@ namespace PirateRoyale.View
                 _barGroup = go.transform;
             }
 
+            // DestroyImmediate (not deferred Destroy): Collect runs right after
+            // in Bind and Find("Fg") would otherwise return the OLD dying Fg —
+            // the colour block then lands on a destroyed object (visible bar
+            // stays white) and _fg goes fake-null so Sync never resets the fill.
             for (int i = _barGroup.childCount - 1; i >= 0; i--)
-                Destroy(_barGroup.GetChild(i).gameObject);
+                DestroyImmediate(_barGroup.GetChild(i).gameObject);
 
             _barGroup.localPosition =
                 new Vector3(0f, barY, 0f);
@@ -625,10 +636,23 @@ namespace PirateRoyale.View
 
             if (_barGroup != null)
             {
-                _fg = _barGroup.Find("Fg");
+                var foundFg = _barGroup.Find("Fg");
+                if (foundFg != null)
+                    _fg = foundFg;
 
                 if (_fg != null)
-                    _fgFullW = Mathf.Abs(_fg.localScale.x);
+                {
+                    // NEVER recapture the nominal fill width from Fg's current
+                    // scale: Sync shrinks Fg with HP, so on pooled redeploy the
+                    // captured "full" width would be the previous life's
+                    // depleted fraction and the bar would never reset to full.
+                    // The Bg track width is constant — derive nominal from it.
+                    var bg = _barGroup.Find("Bg");
+                    if (bg != null)
+                        _fgFullW = Mathf.Abs(bg.localScale.x) - 0.055f;
+                    else if (_fgFullW <= 0f)
+                        _fgFullW = Mathf.Abs(_fg.localScale.x);
+                }
             }
 
             // The HP text lives under the bar group; the (hidden, unused)
@@ -645,6 +669,8 @@ namespace PirateRoyale.View
             }
             // Font is applied in StyleHpText (first Sync, once this view is
             // active); _label's font is preferred there when available.
+
+            _animator = GetComponentInChildren<Animator>(true);
 
             // No team ring disc under troops (ship rings are kept).
             if (!_isShipLike)
@@ -937,6 +963,11 @@ namespace PirateRoyale.View
             _depthComp = 1f;
 
             _wakeTimer = 0f;
+            _hasPrevCd = false;
+            _prevCd = 0f;
+            if (_animator != null && _animator.runtimeAnimatorController != null &&
+                _animator.HasState(0, FlyStateHash))
+                _animator.Play(FlyStateHash, 0, 0f);
             _hasPrev = false;
             _hasDesiredYaw = false;
             _floatBody.Reset();
@@ -1057,6 +1088,19 @@ namespace PirateRoyale.View
                         propertyBlock
                     );
                 }
+
+                // Reset the fill to full on every Bind (pooled redeploy/new
+                // match): Sync would fix it next frame, but reset here too so
+                // no stale depleted fraction can ever show.
+                if (_fgFullW > 0f)
+                {
+                    var fs = _fg.localScale;
+                    fs.x = _fgFullW;
+                    _fg.localScale = fs;
+                    var fp = _fg.localPosition;
+                    fp.x = 0f;
+                    _fg.localPosition = fp;
+                }
             }
 
             if (_label != null)
@@ -1134,16 +1178,32 @@ namespace PirateRoyale.View
                 return;
             }
 
+            // Skeletal attack hook (Bomber Parrots): the sim resets Cd to
+            // AtkCd when the unit fires — play the Attack state on that edge.
+            if (_animator != null)
+            {
+                if (_hasPrevCd && entity.Cd > _prevCd + 0.001f && entity.Cd > 0f &&
+                    _animator.HasState(0, AttackStateHash))
+                    _animator.Play(AttackStateHash, 0, 0f);
+                _prevCd = entity.Cd;
+                _hasPrevCd = true;
+            }
+
             bool air =
                 entity.TerrainType == Terrain.Air;
 
+            // Air units ride the air bob; water units are owned by the
+            // ShipFloatBody below (surface-sampled heave), island units stand
+            // still — no naive sine bob fighting the physics.
+            // Animated air units (Bomber Parrots) carry their flap-synced body
+            // bob in the clip itself — adding this sine bob on top fights it.
             float bob = air
-                ? 0.52f + Mathf.Sin(
-                    waveTime * 5f + entity.Id * 1.7f
-                ) * 0.07f
-                : Mathf.Sin(
-                    waveTime * 3f + entity.Id
-                ) * 0.02f;
+                ? (_animator != null
+                    ? 0.52f
+                    : 0.52f + Mathf.Sin(
+                        waveTime * 5f + entity.Id * 1.7f
+                    ) * 0.07f)
+                : 0f;
 
             Vector3 position =
                 ArenaView.ToUnity(entity.X, entity.Z);

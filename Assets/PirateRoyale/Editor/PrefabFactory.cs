@@ -5,6 +5,7 @@ using PirateRoyale.Data;
 using PirateRoyale.View;
 using TMPro;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 using Terrain = PirateRoyale.Data.Terrain;
 
@@ -59,11 +60,39 @@ namespace PirateRoyale.EditorTools
             return mat;
         }
 
+        /// <summary>The ocean material MUST use the PirateRoyale/Water shader:
+        /// WaterSurfaceController pushes wave/wake uniforms via property block
+        /// and the shader displaces vertices. Binding it to plain URP Lit (the
+        /// old naive water) made the surface flat while hulls bobbed on
+        /// invisible CPU waves. Rebinds water.mat to the water shader.</summary>
+        private static void FixWaterMaterial()
+        {
+            string path = $"{MatDir}/water.mat";
+            var shader = Shader.Find("PirateRoyale/Water");
+            if (shader == null)
+            {
+                Debug.LogError("[PirateRoyale] PirateRoyale/Water shader not found; water material left unchanged.");
+                return;
+            }
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader) { name = "water" };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            if (mat.shader != shader) mat.shader = shader;
+            var deep = new Color(0.03f, 0.30f, 0.42f, 1f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", deep);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", deep);
+            if (mat.HasProperty("_Opacity")) mat.SetFloat("_Opacity", 0.64f);
+            EditorUtility.SetDirty(mat);
+            Mats["water"] = mat;
+        }
+
         public static void BuildMaterials()
         {
             Mats.Clear();
-            GetOrCreateMat("water", new Color(0.02f, 0.55f, 0.74f), false, true);
-            GetOrCreateMat("water_band", new Color(0.75f, 0.95f, 1f, 0.18f), true, true);
+            FixWaterMaterial();
             GetOrCreateMat("sand", new Color(0.93f, 0.8f, 0.52f), false, true);
             GetOrCreateMat("wood", new Color(0.52f, 0.34f, 0.17f));
             GetOrCreateMat("iron", new Color(0.22f, 0.23f, 0.26f));
@@ -276,6 +305,12 @@ namespace PirateRoyale.EditorTools
                     Part(t, "BodyPart_Ammo", PrimitiveType.Sphere, new Vector3(0.22f, 0.5f, -0.15f), Vector3.one * 0.14f, tint);
                 }
             }
+            else if (def.Id == "bomber_parrots" && TryAddBomberParrotModel(root))
+            {
+                // Optimized skeletal parrot FBX (Assets/Models/BomberParrot.fbx):
+                // decimated meshes, merged hat/eyepatch, in-place Fly/Attack clips.
+                // Animator is driven by UnitView (Fly loop, Attack on fire).
+            }
             else if (def.Terrain == Terrain.Air)
             {
                 Part(t, "BodyPart_Body", PrimitiveType.Sphere, Vector3.zero + new Vector3(0, 0.1f, 0), new Vector3(0.34f, 0.26f, 0.55f), tint);
@@ -320,6 +355,286 @@ namespace PirateRoyale.EditorTools
             root.transform.localScale = Vector3.one * Mathf.Max(0.6f, def.VisualScale);
             SavePrefab(root, def.Id);
             return $"{PrefabDir}/Units/{def.Id}.prefab";
+        }
+
+        public const string BomberParrotFbxPath = "Assets/Models/BomberParrotV2.fbx";
+        // Yaw applied to the FBX model child so the parrot faces +Z (UnitView
+        // forward) in Unity. Verified visually after import; flip to 180 if needed.
+        private const float BomberParrotModelYaw = 0f;
+        private const float BomberParrotWingspan = 1.1f;
+
+        private static bool TryAddBomberParrotModel(GameObject root)
+        {
+            var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(BomberParrotFbxPath);
+            if (fbx == null) return false;
+            var inst = Object.Instantiate(fbx);
+            inst.name = "BodyPart_BomberParrot";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+            // Fit wingspan (bounds X) to the air-unit scale of the other troops.
+            var bounds = default(Bounds); bool found = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!found) { bounds = r.bounds; found = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            float span = found ? Mathf.Max(0.01f, bounds.size.x) : 1f;
+            inst.transform.localScale = Vector3.one * (BomberParrotWingspan / span);
+            inst.transform.localRotation = Quaternion.Euler(0f, BomberParrotModelYaw, 0f);
+            // Fly altitude: model origin is at the feet; drop it so the body
+            // rides at the same bob height as the other air troops (not on the ground).
+            inst.transform.localPosition = new Vector3(0f, -0.22f, 0f);
+            foreach (var c in inst.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(c);
+            ApplyBomberTextures(inst);
+            // Never frustum-cull the skinned parrot on stale bounds.
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                smr.updateWhenOffscreen = true;
+            var anim = inst.GetComponentInChildren<Animator>(true);
+            if (anim == null)
+            {
+                // FBX root has no Animator in this import setup: add one and
+                // bind the importer's Avatar so the rig still poses.
+                anim = inst.AddComponent<Animator>();
+                foreach (var sub in AssetDatabase.LoadAllAssetsAtPath(BomberParrotFbxPath))
+                {
+                    if (sub is Avatar av) { anim.avatar = av; break; }
+                }
+            }
+            if (anim != null)
+            {
+                var ctrl = LoadOrCreateBomberParrotController();
+                if (ctrl != null) anim.runtimeAnimatorController = ctrl;
+            }
+            return true;
+        }
+
+        // Blender FBX embeds textures in a .fbm style Unity's material-description
+        // importer does not read, so the downscaled PNGs exported next to the FBX
+        // (Assets/Models/Textures) are assigned here to cloned materials.
+        private static readonly Dictionary<string, string> BomberTextureMap = new Dictionary<string, string>
+        {
+            { "Body", "3duToonParrotBody_Scarlet_DF" },
+            { "TailFeathers", "3duToonParrotBody_Scarlet_DF" },
+            { "Wings", "3duToonParrotWings_Scarlet_DF" },
+            { "Hat", "3duToonParrot_PirateHat_DF" },
+            { "Head", "3duToonParrotHead_Scarlet_DF" },
+            { "Face", "3duToonParrotHead_Scarlet_DF" },
+            { "Beak", "3duToonParrotHead_Scarlet_DF" },
+            { "Claws", "3duToonParrotHead_Scarlet_DF" },
+            { "Feet", "3duToonParrotHead_Scarlet_DF" },
+            { "EyeWhite", "3duToonParrotHead_Scarlet_DF" },
+            { "EyeIris", "3duToonParrotHead_Scarlet_DF" },
+            { "EyePupil", "3duToonParrotHead_Scarlet_DF" },
+            { "EyeEdge", "3duToonParrotHead_Scarlet_DF" },
+            { "Eyelash", "3duToonParrotHead_Scarlet_DF" },
+            { "InnerMouth", "3duToonParrotHead_Scarlet_DF" },
+            { "Teeth", "3duToonParrotHead_Scarlet_DF" },
+            { "Tongue", "3duToonParrotHead_Scarlet_DF" },
+        };
+
+        private static void ApplyBomberTextures(GameObject inst)
+        {
+            string matDir = "Assets/PirateRoyale/Materials/BomberParrot";
+            if (!AssetDatabase.IsValidFolder(matDir))
+                AssetDatabase.CreateFolder("Assets/PirateRoyale/Materials", "BomberParrot");
+            foreach (var rend in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null || !BomberTextureMap.TryGetValue(src.name, out var texName)) continue;
+                    var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Models/Textures/{texName}.png");
+                    if (tex == null) continue;
+                    string matPath = $"{matDir}/{src.name}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(src) { name = src.name };
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    bool dirty = false;
+                    if (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != tex)
+                    {
+                        mat.SetTexture("_BaseMap", tex);
+                        dirty = true;
+                    }
+                    // Source FBX materials carry metallic=1 (Blender import quirk):
+                    // force matte-toon values or the parrot renders black.
+                    if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") != 0f)
+                    {
+                        mat.SetFloat("_Metallic", 0f);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Smoothness") && mat.GetFloat("_Smoothness") != 0.6f)
+                    {
+                        mat.SetFloat("_Smoothness", 0.6f);
+                        dirty = true;
+                    }
+                    if (dirty) EditorUtility.SetDirty(mat);
+                    if (mats[i] != mat) { mats[i] = mat; changed = true; }
+                }
+                if (changed) rend.sharedMaterials = mats;
+            }
+        }
+
+        private static AnimationClip FindBomberClip(string suffix)
+        {
+            AnimationClip fallback = null;
+            foreach (var a in AssetDatabase.LoadAllAssetsAtPath(BomberParrotFbxPath))
+            {
+                if (a is AnimationClip clip)
+                {
+                    if (clip.name == suffix) return clip;
+                    if (fallback == null && clip.name.EndsWith(suffix) &&
+                        !clip.name.Contains("__preview__"))
+                        fallback = clip;
+                }
+            }
+            return fallback;
+        }
+
+        private static AnimatorController LoadOrCreateBomberParrotController()
+        {
+            string path = $"{PrefabDir}/Units/bomber_parrots.controller";
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (existing != null && existing.layers.Length > 0 &&
+                existing.layers[0].stateMachine.states.Length > 0)
+            {
+                // Reuse only if the Fly motion actually resolves: after an FBX
+                // swap (e.g. BomberParrot.fbx -> V2) the old clip references
+                // break (motion == null) and the Animator plays bind pose.
+                bool flyOk = false;
+                foreach (var st in existing.layers[0].stateMachine.states)
+                    if (st.state.name == "Fly" && st.state.motion != null) flyOk = true;
+                if (flyOk)
+                {
+                    foreach (var st in existing.layers[0].stateMachine.states)
+                        if (st.state.name == "Fly" && st.state.speed != 1.35f)
+                        {
+                            st.state.speed = 1.35f;
+                            EditorUtility.SetDirty(existing);
+                        }
+                    return existing;
+                }
+            }
+            if (existing != null) AssetDatabase.DeleteAsset(path);
+            var flyClip = FindBomberClip("Fly");
+            var atkClip = FindBomberClip("Attack");
+            if (flyClip == null) return null;
+            flyClip.wrapMode = WrapMode.Loop;
+            EditorUtility.SetDirty(flyClip);
+            if (atkClip != null)
+            {
+                atkClip.wrapMode = WrapMode.Default;
+                EditorUtility.SetDirty(atkClip);
+            }
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
+            var sm = ctrl.layers[0].stateMachine;
+            var flyState = sm.AddState("Fly");
+            flyState.motion = flyClip;
+            flyState.speed = 1.35f; // real parrot wingbeat tempo (clip authored 1.5 Hz -> ~2 Hz)
+            sm.defaultState = flyState;
+            if (atkClip != null)
+            {
+                var atkState = sm.AddState("Attack");
+                atkState.motion = atkClip;
+                atkState.speed = 2.2f; // 5 s swoop clip -> ~2.3 s drop manoeuvre
+                ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+                var toAtk = flyState.AddTransition(atkState);
+                toAtk.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                toAtk.hasExitTime = false;
+                toAtk.duration = 0.05f;
+                var toFly = atkState.AddTransition(flyState);
+                toFly.hasExitTime = true;
+                toFly.exitTime = 0.92f;
+                toFly.duration = 0.12f;
+            }
+            EditorUtility.SetDirty(ctrl);
+            AssetDatabase.SaveAssets();
+            return ctrl;
+        }
+
+        /// <summary>Menu PirateRoyale/Build Bomber Parrots Card — creates the
+        /// CardDefinition asset, ensures Fly clip loops on the BomberParrot FBX
+        /// importer, builds the bomber_parrots prefab from the optimized FBX
+        /// model (see TryAddBomberParrotModel) and registers it in the
+        /// UnitPrefabLibrary. Idempotent.</summary>
+        [MenuItem("PirateRoyale/Build Bomber Parrots Card")]
+        public static void BuildBomberParrotsCard()
+        {
+            var def = CardDatabase.Get("bomber_parrots");
+
+            // Force the FBX import to finish synchronously so its clips exist
+            // when the controller/prefab are built below.
+            AssetDatabase.ImportAsset(BomberParrotFbxPath, ImportAssetOptions.ForceSynchronousImport);
+
+            // Fly clip must loop in the importer.
+            var importer = AssetImporter.GetAtPath(BomberParrotFbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                var clips = new List<ModelImporterClipAnimation>(importer.clipAnimations);
+                bool changed = false;
+                for (int i = 0; i < clips.Count; i++)
+                {
+                    var c = clips[i];
+                    if (c.name.EndsWith("Fly") && !c.loopTime) { c.loopTime = true; clips[i] = c; changed = true; }
+                    if (c.name.EndsWith("Attack") && c.loopTime) { c.loopTime = false; clips[i] = c; changed = true; }
+                }
+                if (changed) { importer.clipAnimations = clips.ToArray(); importer.SaveAndReimport(); }
+            }
+
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+
+            string prefabPath = BuildUnitPrefab(def, ring, font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            string cardPath = "Assets/PirateRoyale/Data/Cards/bomber_parrots.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed;
+            asset.atkCd = def.AtkCd; asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow;
+            asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
+            asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
+            asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
+            asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
+            asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.85f, 0.12f, 0.1f);
+            EditorUtility.SetDirty(asset);
+
+            var libraryPath = "Assets/PirateRoyale/Data/UnitPrefabLibrary.asset";
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>(libraryPath);
+            if (library != null && prefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int idx = keys.IndexOf("bomber_parrots");
+                if (idx < 0) { keys.Add("bomber_parrots"); prefabs.Add(prefab); }
+                else if (idx < prefabs.Count) prefabs[idx] = prefab;
+                else prefabs.Add(prefab);
+                library.keys = keys.ToArray();
+                library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Bomber Parrots card built: prefab={prefabPath}, card asset={cardPath}, controller=(bomber_parrots.controller).");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
         public static string BuildArenaShipPrefab(string key, bool king, Mesh ringMesh, TMP_FontAsset font)
@@ -592,6 +907,33 @@ namespace PirateRoyale.EditorTools
             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
             Debug.Log("[PirateRoyale] IslandCollideArea ready under Arena (position = centre, scale = diameter in metres); assigned to ArenaView.islandCollideArea. Select the Arena object in the Scene view to see the collision ellipse gizmo.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        /// <summary>Menu PirateRoyale/Remove Legacy Water Bands — deletes the
+        /// old translucent stripe bands (WaterBands scene objects) for good and
+        /// rebinds water.mat to the PirateRoyale/Water shader. The bands were
+        /// already disabled at runtime; this removes the objects themselves so
+        /// the naive water cannot creep back. Idempotent.</summary>
+        [MenuItem("PirateRoyale/Remove Legacy Water Bands")]
+        public static void RemoveLegacyWaterBands()
+        {
+            BuildMaterials();
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PirateRoyale/Scenes/Main.unity");
+            // GameObject.Find misses inactive objects; search roots recursively.
+            GameObject bands = null;
+            foreach (var rootGo in scene.GetRootGameObjects())
+            {
+                if (rootGo.name == "WaterBands") { bands = rootGo; break; }
+                var t = rootGo.transform.Find("WaterBands");
+                if (t != null) { bands = t.gameObject; break; }
+            }
+            if (bands != null)
+                Object.DestroyImmediate(bands);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[PirateRoyale] Legacy WaterBands removed; water.mat bound to PirateRoyale/Water shader.");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 

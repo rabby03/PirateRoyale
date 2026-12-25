@@ -46,6 +46,9 @@ namespace PirateRoyale.View
         public bool IsDragging { get; private set; }
         public MatchMode CurrentMode { get; private set; }
         public AiTierId CurrentTier { get; private set; }
+        /// <summary>SideDecor environment picked in the hub menu (0 = Env 1).
+        /// Unlocked: applies to both Standard and Beacon Siege.</summary>
+        public int SelectedEnvironmentIndex;
         public bool RewardApplied { get; private set; }
         public MatchReward LastReward { get; private set; }
 
@@ -208,6 +211,8 @@ namespace PirateRoyale.View
 
             ConfigureArena();
 
+            // Environment is player-selected in the hub, not locked to mode.
+            Arena?.SetEnvironment(SelectedEnvironmentIndex);
             Arena?.EnsurePools();
             Arena?.ClearDynamic();
             Arena?.SyncBeacon(null);
@@ -658,7 +663,7 @@ namespace PirateRoyale.View
                             0.28f
                         );
 
-                        if (isShipLike)
+                        if (isShipLike && ev.AttackerCardId != "bomber_parrots")
                         {
                             Arena?.SpawnMuzzlePuff(
                                 hasMuzzle
@@ -666,6 +671,17 @@ namespace PirateRoyale.View
                                     : ArenaView.ToUnity(ev.X, ev.Z) +
                                       Vector3.up * 0.45f
                             );
+                        }
+
+                        // Bomber Parrots: a visible iron bomb drops from the
+                        // bird and bursts into smoke where it hits the target.
+                        if (ev.AttackerCardId == "bomber_parrots")
+                        {
+                            var bombFrom = ArenaView.ToUnity(ev.X, ev.Z) + Vector3.up * 0.85f;
+                            var bombTo = ArenaView.ToUnity(ev.Tx, ev.Tz);
+                            bombTo.y = 0.3f;
+                            Arena?.SpawnFallingBomb(bombFrom, bombTo);
+                            Audio?.Cannon();
                         }
 
                         if (isTower)

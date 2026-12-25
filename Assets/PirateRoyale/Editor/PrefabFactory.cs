@@ -448,7 +448,7 @@ namespace PirateRoyale.EditorTools
                 {
                     var src = mats[i];
                     if (src == null || !BomberTextureMap.TryGetValue(src.name, out var texName)) continue;
-                    var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Models/Textures/{texName}.png");
+                    var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"Assets/Models/Textures/{texName}.jpg");
                     if (tex == null) continue;
                     string matPath = $"{matDir}/{src.name}.mat";
                     var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);

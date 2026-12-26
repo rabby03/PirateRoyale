@@ -941,7 +941,7 @@ namespace PirateRoyale.View
                     go.transform.localScale = Vector3.one *
                         (p.Kind == ProjKind.Bullet
                             ? 0.9f
-                            : p.Kind == ProjKind.Orb ? 1.4f : 3.4f); // cannon: ~0.41 m ball, readable at range
+                            : p.Kind == ProjKind.Orb ? 1.4f : 2.04f); // cannon: ~0.24 m ball (0.6x of first pass)
 
                     go.transform.rotation = Quaternion.identity;
                 }
@@ -1312,8 +1312,9 @@ namespace PirateRoyale.View
             go.SetActive(true);
             go.transform.position = from;
             go.transform.rotation = Quaternion.identity;
-            // ~0.41 m iron ball (prefab sphere is 0.12 m at scale 1).
-            go.transform.localScale = Vector3.one * 3.4f;
+            // ~0.24 m iron ball (prefab sphere is 0.12 m at scale 1;
+            // user-tuned to 0.6x of the first pass).
+            go.transform.localScale = Vector3.one * 2.04f;
 
             var r = go.GetComponentInChildren<Renderer>();
             if (r != null)

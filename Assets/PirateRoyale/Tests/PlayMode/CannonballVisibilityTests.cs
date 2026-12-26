@@ -66,7 +66,7 @@ namespace PirateRoyale.PlayTests
                 }
             }
             Assert.That(sawBall, Is.True, "enemy gunboat shot spawns a visible cannonball");
-            Assert.That(maxScale, Is.GreaterThanOrEqualTo(3.4f),
+            Assert.That(maxScale, Is.GreaterThanOrEqualTo(2.0f),
                 $"cannonball is large/readable (scale {maxScale:F1} x 0.12 m prefab)");
 
             // --- deployed ship card cannon projectile scale ---
@@ -103,7 +103,7 @@ namespace PirateRoyale.PlayTests
                 foreach (var o in pool)
                 {
                     var go = o as GameObject;
-                    if (go != null && go.activeSelf && go.transform.localScale.x >= 3.4f)
+                    if (go != null && go.activeSelf && go.transform.localScale.x >= 2.0f)
                         sawLarge = true;
                 }
                 if (bc.Sim.Projectiles.Any(p => p.Kind == ProjKind.Cannon && p.Side == Side.Player))
@@ -111,7 +111,7 @@ namespace PirateRoyale.PlayTests
                     // one frame of sync grace handled by the loop itself
                 }
             }
-            Assert.That(sawLarge, Is.True, "ship cannonball view is scaled large (3.4x)");
+            Assert.That(sawLarge, Is.True, "ship cannonball view is scaled large (2.04x)");
         }
     }
 }

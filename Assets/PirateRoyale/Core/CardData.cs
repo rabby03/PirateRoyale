@@ -181,6 +181,7 @@ namespace PirateRoyale.Core
             CardData.Spawn("kite_sniper","Kite Sniper","KS",4,Terrain.Air,UnitRole.Ranged,250,102,220,64,1.25f,proj:ProjKind.Bullet),
             CardData.Spawn("pelican_drop","Pelican Drop","PD",4,Terrain.Air,UnitRole.Tank,490,85,55,72,1.2f,deathSpawn:"skelly_crew",visualScale:1.2f),
             CardData.Spawn("trained_shark","Trained Shark","TS",3,Terrain.Water,UnitRole.Melee,460,105,46,92,1.0f),
+            CardData.Spawn("shark_dragon","Shark Dragon","SD",5,Terrain.Water,UnitRole.Tank,1200,155,54,78,1.15f,splash:60),
             CardData.Spawn("barrel_float","Barrel Floaters","BF",2,Terrain.Water,UnitRole.Swarm,135,48,40,78,1.0f,count:3),
             CardData.Spawn("croc_raider","Croc Raider","CR",4,Terrain.Water,UnitRole.Tank,740,112,48,60,1.2f,visualScale:1.25f),
             CardData.Spawn("surf_goblin","Surf Goblin","SG",2,Terrain.Water,UnitRole.Melee,175,165,36,120,0.8f,splash:50),
@@ -225,7 +226,7 @@ namespace PirateRoyale.Core
             ("balanced", "Balanced", DefaultDeck),
             ("rush", "Rush", new[] { "skelly_crew", "bomber_parrots", "gull_gliders", "surf_goblin", "barrel_float", "powder_barge", "bat_corsairs", "tidal_wave" }),
             ("siege", "Siege", new[] { "reef_giant", "armored_galleon", "pirate_mortar", "cannon_post", "harpoon_ballista", "wooden_dock", "iron_anchor", "musketeer" }),
-            ("kraken", "Kraken", new[] { "sea_kraken", "sea_witch", "triton_merc", "tidal_wave", "iron_anchor", "powder_barrel", "turtle_shield", "pirate_ship" }),
+            ("kraken", "Kraken", new[] { "sea_kraken", "sea_witch", "triton_merc", "tidal_wave", "iron_anchor", "powder_barrel", "turtle_shield", "shark_dragon" }),
         };
 
         /// <summary>Locked codex entries copied from CODEX_EXTRA in the HTML (60 names).</summary>

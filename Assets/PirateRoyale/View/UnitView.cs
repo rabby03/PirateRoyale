@@ -78,6 +78,9 @@ namespace PirateRoyale.View
         private bool _hasPrevCd;
         private static readonly int AttackStateHash = Animator.StringToHash("Attack");
         private static readonly int FlyStateHash = Animator.StringToHash("Fly");
+        // Water skeletal units (Shark Dragon): the locomotion loop is named
+        // "Swim" instead of "Fly"; Bind prefers it when the controller has it.
+        private static readonly int SwimStateHash = Animator.StringToHash("Swim");
 
         private bool _isShipLike;
         private float _desiredYaw;
@@ -965,9 +968,13 @@ namespace PirateRoyale.View
             _wakeTimer = 0f;
             _hasPrevCd = false;
             _prevCd = 0f;
-            if (_animator != null && _animator.runtimeAnimatorController != null &&
-                _animator.HasState(0, FlyStateHash))
-                _animator.Play(FlyStateHash, 0, 0f);
+            if (_animator != null && _animator.runtimeAnimatorController != null)
+            {
+                if (_animator.HasState(0, SwimStateHash))
+                    _animator.Play(SwimStateHash, 0, 0f);
+                else if (_animator.HasState(0, FlyStateHash))
+                    _animator.Play(FlyStateHash, 0, 0f);
+            }
             _hasPrev = false;
             _hasDesiredYaw = false;
             _floatBody.Reset();

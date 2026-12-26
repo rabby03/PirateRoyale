@@ -311,6 +311,13 @@ namespace PirateRoyale.EditorTools
                 // decimated meshes, merged hat/eyepatch, in-place Fly/Attack clips.
                 // Animator is driven by UnitView (Fly loop, Attack on fire).
             }
+            else if (def.Id == "shark_dragon" && TryAddSharkDragonModel(root))
+            {
+                // Skeletal shark-dragon FBX (Assets/Models/SharkDragon.fbx, from
+                // shark_dragon_rigged.blend): FK rig, decimated body/teeth/eyes,
+                // authored Swim loop + Attack bite clips. Animator is driven by
+                // UnitView (Swim loop, Attack on fire edge); buoyancy owns Y.
+            }
             else if (def.Terrain == Terrain.Air)
             {
                 Part(t, "BodyPart_Body", PrimitiveType.Sphere, Vector3.zero + new Vector3(0, 0.1f, 0), new Vector3(0.34f, 0.26f, 0.55f), tint);
@@ -557,6 +564,272 @@ namespace PirateRoyale.EditorTools
             EditorUtility.SetDirty(ctrl);
             AssetDatabase.SaveAssets();
             return ctrl;
+        }
+
+        public const string SharkDragonFbxPath = "Assets/Models/SharkDragon.fbx";
+        // Yaw applied to the FBX model child so the shark dragon faces +Z
+        // (UnitView forward). Verified by the PlayMode heading assertion
+        // (head bone leads the swim velocity at yaw 0; 180 measured dot -0.99).
+        private const float SharkDragonModelYaw = 0f;
+        private const float SharkDragonLength = 1.9f;
+
+        private static bool TryAddSharkDragonModel(GameObject root)
+        {
+            var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(SharkDragonFbxPath);
+            if (fbx == null) return false;
+            var inst = Object.Instantiate(fbx);
+            inst.name = "BodyPart_SharkDragon";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+            // Fit head-to-tail length (bounds Z after the FBX axis conversion)
+            // to a hero-troop size, and centre the hull on the root so yaw
+            // steering pivots mid-body.
+            var bounds = default(Bounds); bool found = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!found) { bounds = r.bounds; found = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            float len = found ? Mathf.Max(0.01f, bounds.size.z) : 1f;
+            float s = SharkDragonLength / len;
+            inst.transform.localScale = Vector3.one * s;
+            inst.transform.localRotation = Quaternion.Euler(0f, SharkDragonModelYaw, 0f);
+            // Centre horizontally on the root; drop slightly so the belly
+            // rides at the waterline (dorsal fin + folded wings stay above,
+            // legs trail submerged). Buoyancy (UnitView) owns fine Y.
+            Vector3 c = found ? bounds.center : Vector3.zero;
+            inst.transform.localPosition = new Vector3(-c.x * s, -0.06f - c.y * s, -c.z * s);
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(col);
+            ApplySharkDragonTextures(inst);
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                smr.updateWhenOffscreen = true;
+            var anim = inst.GetComponentInChildren<Animator>(true);
+            if (anim == null)
+            {
+                anim = inst.AddComponent<Animator>();
+                foreach (var sub in AssetDatabase.LoadAllAssetsAtPath(SharkDragonFbxPath))
+                {
+                    if (sub is Avatar av) { anim.avatar = av; break; }
+                }
+            }
+            if (anim != null)
+            {
+                var ctrl = LoadOrCreateSharkDragonController();
+                if (ctrl != null) anim.runtimeAnimatorController = ctrl;
+            }
+            Debug.Log($"[PirateRoyale] SharkDragon fitted: rawLenZ={len:F2} scale={s:F4} centre={c}");
+            return true;
+        }
+
+        // Blender packed textures saved next to the FBX by the export script
+        // (Assets/Models/Textures): Scales colour+normal, Eyes colour. The
+        // FBX "material_0" (teeth) is plain white; source materials carry
+        // metallic quirks, so cloned materials are forced matte.
+        private static void ApplySharkDragonTextures(GameObject inst)
+        {
+            string matDir = "Assets/PirateRoyale/Materials/SharkDragon";
+            if (!AssetDatabase.IsValidFolder(matDir))
+                AssetDatabase.CreateFolder("Assets/PirateRoyale/Materials", "SharkDragon");
+            var scalesTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/SharkDragon_Scales.png");
+            var scalesNrm = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/SharkDragon_Scales_Normal.png");
+            var eyesTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/SharkDragon_Eyes.png");
+            foreach (var rend in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null) continue;
+                    string matPath = $"{matDir}/{src.name}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(src) { name = src.name };
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    bool dirty = false;
+                    Texture2D baseTex = src.name == "Scales" ? scalesTex :
+                                        src.name == "Eyes" ? eyesTex : null;
+                    if (baseTex != null && mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != baseTex)
+                    {
+                        mat.SetTexture("_BaseMap", baseTex);
+                        dirty = true;
+                    }
+                    if (src.name == "Scales" && scalesNrm != null && mat.HasProperty("_BumpMap") &&
+                        mat.GetTexture("_BumpMap") != scalesNrm)
+                    {
+                        mat.SetTexture("_BumpMap", scalesNrm);
+                        if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.6f);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") != 0f)
+                    {
+                        mat.SetFloat("_Metallic", 0f);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Smoothness") && mat.GetFloat("_Smoothness") != 0.45f)
+                    {
+                        mat.SetFloat("_Smoothness", src.name == "Eyes" ? 0.85f : 0.45f);
+                        dirty = true;
+                    }
+                    if (dirty) EditorUtility.SetDirty(mat);
+                    if (mats[i] != mat) { mats[i] = mat; changed = true; }
+                }
+                if (changed) rend.sharedMaterials = mats;
+            }
+        }
+
+        private static AnimationClip FindSharkDragonClip(string suffix)
+        {
+            AnimationClip fallback = null;
+            foreach (var a in AssetDatabase.LoadAllAssetsAtPath(SharkDragonFbxPath))
+            {
+                if (a is AnimationClip clip)
+                {
+                    if (clip.name == suffix) return clip;
+                    if (fallback == null && clip.name.EndsWith(suffix) &&
+                        !clip.name.Contains("__preview__"))
+                        fallback = clip;
+                }
+            }
+            return fallback;
+        }
+
+        private static AnimatorController LoadOrCreateSharkDragonController()
+        {
+            string path = $"{PrefabDir}/Units/shark_dragon.controller";
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (existing != null && existing.layers.Length > 0 &&
+                existing.layers[0].stateMachine.states.Length > 0)
+            {
+                // Reuse only if the Swim motion resolves (same stale-clip
+                // guard as the Bomber Parrots controller).
+                bool swimOk = false;
+                foreach (var st in existing.layers[0].stateMachine.states)
+                    if (st.state.name == "Swim" && st.state.motion != null) swimOk = true;
+                if (swimOk) return existing;
+            }
+            if (existing != null) AssetDatabase.DeleteAsset(path);
+            var swimClip = FindSharkDragonClip("Swim");
+            var atkClip = FindSharkDragonClip("Attack");
+            if (swimClip == null) return null;
+            swimClip.wrapMode = WrapMode.Loop;
+            EditorUtility.SetDirty(swimClip);
+            if (atkClip != null)
+            {
+                atkClip.wrapMode = WrapMode.Default;
+                EditorUtility.SetDirty(atkClip);
+            }
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
+            var sm = ctrl.layers[0].stateMachine;
+            var swimState = sm.AddState("Swim");
+            swimState.motion = swimClip;
+            sm.defaultState = swimState;
+            if (atkClip != null)
+            {
+                var atkState = sm.AddState("Attack");
+                atkState.motion = atkClip;
+                atkState.speed = 1.3f; // 1.5 s authored bite -> ~1.15 s (= attack cd)
+                ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+                var toAtk = swimState.AddTransition(atkState);
+                toAtk.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                toAtk.hasExitTime = false;
+                toAtk.duration = 0.05f;
+                var toSwim = atkState.AddTransition(swimState);
+                toSwim.hasExitTime = true;
+                toSwim.exitTime = 0.92f;
+                toSwim.duration = 0.12f;
+            }
+            EditorUtility.SetDirty(ctrl);
+            AssetDatabase.SaveAssets();
+            return ctrl;
+        }
+
+        /// <summary>Menu PirateRoyale/Build Shark Dragon Card — imports the
+        /// SharkDragon FBX (Swim clip loops), builds the shark_dragon prefab
+        /// from the skeletal model (see TryAddSharkDragonModel), writes the
+        /// CardDefinition asset and registers it in UnitPrefabLibrary
+        /// together with the prefab (never sync one without the other).
+        /// Idempotent.</summary>
+        [MenuItem("PirateRoyale/Build Shark Dragon Card")]
+        public static void BuildSharkDragonCard()
+        {
+            AssetDatabase.ImportAsset(SharkDragonFbxPath, ImportAssetOptions.ForceSynchronousImport);
+
+            var importer = AssetImporter.GetAtPath(SharkDragonFbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                var clips = new List<ModelImporterClipAnimation>(importer.clipAnimations);
+                bool changed = false;
+                for (int i = 0; i < clips.Count; i++)
+                {
+                    var c = clips[i];
+                    if (c.name.EndsWith("Swim") && !c.loopTime) { c.loopTime = true; clips[i] = c; changed = true; }
+                    if (c.name.EndsWith("Attack") && c.loopTime) { c.loopTime = false; clips[i] = c; changed = true; }
+                }
+                if (changed) { importer.clipAnimations = clips.ToArray(); importer.SaveAndReimport(); }
+            }
+
+            // The scales normal map must import as a normal map, not colour.
+            var nrmImporter = AssetImporter.GetAtPath("Assets/Models/Textures/SharkDragon_Scales_Normal.png") as TextureImporter;
+            if (nrmImporter != null && nrmImporter.textureType != TextureImporterType.NormalMap)
+            {
+                nrmImporter.textureType = TextureImporterType.NormalMap;
+                nrmImporter.SaveAndReimport();
+            }
+
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+
+            var def = CardDatabase.Get("shark_dragon");
+            string prefabPath = BuildUnitPrefab(def, ring, font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            string cardPath = "Assets/PirateRoyale/Data/Cards/shark_dragon.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed;
+            asset.atkCd = def.AtkCd; asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow;
+            asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
+            asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
+            asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
+            asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
+            asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.1f, 0.45f, 0.5f);
+            EditorUtility.SetDirty(asset);
+
+            var libraryPath = "Assets/PirateRoyale/Data/UnitPrefabLibrary.asset";
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>(libraryPath);
+            if (library != null && prefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int idx = keys.IndexOf("shark_dragon");
+                if (idx < 0) { keys.Add("shark_dragon"); prefabs.Add(prefab); }
+                else if (idx < prefabs.Count) prefabs[idx] = prefab;
+                else prefabs.Add(prefab);
+                library.keys = keys.ToArray();
+                library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Shark Dragon card built: prefab={prefabPath}, card asset={cardPath}, controller=(shark_dragon.controller).");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
         /// <summary>Menu PirateRoyale/Build Bomber Parrots Card — creates the

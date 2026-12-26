@@ -1,0 +1,157 @@
+using System.Collections;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using PirateRoyale.Core;
+using PirateRoyale.Data;
+using PirateRoyale.UI;
+using PirateRoyale.View;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace PirateRoyale.PlayTests
+{
+    public class SharkDragonTests
+    {
+        private static Transform FindDeep(Transform root, string name)
+        {
+            if (root.name == name) return root;
+            foreach (Transform c in root)
+            {
+                var hit = FindDeep(c, name);
+                if (hit != null) return hit;
+            }
+            return null;
+        }
+
+        [UnityTest]
+        public IEnumerator SharkDragon_SwimsAndBitesWithAnimations()
+        {
+            yield return SceneManager.LoadSceneAsync("Main");
+            yield return null; yield return null;
+
+            var gm = Object.FindObjectOfType<GameManager>();
+            gm.StartBattle(MatchMode.Standard);
+            yield return null; yield return null;
+            var bc = gm.Controller;
+
+            bc.Sim.PlayerElixir = 10f;
+            bc.Sim.EnemyElixir = 10f;
+            Assert.That(bc.Sim.TryDeploy(Side.Player, "shark_dragon", -100f, 200f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", 100f, -200f, -1, out _), Is.True);
+            for (int i = 0; i < 30; i++) yield return null;
+
+            UnitView view = null;
+            foreach (var v in Object.FindObjectsOfType<UnitView>())
+            {
+                if (!v.gameObject.activeInHierarchy || v.PrefabKey == null) continue;
+                if (v.PrefabKey.StartsWith("shark_dragon")) { view = v; break; }
+            }
+            Assert.That(view, Is.Not.Null, "shark dragon view spawned from the library prefab");
+            var entity = bc.Sim.Entities.Find(x => x.Id == view.EntityId);
+            Assert.That(entity, Is.Not.Null);
+            Assert.That(entity.TerrainType, Is.EqualTo(PirateRoyale.Data.Terrain.Water));
+
+            var animator = view.GetComponentInChildren<Animator>(true);
+            Assert.That(animator, Is.Not.Null, "shark dragon prefab carries an Animator");
+            Assert.That(animator.runtimeAnimatorController, Is.Not.Null, "animator has a controller");
+            Assert.That(animator.HasState(0, Animator.StringToHash("Swim")), Is.True, "controller has Swim state");
+            Assert.That(animator.HasState(0, Animator.StringToHash("Attack")), Is.True, "controller has Attack state");
+
+            // The Swim loop must actually move the tail (not bind pose).
+            var tail = FindDeep(view.transform, "tail_04");
+            Assert.That(tail, Is.Not.Null, "tail_04 bone present in the FBX rig");
+            Vector3 tailA = tail.position;
+            Vector3 rootA = view.transform.position;
+            float maxTailExcursion = 0f;
+            for (int i = 0; i < 90; i++)
+            {
+                yield return null;
+                maxTailExcursion = Mathf.Max(maxTailExcursion, Vector3.Distance(tail.position, tailA));
+            }
+            Assert.That(maxTailExcursion, Is.GreaterThan(0.01f),
+                $"tail animates while swimming (excursion {maxTailExcursion:F3} m)");
+
+            // Heading: the head bone must lead along the swim velocity
+            // (model yaw verified — raw FBX faced backwards).
+            var vel = view.transform.position - rootA; vel.y = 0f;
+            Assert.That(vel.magnitude, Is.GreaterThan(0.1f), "dragon actually swims");
+            var headBone = FindDeep(view.transform, "head");
+            var tailBone = FindDeep(view.transform, "tail_06");
+            Assert.That(headBone, Is.Not.Null, "head bone present");
+            Assert.That(tailBone, Is.Not.Null, "tail_06 bone present");
+            Vector3 axis = headBone.position - tailBone.position; axis.y = 0f;
+            Debug.Log($"[SharkDragonTests] heading vel={vel.normalized} axis={axis.normalized} " +
+                      $"head={headBone.position} tail={tailBone.position}");
+            Assert.That(Vector3.Dot(axis.normalized, vel.normalized), Is.GreaterThan(0.5f),
+                "head leads the swim direction (model faces travel direction)");
+
+            // Proof render: frame the beast and save a PNG.
+            RenderProof(view);
+
+            // Bite: park the enemy shark right in front of the dragon and
+            // expect the Attack state on the animator (UnitView fire edge).
+            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
+            Assert.That(prey, Is.Not.Null);
+            prey.X = entity.X;
+            prey.Z = entity.Z - 45f;
+            prey.Hp = prey.MaxHp;
+            float preyHp = prey.Hp;
+            bool sawAttack = false;
+            for (int i = 0; i < 900 && !sawAttack; i++)
+            {
+                yield return null;
+                var st = animator.GetCurrentAnimatorStateInfo(0);
+                if (st.shortNameHash == Animator.StringToHash("Attack")) sawAttack = true;
+            }
+            Assert.That(sawAttack, Is.True, "Attack (bite) state plays when the dragon fires");
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "the bite damages the prey");
+        }
+
+        private static void RenderProof(UnitView view)
+        {
+            Vector3 target = view.transform.position;
+            // Isolate the dragon: hide every other renderer (decor, ships,
+            // island) and its own health bar for a clean model shot.
+            var hidden = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in Object.FindObjectsOfType<Renderer>())
+            {
+                if (r.transform.IsChildOf(view.transform)) continue;
+                if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            }
+            var bar = view.transform.Find("BarGroup");
+            bool barWas = bar != null && bar.gameObject.activeSelf;
+            if (bar != null) bar.gameObject.SetActive(false);
+
+            var camGo = new GameObject("SharkProofCam");
+            var cam = camGo.AddComponent<Camera>();
+            cam.backgroundColor = new Color(0.35f, 0.55f, 0.65f);
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.fieldOfView = 35f;
+            // Close three-quarter from the front-side (player dragon heads
+            // Unity +Z) so heading + waterline read in the frame.
+            cam.transform.position = target + new Vector3(1.45f, 0.55f, 1.55f);
+            cam.transform.LookAt(target + Vector3.up * 0.05f);
+            var rt = new RenderTexture(640, 480, 24);
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(640, 480, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 640, 480), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "shark_dragon_proof.png"));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path, ImageConversion.EncodeToPNG(tex));
+            Debug.Log($"[SharkDragonTests] proof render -> {path}");
+            Object.DestroyImmediate(camGo);
+            Object.DestroyImmediate(tex);
+            rt.Release();
+            Object.DestroyImmediate(rt);
+            foreach (var r in hidden) if (r != null) r.enabled = true;
+            if (bar != null) bar.gameObject.SetActive(barWas);
+        }
+    }
+}

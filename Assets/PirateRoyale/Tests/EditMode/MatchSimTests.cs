@@ -133,6 +133,9 @@ namespace PirateRoyale.Tests
         {
             var sim = NewSim();
             sim.TryDeploy(Side.Enemy, "trained_shark", 200f, -300f, -1, out _);
+            // Freeze the AI: its deck is a seeded shuffle of CardDatabase.All,
+            // so AI deploys (and separation pushes) must not perturb this test.
+            sim.EnemyElixir = 0f; sim.EnemyAiCd = 999f;
             var shark = Find(sim, "trained_shark", Side.Enemy);
             float z0 = shark.Z;
             sim.ApplyDamage(Side.Player, shark, 0f, slow: 0.35f);
@@ -785,9 +788,9 @@ namespace PirateRoyale.Tests
 
         [Test] public void Codex_CountComputed()
         {
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(28));
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(29));
             Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(88));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(89));
         }
 
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()
@@ -829,6 +832,34 @@ namespace PirateRoyale.Tests
             bird2.X = 40f; bird2.Z = king.Z + 40f;
             for (int i = 0; i < 360 && king.Hp >= kingHp; i++) sim.Tick();
             Assert.That(king.Hp, Is.LessThan(kingHp), "bomber drops its bomb on the King once gunboats are down");
+        }
+
+        [Test] public void SharkDragon_IsWaterTankThatSwimsAndBites()
+        {
+            var def = CardDatabase.Get("shark_dragon");
+            Assert.That(def.Terrain, Is.EqualTo(Terrain.Water));
+            Assert.That(def.Role, Is.EqualTo(UnitRole.Tank));
+            Assert.That(def.Count, Is.EqualTo(1));
+
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -120f, -1, out _), Is.True);
+            var prey = Find(sim, "trained_shark", Side.Enemy);
+            Assert.That(sim.TryDeploy(Side.Player, "shark_dragon", 0f, 200f, -1, out _), Is.True);
+            var dragon = Find(sim, "shark_dragon", Side.Player);
+            Assert.That(dragon, Is.Not.Null);
+            Assert.That(dragon.TerrainType, Is.EqualTo(Terrain.Water));
+
+            // Swims toward the enemy (HTML -z for the player side).
+            float z0 = dragon.Z;
+            StepSec(sim, 0.5f);
+            Assert.That(dragon.Z, Is.LessThan(z0 - 5f), "shark dragon swims toward its target");
+
+            // Bite: place it in melee range of the prey and expect damage.
+            sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy).Dmg = 0f;
+            dragon.X = prey.X; dragon.Z = prey.Z + def.Range * 0.6f;
+            float preyHp = prey.Hp;
+            for (int i = 0; i < 600 && prey.Hp >= preyHp; i++) sim.Tick();
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "shark dragon bites the prey in melee range");
         }
     }
 }

@@ -708,6 +708,20 @@ namespace PirateRoyale.View
                         break;
                     }
 
+                    case SimEventType.Explosion:
+                    {
+                        // Sea mine detonation: flash + sparks + smoke + splash.
+                        var blastPos = ArenaView.ToUnity(ev.X, ev.Z);
+                        Arena?.SpawnExplosionBlast(blastPos, ev.Amount / 100f);
+                        Audio?.Cannon();
+                        if (CameraRigComp != null)
+                        {
+                            float d = Vector3.Distance(blastPos, CameraRigComp.transform.position);
+                            CameraRigComp.AddShake(d < 6f ? 0.22f : 0.08f);
+                        }
+                        break;
+                    }
+
                     case SimEventType.ProjectileHit:
                         Arena?.SpawnRingFx(
                             ev.X,

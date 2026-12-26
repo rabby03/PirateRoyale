@@ -788,9 +788,9 @@ namespace PirateRoyale.Tests
 
         [Test] public void Codex_CountComputed()
         {
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(30));
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(31));
             Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(90));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(91));
         }
 
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()
@@ -890,6 +890,69 @@ namespace PirateRoyale.Tests
             float dist = (float)Math.Sqrt(dx * dx + dz * dz);
             Assert.That(dist, Is.GreaterThan(65f),
                 "archer shoots from range, not melee (prey kept closing while bolts flew)");
+        }
+
+        [Test] public void SeaMines_ProximityFuseBlastChainAndFriendlyImmunity()
+        {
+            var def = CardDatabase.Get("sea_mines");
+            Assert.That(def.Mine, Is.True);
+            Assert.That(def.Count, Is.EqualTo(3), "mines deploy as a group of 3");
+
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Player, "sea_mines", 0f, 150f, -1, out _), Is.True);
+            var mines = sim.Entities.Where(e => e.CardId == "sea_mines").ToList();
+            Assert.That(mines.Count, Is.EqualTo(3));
+            Assert.That(mines.All(m => m.Mine && m.Speed == 0f), Is.True, "mines are stationary");
+
+            // Enemy shark parked inside the centre mine's trigger radius,
+            // a friendly shark inside the blast radius (must be unharmed).
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -200f, -1, out _), Is.True);
+            sim.EnemyElixir = 0f; sim.EnemyAiCd = 999f; // freeze AI after setup deploys
+            var prey = Find(sim, "trained_shark", Side.Enemy);
+            var centre = mines[1];
+            prey.X = centre.X; prey.Z = centre.Z - 40f; prey.Dmg = 0f;
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", -200f, 200f, -1, out _), Is.True);
+            var witnessPre = Find(sim, "trained_shark", Side.Player);
+            witnessPre.X = centre.X + 45f; witnessPre.Z = centre.Z - 30f; // in blast, outside mine bodies
+            var witness = Find(sim, "trained_shark", Side.Player);
+            float preyHp = prey.Hp, witnessHp = witness.Hp;
+
+            bool sawExplosion = false;
+            for (int i = 0; i < 600 && !sawExplosion; i++)
+            {
+                sim.Tick();
+                if (sim.Events.Any(ev => ev.Type == SimEventType.Explosion)) sawExplosion = true;
+            }
+            Assert.That(sawExplosion, Is.True, "proximity fuse detonates the mine");
+
+            // Chain: neighbouring mines (34 apart, blast 95) go up too.
+            for (int i = 0; i < 600 && sim.Entities.Any(e => e.CardId == "sea_mines" && e.Alive); i++) sim.Tick();
+            Assert.That(sim.Entities.Any(e => e.CardId == "sea_mines" && e.Alive), Is.False,
+                "all 3 mines chain-detonate");
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "blast damages the enemy");
+            Assert.That(witness.Hp, Is.EqualTo(witnessHp), "blast never harms friendlies (defensive mine)");
+        }
+
+        [Test] public void SeaMines_ShotMineStillDetonates()
+        {
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Player, "sea_mines", 0f, 150f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -200f, -1, out _), Is.True);
+            sim.EnemyElixir = 0f; sim.EnemyAiCd = 999f; // freeze AI after setup deploys
+            var prey = Find(sim, "trained_shark", Side.Enemy);
+            var mine = sim.Entities.First(e => e.CardId == "sea_mines");
+            prey.X = mine.X; prey.Z = mine.Z - 70f; prey.Dmg = 0f; // in blast (95), outside trigger (60)
+            float preyHp = prey.Hp;
+            sim.ApplyDamage(Side.Enemy, mine, mine.Hp + 10f); // shot dead from range
+
+            bool sawExplosion = false;
+            for (int i = 0; i < 300 && !sawExplosion; i++)
+            {
+                sim.Tick();
+                if (sim.Events.Any(ev => ev.Type == SimEventType.Explosion)) sawExplosion = true;
+            }
+            Assert.That(sawExplosion, Is.True, "a destroyed mine still detonates");
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "sympathetic detonation damages the shooter");
         }
     }
 }

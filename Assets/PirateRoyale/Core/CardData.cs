@@ -18,12 +18,15 @@ namespace PirateRoyale.Core
         /// ships entirely — flies straight for the enemy King and gunboats
         /// (arena Flank ships) and only bombs those.</summary>
         public bool TargetsKingGunboats;
+        /// <summary>Sea Mines: stationary proximity mine. Range = trigger
+        /// radius, Splash = blast radius, Dmg = blast damage.</summary>
+        public bool Mine;
         public float VisualScale = 1f;
 
         public static CardData Spawn(string id, string name, string label, int cost, Terrain t, UnitRole r,
             float hp, float dmg, float range, float speed, float cd, int count = 1, ProjKind proj = ProjKind.None,
             float splash = 0f, float slow = 0f, float healAura = 0f, float lifeT = 0f, string deathSpawn = null,
-            bool dualShot = false, bool shellArmor = false, float visualScale = 1f, bool kingGunboatsOnly = false)
+            bool dualShot = false, bool shellArmor = false, float visualScale = 1f, bool kingGunboatsOnly = false, bool mine = false)
         {
             return new CardData
             {
@@ -31,7 +34,7 @@ namespace PirateRoyale.Core
                 Hp = hp, Dmg = dmg, Range = range, Speed = speed, AtkCd = cd, Count = count, Proj = proj,
                 Splash = splash, Slow = slow, HealAura = healAura, LifeT = lifeT, DeathSpawn = deathSpawn,
                 DualShot = dualShot, ShellArmor = shellArmor, VisualScale = visualScale,
-                TargetsKingGunboats = kingGunboatsOnly
+                TargetsKingGunboats = kingGunboatsOnly, Mine = mine
             };
         }
 
@@ -99,6 +102,9 @@ namespace PirateRoyale.Core
         public float TidalSpeed = 420f, TidalHitHalfWidth = 85f, TidalLifeOriginal = 1f, TidalLifeFullArena = 2.05f, TidalRemovalZ = 680f;
         public float KrakenRingFactor = 0.5f, KrakenDamageFactor = 1.3f, KrakenHitRadius = 55f, KrakenProjectileSpeed = 520f;
         public float SpellFallDelay = 0.4f;
+        // Sea mines: proximity fuse burn time / sympathetic chain delay (s).
+        // Kept in BalanceData defaults only (not overridden by BalanceConfig).
+        public float MineFuseDelay = 0.35f, MineChainDelay = 0.18f;
         // Fixes
         public bool FixTidalWaveFullArena = true, FixCodexCountComputed = true, FixSpellFallDelay = true;
         // Finished features
@@ -195,6 +201,7 @@ namespace PirateRoyale.Core
             CardData.Spawn("wooden_dock","Repair Dock","RD",2,Terrain.Island,UnitRole.Building,520,0,0,0,2.0f,healAura:28,lifeT:24),
             CardData.Spawn("pirate_ship","Pirate Sloop","PS",4,Terrain.Water,UnitRole.Ship,920,115,195,52,1.35f,proj:ProjKind.Cannon,splash:48,visualScale:1.15f),
             CardData.Spawn("powder_barge","Powder Barge","PB2",3,Terrain.Water,UnitRole.Ship,410,320,44,88,1.0f,splash:105),
+            CardData.Spawn("sea_mines","Sea Mines","SM",3,Terrain.Water,UnitRole.Swarm,130,240,60,0,1.0f,count:3,splash:95,mine:true),
             CardData.Spawn("armored_galleon","War Galleon","WG",6,Terrain.Water,UnitRole.Ship,1580,150,215,39,1.45f,proj:ProjKind.Cannon,splash:65,dualShot:true,visualScale:1.35f),
             CardData.Spell("tidal_wave","Tidal Wave","TW",3,155,130,kb:65,slow:0.45f),
             CardData.Spell("powder_barrel","Powder Keg","PK",2,225,95,burn:2.5f),
@@ -253,7 +260,7 @@ namespace PirateRoyale.Core
                 Terrain = d.terrain, Role = d.role, Hp = d.hp, Dmg = d.dmg, Range = d.range, Speed = d.speed, AtkCd = d.atkCd,
                 Proj = d.proj, Splash = d.splash, Slow = d.slow, Burn = d.burn, Stun = d.stun, Kb = d.kb, Radius = d.radius,
                 Tentacles = d.tentacles, Pull = d.pull, DualShot = d.dualShot, ShellArmor = d.shellArmor,
-                TargetsKingGunboats = d.targetsKingGunboats,
+                TargetsKingGunboats = d.targetsKingGunboats, Mine = d.mine,
                 HealAura = d.healAura, LifeT = d.lifeT, DeathSpawn = d.deathSpawn, VisualScale = d.visualScale
             };
         }

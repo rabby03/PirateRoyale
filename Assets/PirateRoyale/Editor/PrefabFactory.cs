@@ -326,6 +326,12 @@ namespace PirateRoyale.EditorTools
                 // ride along. Animator driven by UnitView (Attack on fire
                 // edge); buoyancy owns Y.
             }
+            else if (def.Id == "sea_mines" && TryAddSeaMineModel(root))
+            {
+                // Static spiky naval-mine FBX (Assets/Models/SeaMine.fbx).
+                // No animator: the sim owns fuse/blast; buoyancy bob comes
+                // from UnitView's water float body.
+            }
             else if (def.Terrain == Terrain.Air)
             {
                 Part(t, "BodyPart_Body", PrimitiveType.Sphere, Vector3.zero + new Vector3(0, 0.1f, 0), new Vector3(0.34f, 0.26f, 0.55f), tint);
@@ -966,6 +972,143 @@ namespace PirateRoyale.EditorTools
             EditorUtility.SetDirty(ctrl);
             AssetDatabase.SaveAssets();
             return ctrl;
+        }
+
+        public const string SeaMineFbxPath = "Assets/Models/SeaMine.fbx";
+        private const float SeaMineDiameter = 0.55f;
+
+        private static bool TryAddSeaMineModel(GameObject root)
+        {
+            var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(SeaMineFbxPath);
+            if (fbx == null) return false;
+            var inst = Object.Instantiate(fbx);
+            inst.name = "BodyPart_SeaMine";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+            // Fit the widest horizontal extent to troop scale, centre the
+            // ball on the root and float it mid-body at the waterline
+            // (top horns above, bottom spike submerged).
+            var bounds = default(Bounds); bool found = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!found) { bounds = r.bounds; found = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            float wide = found ? Mathf.Max(bounds.size.x, bounds.size.z) : 1f;
+            float s = SeaMineDiameter / Mathf.Max(0.01f, wide);
+            inst.transform.localScale = Vector3.one * s;
+            Vector3 c = found ? bounds.center : Vector3.zero;
+            inst.transform.localPosition = new Vector3(-c.x * s, -c.y * s, -c.z * s);
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(col);
+            ApplySeaMineTextures(inst);
+            Debug.Log($"[PirateRoyale] SeaMine fitted: rawWide={wide:F2} scale={s:F4} centre={c}");
+            return true;
+        }
+
+        private static void ApplySeaMineTextures(GameObject inst)
+        {
+            string matDir = "Assets/PirateRoyale/Materials/SeaMine";
+            if (!AssetDatabase.IsValidFolder(matDir))
+                AssetDatabase.CreateFolder("Assets/PirateRoyale/Materials", "SeaMine");
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/SeaMine_Texture.png");
+            foreach (var rend in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null) continue;
+                    string matPath = $"{matDir}/{src.name}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(src) { name = src.name };
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    bool dirty = false;
+                    if (tex != null && mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != tex)
+                    {
+                        mat.SetTexture("_BaseMap", tex);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") != 0.05f)
+                    {
+                        mat.SetFloat("_Metallic", 0.05f); // painted steel shell (keep bright)
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Smoothness") && mat.GetFloat("_Smoothness") != 0.45f)
+                    {
+                        mat.SetFloat("_Smoothness", 0.45f);
+                        dirty = true;
+                    }
+                    if (dirty) EditorUtility.SetDirty(mat);
+                    if (mats[i] != mat) { mats[i] = mat; changed = true; }
+                }
+                if (changed) rend.sharedMaterials = mats;
+            }
+        }
+
+        /// <summary>Menu PirateRoyale/Build Sea Mines Card — builds the
+        /// sea_mines prefab from the static mine FBX, writes the
+        /// CardDefinition asset and registers it in UnitPrefabLibrary
+        /// together with the prefab. Idempotent.</summary>
+        [MenuItem("PirateRoyale/Build Sea Mines Card")]
+        public static void BuildSeaMinesCard()
+        {
+            AssetDatabase.ImportAsset(SeaMineFbxPath, ImportAssetOptions.ForceSynchronousImport);
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+
+            var def = CardDatabase.Get("sea_mines");
+            string prefabPath = BuildUnitPrefab(def, ring, font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            string cardPath = "Assets/PirateRoyale/Data/Cards/sea_mines.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed;
+            asset.atkCd = def.AtkCd; asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow;
+            asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
+            asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
+            asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
+            asset.mine = def.Mine;
+            asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
+            asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.75f, 0.15f, 0.1f);
+            EditorUtility.SetDirty(asset);
+
+            var libraryPath = "Assets/PirateRoyale/Data/UnitPrefabLibrary.asset";
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>(libraryPath);
+            if (library != null && prefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int idx = keys.IndexOf("sea_mines");
+                if (idx < 0) { keys.Add("sea_mines"); prefabs.Add(prefab); }
+                else if (idx < prefabs.Count) prefabs[idx] = prefab;
+                else prefabs.Add(prefab);
+                library.keys = keys.ToArray();
+                library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Sea Mines card built: prefab={prefabPath}, card asset={cardPath}.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
         /// <summary>Menu PirateRoyale/Build Pirate Archer Card — imports the

@@ -1352,6 +1352,76 @@ namespace PirateRoyale.View
         }
 
         // ----------------------------------------------------
+        // SEA MINE BLAST: core flash + spark fountains + smoke column +
+        // water splash, all from the pooled puff system
+        // ----------------------------------------------------
+
+        private static readonly Color s_blastFlash = new Color(1f, 0.55f, 0.15f);
+        private static readonly Color s_spark = new Color(1f, 0.78f, 0.25f);
+        private static readonly Color s_smokeDark = new Color(0.22f, 0.22f, 0.24f);
+
+        private void SpawnBlastPuff(Vector3 pos, Color color, float life, float startScale,
+            float grow, float rise, Vector3 drift)
+        {
+            GameObject go = null;
+            foreach (var g in _puffPool)
+            {
+                if (!g.activeSelf) { go = g; break; }
+            }
+            if (go == null) return;
+            go.SetActive(true);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one * startScale;
+            var r = go.GetComponentInChildren<Renderer>();
+            if (r != null) r.sharedMaterial = ProjMat("blast" + color.GetHashCode(), color);
+            _puffs.Add(new Puff
+            {
+                Go = go, Age = 0f, Life = life, Rise = rise,
+                StartScale = startScale, Grow = grow, Drift = drift
+            });
+        }
+
+        /// <summary>Full mine detonation FX at a world position.
+        /// radiusM is the blast radius in metres (sim Splash / 100).</summary>
+        public void SpawnExplosionBlast(Vector3 pos, float radiusM)
+        {
+            if (_puffPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_puffPool, projectilePrefab, 24);
+
+            float r = Mathf.Max(0.3f, radiusM);
+            Vector3 basePos = pos; basePos.y = 0.25f;
+
+            // Core flash: fast expanding fireball.
+            SpawnBlastPuff(basePos + Vector3.up * 0.15f, s_blastFlash,
+                life: 0.32f, startScale: r * 0.7f, grow: r * 3.2f, rise: 0.4f, drift: Vector3.zero);
+
+            // Sparks: small bright embers thrown outward and up.
+            for (int i = 0; i < 14; i++)
+            {
+                float ang = (i / 14f) * Mathf.PI * 2f + Mathf.Sin(_waveTime * 13f + i * 2.3f) * 0.4f;
+                float spd = (0.9f + 0.5f * Mathf.Abs(Mathf.Sin(i * 3.7f))) * r * 1.6f;
+                var drift = new Vector3(Mathf.Cos(ang) * spd, 0f, Mathf.Sin(ang) * spd);
+                SpawnBlastPuff(basePos, s_spark,
+                    life: 0.45f + 0.2f * Mathf.Abs(Mathf.Sin(i * 1.7f)),
+                    startScale: 0.14f, grow: 0.25f, rise: 1.6f * r, drift: drift);
+            }
+
+            // Smoke column: dark slow puffs rising and lingering.
+            for (int i = 0; i < 7; i++)
+            {
+                var drift = new Vector3(
+                    Mathf.Sin(i * 2.9f) * 0.18f, 0f, Mathf.Cos(i * 2.1f) * 0.18f);
+                SpawnBlastPuff(basePos + Vector3.up * (0.15f + i * 0.09f), s_smokeDark,
+                    life: 1.5f, startScale: r * 0.55f, grow: r * 0.9f, rise: 0.55f, drift: drift);
+            }
+
+            // Water eruption under the blast.
+            Vector3 splashPos = pos; splashPos.y = 0.03f;
+            SpawnShipSplash(splashPos, r * 0.9f);
+        }
+
+        // ----------------------------------------------------
         // SHIP SINKING SPLASH (droplet burst + translucent crown column)
         // ----------------------------------------------------
 

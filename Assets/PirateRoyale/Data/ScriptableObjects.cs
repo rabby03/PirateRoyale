@@ -37,6 +37,8 @@ namespace PirateRoyale.Data
         public bool shellArmor;
         [Tooltip("Bomber Parrots: target only the enemy King and gunboats (arena Flank ships), ignoring all intermediary troops/buildings.")]
         public bool targetsKingGunboats;
+        [Tooltip("Sea Mines: stationary proximity mine — detonates when an enemy comes within range (trigger radius); blast radius = splash, blast damage = dmg.")]
+        public bool mine;
         public float healAura;
         public float lifeT;         // 0 = no lifetime limit
         public string deathSpawn;

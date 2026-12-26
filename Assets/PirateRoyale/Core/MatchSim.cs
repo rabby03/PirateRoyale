@@ -19,7 +19,7 @@ namespace PirateRoyale.Core
         public float Range(float min, float max) => (float)(min + (max - min) * NextDouble());
     }
 
-    public enum SimEventType { Spawn, Hit, Death, Deploy, SpellCast, ProjectileHit, ShipSunk, Capture, MatchEnd, Overtime, SuddenDeath, Ticker, Shot }
+    public enum SimEventType { Spawn, Hit, Death, Deploy, SpellCast, ProjectileHit, ShipSunk, Capture, MatchEnd, Overtime, SuddenDeath, Ticker, Shot, Explosion }
     public enum MatchOutcome { None, Victory, Defeat }
     public enum DeployFail { None, MatchOver, InvalidTerrain, NotEnoughElixir, UnknownCard, BadSlot }
 
@@ -51,6 +51,11 @@ namespace PirateRoyale.Core
         public float Splash, Slow;   // Slow = slow amount carried by this unit's hits
         public bool DualShot, ShellArmor;
         public bool TargetsKingGunboats;
+        /// <summary>Sea mine: stationary, detonates on enemy proximity
+        /// (FuseT counts down from MineFuseDelay; -1 = armed/idle).</summary>
+        public bool Mine;
+        public float FuseT = -1f;
+        public bool Exploded;
         public float HealAura, LifeT, SlowT, BurnT, StunT;
         public string DeathSpawn;
         public bool Awarded;
@@ -358,7 +363,7 @@ namespace PirateRoyale.Core
                     Hp = (float)Math.Round(def.Hp * scale), MaxHp = (float)Math.Round(def.Hp * scale),
                     Dmg = (float)Math.Round(def.Dmg * scale), Range = def.Range, Speed = def.Speed,
                     AtkCd = def.AtkCd, Cd = Bal.FirstAttackDelay, Proj = def.Proj, Splash = def.Splash,
-                    Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, TargetsKingGunboats = def.TargetsKingGunboats, HealAura = def.HealAura,
+                    Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, TargetsKingGunboats = def.TargetsKingGunboats, Mine = def.Mine, HealAura = def.HealAura,
                     LifeT = def.LifeT > 0f ? def.LifeT : 9999f, DeathSpawn = def.DeathSpawn
                 };
 
@@ -518,7 +523,7 @@ namespace PirateRoyale.Core
             int pPres = 0, ePres = 0;
             foreach (var e in Entities)
             {
-                if (e.Hp <= 0f || e.IsShip) continue;
+                if (e.Hp <= 0f || e.IsShip || e.Mine) continue;
                 float v = (e.X / Bal.BeaconCountRx) * (e.X / Bal.BeaconCountRx) + (e.Z / Bal.BeaconCountRz) * (e.Z / Bal.BeaconCountRz);
                 if (Math.Sqrt(v) <= Bal.BeaconCountRadius) { if (e.Side == Side.Player) pPres++; else ePres++; }
             }
@@ -568,6 +573,7 @@ namespace PirateRoyale.Core
             {
                 var e = Entities[i];
                 if (e.Hp <= 0f) continue;
+                if (e.Mine) { UpdateMine(e, dt); continue; }
                 if (!e.IsShip)
                 {
                     e.LifeT -= dt;
@@ -695,6 +701,54 @@ namespace PirateRoyale.Core
             }
         }
 
+        /// <summary>Proximity fuse: an enemy (non-air) inside Range lights
+        /// the fuse; after MineFuseDelay the mine detonates. Enemy-only
+        /// blast (defensive card) — friendly units are never harmed.</summary>
+        private void UpdateMine(Entity e, float dt)
+        {
+            if (e.Exploded) return;
+            if (e.FuseT >= 0f)
+            {
+                e.FuseT -= dt;
+                if (e.FuseT <= 0f) DetonateMine(e);
+                return;
+            }
+            foreach (var o in Entities)
+            {
+                if (o.Side == e.Side || o.Hp <= 0f) continue;
+                if (o.TerrainType == Terrain.Air) continue;
+                if (Dist(o.X, o.Z, e.X, e.Z) <= e.Range)
+                {
+                    e.FuseT = Bal.MineFuseDelay;
+                    break;
+                }
+            }
+        }
+
+        /// <summary>Blast: damage non-mine enemies in Splash radius; nearby
+        /// armed mines chain-detonate after MineChainDelay (never friendly
+        /// fire, air units fly over the blast).</summary>
+        private void DetonateMine(Entity m)
+        {
+            if (m.Exploded) return;
+            m.Exploded = true;
+            m.Hp = 0f;
+            Emit(SimEventType.Explosion, m.Side, m.Id, m.CardId, m.X, m.Z, m.Splash, null, true);
+            foreach (var o in Entities)
+            {
+                if (o.Side == m.Side || o.Hp <= 0f) continue;
+                if (o.TerrainType == Terrain.Air) continue;
+                if (Dist(o.X, o.Z, m.X, m.Z) > m.Splash) continue;
+                if (o.Mine)
+                {
+                    if (!o.Exploded && (o.FuseT < 0f || o.FuseT > Bal.MineChainDelay))
+                        o.FuseT = Bal.MineChainDelay;
+                    continue;
+                }
+                ApplyDamage(m.Side, o, m.Dmg);
+            }
+        }
+
         private void Attack(Entity e, Entity target)
         {
             bool dual = Bal.DualShotEnabled && e.DualShot;
@@ -748,6 +802,8 @@ namespace PirateRoyale.Core
                 if (e.Hp > 0f || e.Awarded) continue;
                 e.Awarded = true;
                 Emit(SimEventType.Death, e.Side, e.Id, e.CardId, e.X, e.Z, 0f, null, e.IsShip);
+                if (e.Mine && !e.Exploded)
+                    DetonateMine(e); // shot/killed mines still go off
                 if (e.IsShip)
                 {
                     if (e.Side == Side.Enemy) { ShipsSunk++; AddTicker($"Sunk Enemy {e.Role} Ship!"); }
@@ -838,7 +894,7 @@ namespace PirateRoyale.Core
             e.IsShip ? (e.Role == UnitRole.King ? 60f : 45f) : BodyRadius(e);
 
         private static float BodyMass(Entity e) =>
-            e.Role == UnitRole.Building ? float.PositiveInfinity :
+            e.Mine || e.Role == UnitRole.Building ? float.PositiveInfinity :
             e.Role == UnitRole.Ship ? 3f : 1f;
 
         /// <summary>Physics-style positional separation: overlapping units

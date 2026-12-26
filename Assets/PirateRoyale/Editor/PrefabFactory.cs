@@ -326,6 +326,13 @@ namespace PirateRoyale.EditorTools
                 // ride along. Animator driven by UnitView (Attack on fire
                 // edge); buoyancy owns Y.
             }
+            else if (def.Id == "duck_musketeer" && TryAddDuckMusketeerModel(root))
+            {
+                // Skeletal duck FBX (Assets/Models/DuckMusketeer.fbx): rig
+                // reconstructed from vertex weights, original Idle clip +
+                // authored Attack recoil; musket/muzzle skinned to Arm.R.
+                // Animator driven by UnitView (Idle loop, Attack on fire).
+            }
             else if (def.Id == "sea_mines" && TryAddSeaMineModel(root))
             {
                 // Static spiky naval-mine FBX (Assets/Models/SeaMine.fbx).
@@ -1139,6 +1146,253 @@ namespace PirateRoyale.EditorTools
             EditorUtility.SetDirty(asset);
             AssetDatabase.SaveAssets();
             Debug.Log($"[PirateRoyale] Broadside Battery card built: card asset={cardPath}.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        public const string DuckMusketeerFbxPath = "Assets/Models/DuckMusketeer.fbx";
+        // Duck faces +X in Blender (beak/musket); yaw +90 deg faces it
+        // Unity +Z (UnitView forward). Verified by the PlayMode heading
+        // test (muzzle leads velocity at +90; -90 measured dot -0.97).
+        private const float DuckMusketeerModelYaw = 90f;
+        private const float DuckMusketeerHeight = 0.85f;
+
+        private static bool TryAddDuckMusketeerModel(GameObject root)
+        {
+            var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(DuckMusketeerFbxPath);
+            if (fbx == null) return false;
+            var inst = Object.Instantiate(fbx);
+            inst.name = "BodyPart_DuckMusketeer";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+            // Fit total height to humanoid troop scale, centre horizontally,
+            // feet just under the waterline (buoyancy owns fine Y).
+            var bounds = default(Bounds); bool found = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!found) { bounds = r.bounds; found = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            float h = found ? Mathf.Max(0.01f, bounds.size.y) : 1f;
+            float s = DuckMusketeerHeight / h;
+            inst.transform.localScale = Vector3.one * s;
+            inst.transform.localRotation = Quaternion.Euler(0f, DuckMusketeerModelYaw, 0f);
+            Vector3 c = found ? bounds.center : Vector3.zero;
+            float minY = found ? bounds.min.y : 0f;
+            inst.transform.localPosition = new Vector3(-c.x * s, -minY * s - 0.08f, -c.z * s);
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(col);
+            ApplyDuckMusketeerTextures(inst);
+            // Muzzle node is a spawn marker, not a visible prop.
+            foreach (var t in inst.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name != "muzzle") continue;
+                foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+                    r.enabled = false;
+            }
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                smr.updateWhenOffscreen = true;
+            var anim = inst.GetComponentInChildren<Animator>(true);
+            if (anim == null)
+            {
+                anim = inst.AddComponent<Animator>();
+                foreach (var sub in AssetDatabase.LoadAllAssetsAtPath(DuckMusketeerFbxPath))
+                {
+                    if (sub is Avatar av) { anim.avatar = av; break; }
+                }
+            }
+            if (anim != null)
+            {
+                var ctrl = LoadOrCreateDuckMusketeerController();
+                if (ctrl != null) anim.runtimeAnimatorController = ctrl;
+            }
+            Debug.Log($"[PirateRoyale] DuckMusketeer fitted: rawH={h:F2} scale={s:F4} centre={c} minY={minY:F2}");
+            return true;
+        }
+
+        private static void ApplyDuckMusketeerTextures(GameObject inst)
+        {
+            string matDir = "Assets/PirateRoyale/Materials/DuckMusketeer";
+            if (!AssetDatabase.IsValidFolder(matDir))
+                AssetDatabase.CreateFolder("Assets/PirateRoyale/Materials", "DuckMusketeer");
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/DuckMusketeer_Texture.png");
+            foreach (var rend in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null) continue;
+                    string matPath = $"{matDir}/{src.name}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(src) { name = src.name };
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    bool dirty = false;
+                    // Body material carries the atlas; musket flat-colour
+                    // materials keep their authored colours.
+                    if (src.name == "Material.001" && tex != null && mat.HasProperty("_BaseMap") &&
+                        mat.GetTexture("_BaseMap") != tex)
+                    {
+                        mat.SetTexture("_BaseMap", tex);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") != 0f)
+                    {
+                        mat.SetFloat("_Metallic", 0f);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Smoothness") && mat.GetFloat("_Smoothness") != 0.4f)
+                    {
+                        mat.SetFloat("_Smoothness", 0.4f);
+                        dirty = true;
+                    }
+                    if (dirty) EditorUtility.SetDirty(mat);
+                    if (mats[i] != mat) { mats[i] = mat; changed = true; }
+                }
+                if (changed) rend.sharedMaterials = mats;
+            }
+        }
+
+        private static AnimationClip FindDuckMusketeerClip(string suffix)
+        {
+            AnimationClip fallback = null;
+            foreach (var a in AssetDatabase.LoadAllAssetsAtPath(DuckMusketeerFbxPath))
+            {
+                if (a is AnimationClip clip)
+                {
+                    if (clip.name == suffix) return clip;
+                    if (fallback == null && clip.name.EndsWith(suffix) &&
+                        !clip.name.Contains("__preview__"))
+                        fallback = clip;
+                }
+            }
+            return fallback;
+        }
+
+        private static AnimatorController LoadOrCreateDuckMusketeerController()
+        {
+            string path = $"{PrefabDir}/Units/duck_musketeer.controller";
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (existing != null && existing.layers.Length > 0 &&
+                existing.layers[0].stateMachine.states.Length > 0)
+            {
+                bool idleOk = false;
+                foreach (var st in existing.layers[0].stateMachine.states)
+                    if (st.state.name == "Idle" && st.state.motion != null) idleOk = true;
+                if (idleOk) return existing;
+            }
+            if (existing != null) AssetDatabase.DeleteAsset(path);
+            var idleClip = FindDuckMusketeerClip("Idle");
+            var atkClip = FindDuckMusketeerClip("Attack");
+            if (idleClip == null) return null;
+            idleClip.wrapMode = WrapMode.Loop;
+            EditorUtility.SetDirty(idleClip);
+            if (atkClip != null)
+            {
+                atkClip.wrapMode = WrapMode.Default;
+                EditorUtility.SetDirty(atkClip);
+            }
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
+            var sm = ctrl.layers[0].stateMachine;
+            var idleState = sm.AddState("Idle");
+            idleState.motion = idleClip;
+            sm.defaultState = idleState;
+            if (atkClip != null)
+            {
+                var atkState = sm.AddState("Attack");
+                atkState.motion = atkClip;
+                atkState.speed = 1.0f; // authored 36f @30fps = 1.2 s ~= attack cd
+                ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+                var toAtk = idleState.AddTransition(atkState);
+                toAtk.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                toAtk.hasExitTime = false;
+                toAtk.duration = 0.05f;
+                var toIdle = atkState.AddTransition(idleState);
+                toIdle.hasExitTime = true;
+                toIdle.exitTime = 0.92f;
+                toIdle.duration = 0.12f;
+            }
+            EditorUtility.SetDirty(ctrl);
+            AssetDatabase.SaveAssets();
+            return ctrl;
+        }
+
+        /// <summary>Menu PirateRoyale/Build Duck Musketeer Card — imports
+        /// the DuckMusketeer FBX (Idle loops), builds the duck_musketeer
+        /// prefab, writes the CardDefinition asset and registers it in
+        /// UnitPrefabLibrary together with the prefab. Idempotent.</summary>
+        [MenuItem("PirateRoyale/Build Duck Musketeer Card")]
+        public static void BuildDuckMusketeerCard()
+        {
+            AssetDatabase.ImportAsset(DuckMusketeerFbxPath, ImportAssetOptions.ForceSynchronousImport);
+
+            var importer = AssetImporter.GetAtPath(DuckMusketeerFbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                var clips = new List<ModelImporterClipAnimation>(importer.clipAnimations);
+                bool changed = false;
+                for (int i = 0; i < clips.Count; i++)
+                {
+                    var c = clips[i];
+                    if (c.name.EndsWith("Idle") && !c.loopTime) { c.loopTime = true; clips[i] = c; changed = true; }
+                    if (c.name.EndsWith("Attack") && c.loopTime) { c.loopTime = false; clips[i] = c; changed = true; }
+                }
+                if (changed) { importer.clipAnimations = clips.ToArray(); importer.SaveAndReimport(); }
+            }
+
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+
+            var def = CardDatabase.Get("duck_musketeer");
+            string prefabPath = BuildUnitPrefab(def, ring, font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            string cardPath = "Assets/PirateRoyale/Data/Cards/duck_musketeer.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed;
+            asset.atkCd = def.AtkCd; asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow;
+            asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
+            asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
+            asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
+            asset.mine = def.Mine;
+            asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
+            asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.3f, 0.65f, 0.35f);
+            EditorUtility.SetDirty(asset);
+
+            var libraryPath = "Assets/PirateRoyale/Data/UnitPrefabLibrary.asset";
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>(libraryPath);
+            if (library != null && prefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int idx = keys.IndexOf("duck_musketeer");
+                if (idx < 0) { keys.Add("duck_musketeer"); prefabs.Add(prefab); }
+                else if (idx < prefabs.Count) prefabs[idx] = prefab;
+                else prefabs.Add(prefab);
+                library.keys = keys.ToArray();
+                library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Duck Musketeer card built: prefab={prefabPath}, card asset={cardPath}, controller=(duck_musketeer.controller).");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 

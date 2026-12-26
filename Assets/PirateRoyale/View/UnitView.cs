@@ -1078,9 +1078,9 @@ namespace PirateRoyale.View
                         FindFirstObjectByType<WaterSurfaceController>();
                 }
             }
-            else if (entity.CardId == "pirate_archer")
+            else if (entity.CardId == "pirate_archer" || entity.CardId == "duck_musketeer")
             {
-                // Shots spawn at the crossbow muzzle node (FX there too).
+                // Shots spawn at the weapon muzzle node (FX there too).
                 FindMuzzle();
             }
             else if (entity.TerrainType == Terrain.Water &&

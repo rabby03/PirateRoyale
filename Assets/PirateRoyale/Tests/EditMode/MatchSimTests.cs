@@ -788,9 +788,9 @@ namespace PirateRoyale.Tests
 
         [Test] public void Codex_CountComputed()
         {
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(32));
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(33));
             Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(92));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(93));
         }
 
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()
@@ -996,6 +996,29 @@ namespace PirateRoyale.Tests
 
             for (int i = 0; i < 900 && prey.Hp >= preyHp; i++) sim.Tick();
             Assert.That(prey.Hp, Is.LessThan(preyHp), "broadside shells damage the aim-point cluster");
+        }
+
+        [Test] public void DuckMusketeer_IsWaterRangedThatShoots()
+        {
+            var def = CardDatabase.Get("duck_musketeer");
+            Assert.That(def.Terrain, Is.EqualTo(Terrain.Water));
+            Assert.That(def.Role, Is.EqualTo(UnitRole.Ranged));
+            Assert.That(def.Proj, Is.EqualTo(ProjKind.Bullet));
+
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -160f, -1, out _), Is.True);
+            sim.EnemyElixir = 0f; sim.EnemyAiCd = 999f;
+            var prey = Find(sim, "trained_shark", Side.Enemy);
+            sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy).Dmg = 0f;
+            Assert.That(sim.TryDeploy(Side.Player, "duck_musketeer", 0f, 200f, -1, out _), Is.True);
+            var duck = Find(sim, "duck_musketeer", Side.Player);
+            Assert.That(duck, Is.Not.Null);
+            float z0 = duck.Z;
+            StepSec(sim, 0.5f);
+            Assert.That(duck.Z, Is.LessThan(z0 - 5f), "duck advances toward its target");
+            float preyHp = prey.Hp;
+            for (int i = 0; i < 900 && prey.Hp >= preyHp; i++) sim.Tick();
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "duck damages the prey with musket fire");
         }
     }
 }

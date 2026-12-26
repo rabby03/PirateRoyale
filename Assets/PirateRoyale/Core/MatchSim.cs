@@ -440,7 +440,7 @@ namespace PirateRoyale.Core
                             Side = side, SpellKind = SpellProjKind.Unit, Kind = ProjKind.Cannon,
                             X = king.X + px * 55f * k, Z = king.Z + pz * 55f * k,
                             Tx = x, Tz = z, Y = 210f, Spd = Bal.ProjectileSpeed * 1.35f,
-                            Dmg = (float)Math.Round(dmg / 3f), Radius = def.Radius, ColorKey = "cannon"
+                            Dmg = (float)Math.Round(dmg / 3f), Radius = def.Radius, ColorKey = "fireball"
                         });
                     }
                 }

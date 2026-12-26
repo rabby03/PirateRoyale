@@ -53,13 +53,15 @@ namespace PirateRoyale.PlayTests
             Assert.That(bc.TryDeploySelected(aimX, aimZ), Is.True,
                 "broadside battery cast via selected-card flow");
 
-            bool sawShells = false, sawFx = false;
+            bool sawShells = false, sawFx = false, sawFireGlow = false;
             float minAbsFacingDot = 1f;
             for (int i = 0; i < 6000; i++)
             {
                 yield return null;
-                if (bc.Sim.Projectiles.Any(p => p.Kind == ProjKind.Cannon && p.Side == Side.Player))
+                if (bc.Sim.Projectiles.Any(p => p.Kind == ProjKind.Cannon && p.Side == Side.Player &&
+                                                p.ColorKey == "fireball"))
                     sawShells = true;
+                if (bc.Arena.ActiveFireGlowCount > 0) sawFireGlow = true;
                 if (bc.Arena.ActiveEffectsCount > 0 || bc.Arena.ActiveCannonballCount > 0)
                     sawFx = true;
                 Vector3 toAim = new Vector3((aimX - king.X) / 100f, 0f, -(aimZ - king.Z) / 100f);
@@ -67,9 +69,10 @@ namespace PirateRoyale.PlayTests
                 if (toAim.sqrMagnitude > 0.0001f && fwd.sqrMagnitude > 0.0001f)
                     minAbsFacingDot = Mathf.Min(minAbsFacingDot,
                         Mathf.Abs(Vector3.Dot(fwd.normalized, toAim.normalized)));
-                if (sawShells && prey.Hp < preyHp && minAbsFacingDot < 0.35f) break;
+                if (sawShells && sawFireGlow && prey.Hp < preyHp && minAbsFacingDot < 0.35f) break;
             }
-            Assert.That(sawShells, Is.True, "king side cannons spawn cannon shells");
+            Assert.That(sawShells, Is.True, "king side cannons spawn fireball shells");
+            Assert.That(sawFireGlow, Is.True, "shells show glowing fire heads in flight");
             Assert.That(sawFx, Is.True, "broadside shot produces visible FX (side muzzle puffs / balls)");
             Assert.That(prey.Hp, Is.LessThan(preyHp), "broadside shells damage the aim-point target");
             Assert.That(minAbsFacingDot, Is.LessThan(0.35f),

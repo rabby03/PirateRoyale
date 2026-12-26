@@ -884,6 +884,7 @@ namespace PirateRoyale.View
                 EnsurePool(_projPool, projectilePrefab, 48);
 
             int idx = 0;
+            int glowIdx = 0;
 
             foreach (var p in sim.Projectiles)
             {
@@ -922,6 +923,38 @@ namespace PirateRoyale.View
 
                     go.transform.rotation = Quaternion.identity;
                 }
+                else if (p.ColorKey == "fireball")
+                {
+                    // Broadside shell: hot core ball + glowing fire head
+                    // halo at the front + ember trail puffs.
+                    pos.y = 0.45f;
+                    go.transform.localScale = Vector3.one * 2.04f;
+                    float fdx = (p.Tx - p.X) / 100f;
+                    float fdz = -(p.Tz - p.Z) / 100f;
+                    float flen = Mathf.Sqrt(fdx * fdx + fdz * fdz);
+                    float fyaw = Mathf.Atan2(fdx, fdz) * Mathf.Rad2Deg;
+                    go.transform.rotation = Quaternion.Euler(0f, fyaw, 0f);
+                    go.transform.position = pos;
+                    SetProjColor(go, p);
+
+                    if (_fireGlowPool.Count == 0 && projectilePrefab != null)
+                        EnsurePool(_fireGlowPool, projectilePrefab, 16);
+                    var glow = Take(_fireGlowPool, projectilePrefab, ref glowIdx);
+                    if (glow != null)
+                    {
+                        var gr = glow.GetComponentInChildren<Renderer>();
+                        if (gr != null) gr.sharedMaterial = FireGlowMat();
+                        Vector3 dirU = flen > 0.0001f
+                            ? new Vector3(fdx / flen, 0f, fdz / flen) : Vector3.forward;
+                        glow.transform.position = pos + dirU * 0.10f;
+                        glow.transform.rotation = Quaternion.Euler(0f, fyaw, 0f);
+                        glow.transform.localScale = new Vector3(2.6f, 2.6f, 3.4f);
+                    }
+                    if ((Time.frameCount + idx) % 5 == 0)
+                        SpawnBlastPuff(pos, s_spark, life: 0.32f, startScale: 0.3f,
+                            grow: 0.2f, rise: 0.12f, drift: Vector3.zero);
+                    continue;
+                }
                 else if (p.Kind == ProjKind.Arrow)
                 {
                     // Arrow/bolt: elongated dart oriented along its flight
@@ -953,6 +986,35 @@ namespace PirateRoyale.View
 
             for (int i = idx; i < _projPool.Count; i++)
                 _projPool[i].SetActive(false);
+
+            _fireGlowActive = glowIdx;
+            for (int i = glowIdx; i < _fireGlowPool.Count; i++)
+                _fireGlowPool[i].SetActive(false);
+        }
+
+        private readonly List<GameObject> _fireGlowPool = new List<GameObject>();
+        private int _fireGlowActive;
+
+        /// <summary>Glowing fire heads currently on broadside shells.</summary>
+        public int ActiveFireGlowCount => _fireGlowActive;
+
+        private static Material s_fireGlowMat;
+
+        private static Material FireGlowMat()
+        {
+            if (s_fireGlowMat != null) return s_fireGlowMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_fireGlowMat = new Material(sh);
+            var c = new Color(1f, 0.5f, 0.12f, 0.5f);
+            if (s_fireGlowMat.HasProperty("_BaseColor")) s_fireGlowMat.SetColor("_BaseColor", c);
+            if (s_fireGlowMat.HasProperty("_Color")) s_fireGlowMat.SetColor("_Color", c);
+            if (s_fireGlowMat.HasProperty("_Surface")) s_fireGlowMat.SetFloat("_Surface", 1f);
+            if (s_fireGlowMat.HasProperty("_Blend")) s_fireGlowMat.SetFloat("_Blend", 0f);
+            if (s_fireGlowMat.HasProperty("_ZWrite")) s_fireGlowMat.SetFloat("_ZWrite", 0);
+            if (s_fireGlowMat.HasProperty("_Cull")) s_fireGlowMat.SetInt("_Cull", 0);
+            s_fireGlowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            s_fireGlowMat.renderQueue = 3002;
+            return s_fireGlowMat;
         }
 
         private static readonly Dictionary<string, Material> s_projMats =
@@ -1628,6 +1690,7 @@ namespace PirateRoyale.View
                 "anchor" => new Color(0.58f, 0.64f, 0.72f),
                 "kraken" => new Color(0.75f, 0.52f, 0.99f),
                 "arrow" => new Color(0.82f, 0.84f, 0.88f),
+                "fireball" => new Color(1f, 0.52f, 0.14f),
                 _ => new Color(0.99f, 0.88f, 0.28f)
             };
 
@@ -1792,6 +1855,8 @@ namespace PirateRoyale.View
             _fallingBombs.Clear();
             foreach (var b in _cannonballs) b.Go.SetActive(false);
             _cannonballs.Clear();
+            foreach (var g in _fireGlowPool) g.SetActive(false);
+            _fireGlowActive = 0;
             foreach (var p in _puffs) p.Go.SetActive(false);
             _puffs.Clear();
 

@@ -885,6 +885,7 @@ namespace PirateRoyale.View
 
             int idx = 0;
             int glowIdx = 0;
+            int jellyGlowIdx = 0;
 
             foreach (var p in sim.Projectiles)
             {
@@ -966,6 +967,30 @@ namespace PirateRoyale.View
                     float yaw = Mathf.Atan2(dxU, dzU) * Mathf.Rad2Deg;
                     go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 }
+                else if (p.Kind == ProjKind.WaterJelly)
+                {
+                    // A readable, soft-bodied water jelly: a slightly squashed
+                    // luminous body with a slow pulse. It is deliberately
+                    // round rather than a bolt so the anti-air attack reads as
+                    // a living water shot at portrait battle distance.
+                    pos.y = 0.72f;
+                    float pulse = 1f + Mathf.Sin(_waveTime * 14f + p.X * 0.03f) * 0.10f;
+                    go.transform.localScale = new Vector3(1.35f * pulse, 1.05f / pulse, 1.35f * pulse);
+                    go.transform.rotation = Quaternion.Euler(0f, _waveTime * 80f, 0f);
+
+                    if (_jellyGlowPool.Count == 0 && projectilePrefab != null)
+                        EnsurePool(_jellyGlowPool, projectilePrefab, 16);
+                    var glow = Take(_jellyGlowPool, projectilePrefab, ref jellyGlowIdx);
+                    if (glow != null)
+                    {
+                        glow.transform.position = pos;
+                        glow.transform.rotation = go.transform.rotation;
+                        float halo = 2.25f + Mathf.Sin(_waveTime * 11f + p.Z * 0.02f) * 0.18f;
+                        glow.transform.localScale = Vector3.one * halo;
+                        var gr = glow.GetComponentInChildren<Renderer>();
+                        if (gr != null) gr.sharedMaterial = JellyGlowMat();
+                    }
+                }
                 else
                 {
                     pos.y = p.Kind == ProjKind.Bullet ? 0.28f
@@ -990,9 +1015,12 @@ namespace PirateRoyale.View
             _fireGlowActive = glowIdx;
             for (int i = glowIdx; i < _fireGlowPool.Count; i++)
                 _fireGlowPool[i].SetActive(false);
+            for (int i = jellyGlowIdx; i < _jellyGlowPool.Count; i++)
+                _jellyGlowPool[i].SetActive(false);
         }
 
         private readonly List<GameObject> _fireGlowPool = new List<GameObject>();
+        private readonly List<GameObject> _jellyGlowPool = new List<GameObject>();
         private int _fireGlowActive;
 
         /// <summary>Glowing fire heads currently on broadside shells.</summary>
@@ -1015,6 +1043,24 @@ namespace PirateRoyale.View
             s_fireGlowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             s_fireGlowMat.renderQueue = 3002;
             return s_fireGlowMat;
+        }
+
+        private static Material s_jellyGlowMat;
+
+        private static Material JellyGlowMat()
+        {
+            if (s_jellyGlowMat != null) return s_jellyGlowMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_jellyGlowMat = new Material(sh);
+            var c = new Color(0.16f, 0.82f, 1f, 0.34f);
+            if (s_jellyGlowMat.HasProperty("_BaseColor")) s_jellyGlowMat.SetColor("_BaseColor", c);
+            if (s_jellyGlowMat.HasProperty("_Color")) s_jellyGlowMat.SetColor("_Color", c);
+            if (s_jellyGlowMat.HasProperty("_Surface")) s_jellyGlowMat.SetFloat("_Surface", 1f);
+            if (s_jellyGlowMat.HasProperty("_Blend")) s_jellyGlowMat.SetFloat("_Blend", 0f);
+            if (s_jellyGlowMat.HasProperty("_ZWrite")) s_jellyGlowMat.SetFloat("_ZWrite", 0f);
+            s_jellyGlowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            s_jellyGlowMat.renderQueue = 3002;
+            return s_jellyGlowMat;
         }
 
         private static readonly Dictionary<string, Material> s_projMats =
@@ -1690,6 +1736,7 @@ namespace PirateRoyale.View
                 "anchor" => new Color(0.58f, 0.64f, 0.72f),
                 "kraken" => new Color(0.75f, 0.52f, 0.99f),
                 "arrow" => new Color(0.82f, 0.84f, 0.88f),
+                "water_jelly" => new Color(0.22f, 0.86f, 1f),
                 "fireball" => new Color(1f, 0.52f, 0.14f),
                 _ => new Color(0.99f, 0.88f, 0.28f)
             };

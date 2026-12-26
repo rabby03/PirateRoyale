@@ -6,7 +6,10 @@ namespace PirateRoyale.Data
     public enum Side { Player, Enemy }
     public enum Terrain { Water, Air, Island, Spell }
     public enum UnitRole { Swarm, Ranged, Air, Melee, Tank, Building, Ship, Spell, King, Flank }
-    public enum ProjKind { None, Bullet, Orb, Cannon, Arrow }
+    // Keep existing values stable: Shot events and saved diagnostic output use
+    // these integer values. WaterJelly is appended for the Shark Dragon's
+    // anti-air attack and is intentionally not a card-table default projectile.
+    public enum ProjKind { None, Bullet, Orb, Cannon, Arrow, WaterJelly }
     public enum MatchMode { Standard, BeaconSiege }
     public enum AiTierId { Sailor, Corsair, Admiral }
 

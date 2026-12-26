@@ -862,6 +862,46 @@ namespace PirateRoyale.Tests
             Assert.That(prey.Hp, Is.LessThan(preyHp), "shark dragon bites the prey in melee range");
         }
 
+        [Test] public void SharkDragon_UsesWaterJellyAgainstAirButKeepsBiteAgainstWater()
+        {
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Enemy, "gull_gliders", 0f, -120f, -1, out _), Is.True);
+            var air = Find(sim, "gull_gliders", Side.Enemy);
+            Assert.That(sim.TryDeploy(Side.Player, "shark_dragon", 0f, 120f, -1, out _), Is.True);
+            var dragon = Find(sim, "shark_dragon", Side.Player);
+            dragon.X = air.X;
+            dragon.Z = air.Z + 45f;
+
+            bool sawJelly = false;
+            for (int i = 0; i < 120 && !sawJelly; i++)
+            {
+                sim.Tick();
+                sawJelly = sim.Events.Any(e => e.Type == SimEventType.Shot &&
+                    e.EntityId == dragon.Id && e.ProjKindInt == (int)ProjKind.WaterJelly);
+            }
+            Assert.That(sawJelly, Is.True, "the dragon fires a water jelly at an air troop");
+            for (int i = 0; i < 30 && air.Hp >= air.MaxHp; i++) sim.Tick();
+            Assert.That(air.Hp, Is.LessThan(air.MaxHp), "the water jelly damages the air troop");
+
+            // Water prey still uses the established instant bite path.
+            var water = new Entity
+            {
+                Id = 99999, CardId = "trained_shark", Side = Side.Enemy,
+                Role = UnitRole.Melee, TerrainType = Terrain.Water,
+                X = dragon.X, Z = dragon.Z - 45f, Hp = 460f, MaxHp = 460f,
+                Dmg = 0f, Range = 46f, Speed = 0f, AtkCd = 1f, Cd = 0f
+            };
+            sim.Entities.Add(water);
+            dragon.Cd = 0f;
+            sim.Events.Clear();
+            sim.Tick();
+            Assert.That(sim.Events.Any(e => e.Type == SimEventType.Shot &&
+                e.EntityId == dragon.Id && e.ProjKindInt == (int)ProjKind.None), Is.True,
+                "the dragon keeps its bite attack against water troops");
+            Assert.That(sim.Projectiles.Any(p => p.Kind == ProjKind.WaterJelly), Is.False,
+                "water prey does not create a jelly projectile");
+        }
+
         [Test] public void PirateArcher_IsWaterRangedThatShootsAtRange()
         {
             var def = CardDatabase.Get("pirate_archer");

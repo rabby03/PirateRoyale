@@ -793,19 +793,36 @@ namespace PirateRoyale.Core
             float dmgMul = dual ? Bal.DualShotDamageFactor : 1f;
             bool firstAttack = !e.HasAttacked;
             e.HasAttacked = true;
-            Events.Add(new SimEvent { Type = SimEventType.Shot, Side = e.Side, EntityId = e.Id, CardId = e.CardId, AttackerCardId = e.CardId, X = e.X, Z = e.Z, Tx = target.X, Tz = target.Z, ProjKindInt = (int)e.Proj, Heavy = e.IsShip });
+            // The dragon keeps its close-range bite against water troops. Air
+            // troops are attacked by spitting a pressurised water jelly so it
+            // can threaten them without breaking the established bite style.
+            ProjKind attackKind = e.CardId == "shark_dragon" &&
+                target.TerrainType == Terrain.Air
+                ? ProjKind.WaterJelly
+                : e.Proj;
+            Events.Add(new SimEvent { Type = SimEventType.Shot, Side = e.Side, EntityId = e.Id, CardId = e.CardId, AttackerCardId = e.CardId, X = e.X, Z = e.Z, Tx = target.X, Tz = target.Z, ProjKindInt = (int)attackKind, Heavy = e.IsShip });
 
-            if (e.Proj != ProjKind.None)
+            if (attackKind != ProjKind.None)
             {
+                // Spawn at the weapon muzzle (offset toward the target),
+                // not the body centre, for units with a visible barrel.
+                float sx = e.X, sz = e.Z;
+                if (e.MuzzleOffset > 0f)
+                {
+                    float dx = target.X - e.X, dz = target.Z - e.Z;
+                    float len = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (len > 0.001f) { sx += dx / len * e.MuzzleOffset; sz += dz / len * e.MuzzleOffset; }
+                }
                 for (int s = 0; s < shots; s++)
                 {
                     Projectiles.Add(new Projectile
                     {
-                        Side = e.Side, SpellKind = SpellProjKind.Unit, Kind = e.Proj,
-                        X = e.X, Z = e.Z, Tx = target.X, Tz = target.Z,
+                        Side = e.Side, SpellKind = SpellProjKind.Unit, Kind = attackKind,
+                        X = sx, Z = sz, Tx = target.X, Tz = target.Z,
                         Y = e.TerrainType == Terrain.Air ? 42f : 24f, Spd = Bal.ProjectileSpeed,
                         Dmg = e.Dmg * dmgMul, Radius = e.Splash, Slow = e.Slow,
-                        ColorKey = e.Proj == ProjKind.Orb ? "orb" : (e.Proj == ProjKind.Cannon ? "cannon" : (e.Proj == ProjKind.Arrow ? "arrow" : "bullet"))
+                        ColorKey = attackKind == ProjKind.WaterJelly ? "water_jelly" :
+                            (attackKind == ProjKind.Orb ? "orb" : (attackKind == ProjKind.Cannon ? "cannon" : (attackKind == ProjKind.Arrow ? "arrow" : "bullet")))
                     });
                 }
             }

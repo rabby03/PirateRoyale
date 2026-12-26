@@ -10,10 +10,10 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a1f2703ca3616d4edbb1056ee527ea75, type: 3}
-  m_Name: barrel
+  m_Name: broadside_battery
   m_EditorClassIdentifier: 
-  cardId: barrel
-  cardName: Barrel
+  cardId: broadside_battery
+  cardName: Broadside Battery
   cost: 4
   terrain: 3
   role: 7
@@ -40,5 +40,5 @@ MonoBehaviour:
   lifeT: 0
   deathSpawn: 
   visualScale: 1
-  shortLabel: BR
+  shortLabel: BB
   bodyColor: {r: 0.45, g: 0.3, b: 0.15, a: 1}

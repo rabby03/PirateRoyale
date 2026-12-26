@@ -408,11 +408,12 @@ namespace PirateRoyale.Core
                     });
                 }
             }
-            else if (def.Id == "barrel")
+            else if (def.Id == "broadside_battery")
             {
-                // Barrel spell: ONLY the casting side's King fires — two
-                // shells from its side cannons (offset perpendicular to the
-                // aim line) converge on the tapped aim point, splitting the
+                // Broadside Battery spell: ONLY the casting side's King
+                // fires — three shells (left side cannon, bow/centre,
+                // right side cannon; offsets perpendicular to the aim
+                // line) converge on the tapped aim point, splitting the
                 // total damage. Gunboats/towers do not participate.
                 Entity king = null;
                 foreach (var e in Entities)
@@ -432,14 +433,14 @@ namespace PirateRoyale.Core
                     float len = (float)Math.Sqrt(dx * dx + dz * dz);
                     if (len < 0.001f) { dx = 0f; dz = side == Side.Player ? -1f : 1f; len = 1f; }
                     float px = -dz / len, pz = dx / len; // perpendicular (side-cannon offsets)
-                    for (int s = -1; s <= 1; s += 2)
+                    for (int k = -1; k <= 1; k++)
                     {
                         Projectiles.Add(new Projectile
                         {
                             Side = side, SpellKind = SpellProjKind.Unit, Kind = ProjKind.Cannon,
-                            X = king.X + px * 34f * s, Z = king.Z + pz * 34f * s,
+                            X = king.X + px * 55f * k, Z = king.Z + pz * 55f * k,
                             Tx = x, Tz = z, Y = 210f, Spd = Bal.ProjectileSpeed * 1.35f,
-                            Dmg = (float)Math.Round(dmg / 2f), Radius = def.Radius, ColorKey = "cannon"
+                            Dmg = (float)Math.Round(dmg / 3f), Radius = def.Radius, ColorKey = "cannon"
                         });
                     }
                 }

@@ -30,8 +30,8 @@ namespace PirateRoyale.PlayTests
                 .ToList();
             Assert.That(texts.Any(t => t.Contains("PLAYABLE FLEET (32)")), Is.True,
                 "collection header shows the current playable count");
-            Assert.That(texts.Any(t => t.Contains("Barrel")), Is.True,
-                "Barrel card tile renders in the collection");
+            Assert.That(texts.Any(t => t.Contains("Broadside")), Is.True,
+                "Broadside Battery card tile renders in the collection");
         }
     }
 }

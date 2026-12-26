@@ -618,10 +618,10 @@ namespace PirateRoyale.View
                         else if (ev.CardId == "iron_anchor" || ev.CardId == "powder_barrel")
                             WaterSplash(ev.X, ev.Z, 0.5f, 1.5f);
 
-                        // Barrel spell: the casting side's King turns its side
+                        // Broadside Battery spell: the casting side's King turns its side
                         // cannons onto the aim point and fires from the barrels.
-                        if (ev.CardId == "barrel")
-                            RotateKingToward(ev.Side, ev.X, ev.Z, fireFx: true);
+                        if (ev.CardId == "broadside_battery")
+                            RotateKingToward(ev.Side, ev.X, ev.Z, fireFx: true, broadside: true);
                         break;
 
                     case SimEventType.Shot:
@@ -1098,9 +1098,11 @@ namespace PirateRoyale.View
             Arena.ShowLockedAreaBlink(rects);
         }
 
-        /// <summary>Turn the given side's King ship toward an HTML aim point.
-        /// fireFx adds the muzzle puff at the King's barrel on cast.</summary>
-        private void RotateKingToward(Side side, float hx, float hz, bool fireFx = false)
+        /// <summary>Turn the given side's King toward an HTML aim point.
+        /// broadside=true turns the hull SIDE-ON to the aim (side cannons
+        /// bearing, choosing the nearer side); fireFx adds a muzzle puff
+        /// at EACH side cannon offset (matching the sim shell spawns).</summary>
+        private void RotateKingToward(Side side, float hx, float hz, bool fireFx = false, bool broadside = false)
         {
             if (Sim == null) return;
             Entity king = null;
@@ -1109,13 +1111,31 @@ namespace PirateRoyale.View
             if (king == null) return;
             if (!_views.TryGetValue(king.Id, out var kingView) || kingView == null) return;
             var aim = ArenaView.ToUnity(hx, hz);
-            kingView.FaceToward(aim);
+            var kingPos = ArenaView.ToUnity(king.X, king.Z);
+            if (broadside)
+            {
+                Vector3 toAim = aim - kingPos; toAim.y = 0f;
+                if (toAim.sqrMagnitude > 0.0001f)
+                {
+                    float aimYaw = Mathf.Atan2(toAim.x, toAim.z) * Mathf.Rad2Deg;
+                    float curYaw = kingView.transform.eulerAngles.y;
+                    float cw = Mathf.DeltaAngle(curYaw, aimYaw + 90f);
+                    float ccw = Mathf.DeltaAngle(curYaw, aimYaw - 90f);
+                    kingView.FaceTowardYaw(Mathf.Abs(cw) <= Mathf.Abs(ccw) ? aimYaw + 90f : aimYaw - 90f);
+                }
+            }
+            else
+            {
+                kingView.FaceToward(aim);
+            }
             if (fireFx)
             {
-                Vector3 mp = kingView.TryGetMuzzleWorld(out var mwp)
-                    ? mwp
-                    : ArenaView.ToUnity(king.X, king.Z) + Vector3.up * 0.45f;
-                Arena?.SpawnMuzzlePuff(mp);
+                Vector3 dir = aim - kingPos; dir.y = 0f;
+                if (dir.sqrMagnitude < 0.0001f) dir = kingView.transform.forward;
+                dir.Normalize();
+                var perp = new Vector3(-dir.z, 0f, dir.x);
+                for (int k = -1; k <= 1; k++)
+                    Arena?.SpawnMuzzlePuff(kingPos + perp * (0.55f * k) + Vector3.up * 0.45f);
             }
         }
 
@@ -1230,10 +1250,10 @@ namespace PirateRoyale.View
                         valid
                     );
 
-                    // Barrel aim preview: the King's side cannons track the
+                    // Broadside aim preview: the King's side cannons track the
                     // pointer aim point while the card is being aimed.
-                    if (def.Id == "barrel")
-                        RotateKingToward(Side.Player, x, z);
+                    if (def.Id == "broadside_battery")
+                        RotateKingToward(Side.Player, x, z, broadside: true);
                 }
             }
             else

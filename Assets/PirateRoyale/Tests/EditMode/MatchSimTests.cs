@@ -955,9 +955,10 @@ namespace PirateRoyale.Tests
             Assert.That(prey.Hp, Is.LessThan(preyHp), "sympathetic detonation damages the shooter");
         }
 
-        [Test] public void BarrelSpell_OnlyKingSideCannonsFireAtAimPoint()
+        [Test] public void BroadsideBattery_OnlyKingSideCannonsFireAtAimPoint()
         {
-            var def = CardDatabase.Get("barrel");
+            var def = CardDatabase.Get("broadside_battery");
+            Assert.That(def.Name, Is.EqualTo("Broadside Battery"));
             Assert.That(def.Terrain, Is.EqualTo(Terrain.Spell));
             Assert.That(def.Role, Is.EqualTo(UnitRole.Spell));
 
@@ -972,26 +973,29 @@ namespace PirateRoyale.Tests
             float preyHp = prey.Hp;
 
             sim.PlayerElixir = 10f;
-            Assert.That(sim.TryDeploy(Side.Player, "barrel", aimX, aimZ, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Player, "broadside_battery", aimX, aimZ, -1, out _), Is.True);
 
-            // Exactly two shells, both player-side, spawned at the KING's
-            // side cannons (offset perpendicular to the aim line) — the
-            // gunboats do not participate.
+            // Exactly three shells, all player-side, spawned at the KING:
+            // left side cannon, centre, right side cannon (perpendicular
+            // offsets 55/0/55) — the gunboats do not participate.
             var shells = sim.Projectiles.Where(p => p.Kind == ProjKind.Cannon && p.Side == Side.Player).ToList();
-            Assert.That(shells.Count, Is.EqualTo(2), "king fires two side-cannon shells");
+            Assert.That(shells.Count, Is.EqualTo(3), "king fires three broadside shells");
+            var offsets = shells.Select(p =>
+            {
+                float ox = p.X - king.X, oz = p.Z - king.Z;
+                return (float)Math.Sqrt(ox * ox + oz * oz);
+            }).OrderBy(d => d).ToList();
+            Assert.That(offsets[0], Is.LessThan(1f), "centre shell spawns at the king");
+            Assert.That(offsets[1], Is.InRange(40f, 75f), "side cannon shell offset");
+            Assert.That(offsets[2], Is.InRange(40f, 75f), "side cannon shell offset");
             foreach (var p in shells)
             {
                 Assert.That(Math.Abs(p.Tx - aimX) < 0.01f && Math.Abs(p.Tz - aimZ) < 0.01f, Is.True,
                     "shells target the tapped aim point");
-                float ox = p.X - king.X, oz = p.Z - king.Z;
-                float along = (ox * (aimX - king.X) + oz * (aimZ - king.Z));
-                Assert.That(Math.Abs(along) < 2000f, Is.True, "shells originate at the king, not falling from sky");
-                Assert.That(Math.Sqrt(ox * ox + oz * oz), Is.InRange(20f, 60f),
-                    "shells start at the king's side cannons");
             }
 
             for (int i = 0; i < 900 && prey.Hp >= preyHp; i++) sim.Tick();
-            Assert.That(prey.Hp, Is.LessThan(preyHp), "barrel shells damage the aim-point cluster");
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "broadside shells damage the aim-point cluster");
         }
     }
 }

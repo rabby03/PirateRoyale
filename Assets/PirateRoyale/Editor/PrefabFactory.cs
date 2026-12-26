@@ -1111,14 +1111,14 @@ namespace PirateRoyale.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
-        /// <summary>Menu PirateRoyale/Build Barrel Card — writes the Barrel
-        /// spell CardDefinition asset (no prefab: the King's own side
-        /// cannons fire; spells have no UnitPrefabLibrary entry).</summary>
-        [MenuItem("PirateRoyale/Build Barrel Card")]
-        public static void BuildBarrelCard()
+        /// <summary>Menu PirateRoyale/Build Broadside Battery Card — writes
+        /// the Broadside Battery spell CardDefinition asset (no prefab: the
+        /// King's own side cannons fire; spells have no library entry).</summary>
+        [MenuItem("PirateRoyale/Build Broadside Battery Card")]
+        public static void BuildBroadsideBatteryCard()
         {
-            var def = CardDatabase.Get("barrel");
-            string cardPath = "Assets/PirateRoyale/Data/Cards/barrel.asset";
+            var def = CardDatabase.Get("broadside_battery");
+            string cardPath = "Assets/PirateRoyale/Data/Cards/broadside_battery.asset";
             var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
             if (asset == null)
             {
@@ -1138,7 +1138,7 @@ namespace PirateRoyale.EditorTools
             asset.bodyColor = new Color(0.45f, 0.3f, 0.15f);
             EditorUtility.SetDirty(asset);
             AssetDatabase.SaveAssets();
-            Debug.Log($"[PirateRoyale] Barrel card built: card asset={cardPath}.");
+            Debug.Log($"[PirateRoyale] Broadside Battery card built: card asset={cardPath}.");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 

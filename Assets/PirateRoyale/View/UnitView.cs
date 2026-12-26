@@ -721,6 +721,15 @@ namespace PirateRoyale.View
             _hasDesiredYaw = true;
         }
 
+        /// <summary>Set an explicit desired hull yaw (e.g. broadside-on:
+        /// side cannons bearing on the target instead of the bow).</summary>
+        public void FaceTowardYaw(float yawDeg)
+        {
+            if (_isSinking) return;
+            _desiredYaw = yawDeg;
+            _hasDesiredYaw = true;
+        }
+
         public bool TryGetMuzzleWorld(out Vector3 position)
         {
             if (_isSinking)

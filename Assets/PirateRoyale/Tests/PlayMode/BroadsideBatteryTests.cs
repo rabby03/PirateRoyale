@@ -11,10 +11,10 @@ using UnityEngine.TestTools;
 
 namespace PirateRoyale.PlayTests
 {
-    public class BarrelSpellTests
+    public class BroadsideBatteryTests
     {
         [UnityTest]
-        public IEnumerator Barrel_KingRotatesToAimAndSideCannonsFire()
+        public IEnumerator Broadside_KingTurnsSideOnAndFiresThreeShells()
         {
             yield return SceneManager.LoadSceneAsync("Main");
             yield return null; yield return null;
@@ -46,10 +46,15 @@ namespace PirateRoyale.PlayTests
             float aimX = prey.X + 150f, aimZ = prey.Z;
             prey.X = aimX; // cluster at the aim point
 
-            Assert.That(bc.Sim.TryDeploy(Side.Player, "barrel", aimX, aimZ, -1, out _), Is.True);
+            // Real input flow (not direct sim deploy): TryDeploySelected
+            // drains the SpellCast event immediately, rotating the King.
+            bc.Sim.Hand[0] = "broadside_battery";
+            bc.SelectedSlot = 0;
+            Assert.That(bc.TryDeploySelected(aimX, aimZ), Is.True,
+                "broadside battery cast via selected-card flow");
 
             bool sawShells = false, sawFx = false;
-            float bestFacingDot = -1f;
+            float minAbsFacingDot = 1f;
             for (int i = 0; i < 6000; i++)
             {
                 yield return null;
@@ -60,15 +65,15 @@ namespace PirateRoyale.PlayTests
                 Vector3 toAim = new Vector3((aimX - king.X) / 100f, 0f, -(aimZ - king.Z) / 100f);
                 Vector3 fwd = kingView.transform.forward; fwd.y = 0f;
                 if (toAim.sqrMagnitude > 0.0001f && fwd.sqrMagnitude > 0.0001f)
-                    bestFacingDot = Mathf.Max(bestFacingDot,
-                        Vector3.Dot(fwd.normalized, toAim.normalized));
-                if (sawShells && prey.Hp < preyHp && bestFacingDot > 0.7f) break;
+                    minAbsFacingDot = Mathf.Min(minAbsFacingDot,
+                        Mathf.Abs(Vector3.Dot(fwd.normalized, toAim.normalized)));
+                if (sawShells && prey.Hp < preyHp && minAbsFacingDot < 0.35f) break;
             }
             Assert.That(sawShells, Is.True, "king side cannons spawn cannon shells");
-            Assert.That(sawFx, Is.True, "barrel shot produces visible FX (muzzle puff / balls)");
-            Assert.That(prey.Hp, Is.LessThan(preyHp), "barrel shells damage the aim-point target");
-            Assert.That(bestFacingDot, Is.GreaterThan(0.7f),
-                $"king rotates its side cannons onto the aim point (best dot {bestFacingDot:F2})");
+            Assert.That(sawFx, Is.True, "broadside shot produces visible FX (side muzzle puffs / balls)");
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "broadside shells damage the aim-point target");
+            Assert.That(minAbsFacingDot, Is.LessThan(0.35f),
+                $"king turns SIDE-ON to the aim (not bow-front; min |forward.aim| {minAbsFacingDot:F2})");
         }
     }
 }

@@ -6,7 +6,7 @@ namespace PirateRoyale.Data
     public enum Side { Player, Enemy }
     public enum Terrain { Water, Air, Island, Spell }
     public enum UnitRole { Swarm, Ranged, Air, Melee, Tank, Building, Ship, Spell, King, Flank }
-    public enum ProjKind { None, Bullet, Orb, Cannon }
+    public enum ProjKind { None, Bullet, Orb, Cannon, Arrow }
     public enum MatchMode { Standard, BeaconSiege }
     public enum AiTierId { Sailor, Corsair, Admiral }
 

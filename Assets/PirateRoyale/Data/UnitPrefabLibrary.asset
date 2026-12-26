@@ -71,7 +71,7 @@ MonoBehaviour:
   - {fileID: 3163824167941828833, guid: 24b4f89c2a43f647c831eef6907ac3be, type: 3}
   - {fileID: 1581284969714441862, guid: f1ce72d0d512828b19798dd4bf60cedc, type: 3}
   - {fileID: 3587093390396621445, guid: e711af0684747a1a5905b867d4e0c854, type: 3}
-  - {fileID: 3565082586359608892, guid: 8c8080a36dddde3078778615ada18478, type: 3}
+  - {fileID: 5333030572468897080, guid: 8c8080a36dddde3078778615ada18478, type: 3}
   projectilePrefab: {fileID: 2126154956588515752, guid: 44d56ebb59b4186468e9765eab1a2947, type: 3}
   wavePrefab: {fileID: 8814625580678348898, guid: ef325b6fb9103c06f84d3b14a0b1987c, type: 3}
   ringFxPrefab: {fileID: 871951516389189317, guid: 5e8bf7ba0c7e4ee5693133601a5600b7, type: 3}

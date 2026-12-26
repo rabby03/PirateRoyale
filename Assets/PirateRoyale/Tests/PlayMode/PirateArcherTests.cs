@@ -26,7 +26,7 @@ namespace PirateRoyale.PlayTests
         }
 
         [UnityTest]
-        public IEnumerator PirateArcher_RunsIdlesAndShootsWithAnimations()
+        public IEnumerator PirateArcher_IdlesOnRaftTurnsToTargetAndFiresArrows()
         {
             yield return SceneManager.LoadSceneAsync("Main");
             yield return null; yield return null;
@@ -38,8 +38,8 @@ namespace PirateRoyale.PlayTests
 
             bc.Sim.PlayerElixir = 10f;
             bc.Sim.EnemyElixir = 10f;
-            // Archer far from the enemy shark so she must RUN toward it first;
-            // the enemy then gets parked inside bolt range for the shot test.
+            // Archer far from the enemy shark so she must glide toward it first;
+            // the enemy then gets parked off to her side for the turn-to-target shot.
             Assert.That(bc.Sim.TryDeploy(Side.Player, "pirate_archer", -150f, 250f, -1, out _), Is.True);
             Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", 300f, -350f, -1, out _), Is.True);
             for (int i = 0; i < 25; i++) yield return null;
@@ -58,49 +58,54 @@ namespace PirateRoyale.PlayTests
             var animator = view.GetComponentInChildren<Animator>(true);
             Assert.That(animator, Is.Not.Null, "pirate archer prefab carries an Animator");
             Assert.That(animator.runtimeAnimatorController, Is.Not.Null, "animator has a controller");
-            foreach (var state in new[] { "Idle", "Run", "Attack" })
-                Assert.That(animator.HasState(0, Animator.StringToHash(state)), Is.True, $"controller has {state} state");
-            Assert.That(animator.parameters.Any(p => p.name == "Moving" &&
-                p.type == AnimatorControllerParameterType.Bool), Is.True, "controller has Moving bool");
+            var idleHash = Animator.StringToHash("Idle");
+            var atkHash = Animator.StringToHash("Attack");
+            Assert.That(animator.HasState(0, idleHash), Is.True, "controller has Idle state");
+            Assert.That(animator.HasState(0, atkHash), Is.True, "controller has Attack state");
+            Assert.That(animator.HasState(0, Animator.StringToHash("Run")), Is.False,
+                "no walk/run locomotion — she idles on the raft");
 
-            // While advancing she must be in Run with moving legs.
-            var foot = FindDeep(view.transform, "foot.L");
-            Assert.That(foot, Is.Not.Null, "foot.L bone present in the FBX rig");
+            // Shots spawn from the crossbow muzzle node.
+            Assert.That(view.TryGetMuzzleWorld(out var muzzlePos), Is.True, "muzzle world position resolved");
+            Assert.That(muzzlePos.y, Is.GreaterThan(0.2f), "muzzle sits at crossbow height");
+
             // Prop regression ("bow not moving, arrow not seen"): Unity's FBX
             // importer flattens Blender bone-parented meshes to the model
-            // root. The builder reparents Crossbow/Bolt under hand.R; the
-            // crossbow's root-local offset must therefore CHANGE between the
-            // run carry and the attack aim, and the bolt must render.
-            var crossbowEarly = FindDeep(view.transform, "Crossbow");
-            var boltEarly = FindDeep(view.transform, "Bolt");
-            Assert.That(crossbowEarly, Is.Not.Null, "Crossbow node present");
-            Assert.That(boltEarly, Is.Not.Null, "Bolt node present");
-            var boltRend = boltEarly.GetComponentInChildren<Renderer>(true);
-            Assert.That(boltRend, Is.Not.Null, "Bolt has a renderer");
-            Assert.That(boltRend.enabled, Is.True, "Bolt renderer enabled (arrow visible)");
-            Vector3 footA = foot.position;
+            // root. The builder reparents Crossbow/Arrow/Muzzle under hand.R;
+            // the crossbow's root-local offset must therefore CHANGE between
+            // idle carry and the attack aim, and the arrow must render.
+            var crossbow = FindDeep(view.transform, "Crossbow");
+            var arrow = FindDeep(view.transform, "Arrow");
+            Assert.That(crossbow, Is.Not.Null, "Crossbow node present");
+            Assert.That(arrow, Is.Not.Null, "Arrow node present");
+            var arrowRend = arrow.GetComponentInChildren<Renderer>(true);
+            Assert.That(arrowRend, Is.Not.Null, "Arrow has a renderer");
+            Assert.That(arrowRend.enabled, Is.True, "Arrow renderer enabled (loaded bolt visible)");
+
+            // While gliding she stays in Idle (no walk cycle on the raft) and
+            // the feet do not stride relative to the root.
+            var foot = FindDeep(view.transform, "foot.L");
+            Assert.That(foot, Is.Not.Null, "foot.L bone present in the FBX rig");
             Vector3 rootA = view.transform.position;
-            Vector3 crossbowLocalRun = view.transform.InverseTransformPoint(crossbowEarly.position);
-            float maxFootExcursion = 0f;
-            bool sawRun = false;
-            var runHash = Animator.StringToHash("Run");
+            Vector3 crossbowLocalIdle = view.transform.InverseTransformPoint(crossbow.position);
+            float maxFootLocalExcursion = 0f;
+            Vector3 footLocalA = view.transform.InverseTransformPoint(foot.position);
+            bool sawIdle = false;
             for (int i = 0; i < 120; i++)
             {
                 yield return null;
-                maxFootExcursion = Mathf.Max(maxFootExcursion, Vector3.Distance(foot.position, footA));
-                if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == runHash) sawRun = true;
+                float ex = Vector3.Distance(view.transform.InverseTransformPoint(foot.position), footLocalA);
+                maxFootLocalExcursion = Mathf.Max(maxFootLocalExcursion, ex);
+                if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == idleHash) sawIdle = true;
             }
-            Assert.That(sawRun, Is.True, "Run state plays while advancing");
-            Assert.That(maxFootExcursion, Is.GreaterThan(0.02f),
-                $"legs animate while running (excursion {maxFootExcursion:F3} m)");
+            Assert.That(sawIdle, Is.True, "Idle plays while gliding on the raft");
+            Assert.That(maxFootLocalExcursion, Is.LessThan(0.03f),
+                $"feet do not walk on the raft (local excursion {maxFootLocalExcursion:F3} m)");
 
-            // Heading: the crossbow (held forward) must lead the swim/run
-            // velocity — model faces travel direction at yaw 0.
+            // Heading while gliding: the crossbow (held forward) leads velocity.
             var vel = view.transform.position - rootA; vel.y = 0f;
-            Assert.That(vel.magnitude, Is.GreaterThan(0.1f), "archer actually advances");
-            var crossbow = FindDeep(view.transform, "Crossbow");
+            Assert.That(vel.magnitude, Is.GreaterThan(0.1f), "archer actually advances (glides)");
             var hips = FindDeep(view.transform, "hips");
-            Assert.That(crossbow, Is.Not.Null, "Crossbow mesh present");
             Assert.That(hips, Is.Not.Null, "hips bone present");
             Vector3 fwdAxis = crossbow.position - hips.position; fwdAxis.y = 0f;
             Debug.Log($"[PirateArcherTests] heading vel={vel.normalized} crossbowAxis={fwdAxis.normalized} " +
@@ -110,43 +115,47 @@ namespace PirateRoyale.PlayTests
 
             RenderProof(view);
 
-            // Shoot: park the enemy shark inside bolt range; the Attack
-            // state must play on the fire edge and damage the prey.
+            // Shoot: park the enemy shark off to her right-rear side inside
+            // bolt range. She must turn to face it, play Attack, spawn an
+            // Arrow projectile from the muzzle, and damage it.
             var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
             Assert.That(prey, Is.Not.Null);
-            prey.X = entity.X;
-            prey.Z = entity.Z - 180f;
+            prey.X = entity.X + 150f;
+            prey.Z = entity.Z + 60f;
             prey.Hp = prey.MaxHp;
             prey.Dmg = 0f; // harmless: bolt flight + cooldown need sim-time to elapse
             float preyHp = prey.Hp;
-            bool sawAttack = false;
+            bool sawAttack = false, sawArrow = false;
             float maxCrossbowLocalShift = 0f;
-            var atkHash = Animator.StringToHash("Attack");
-            for (int i = 0; i < 900 && !sawAttack; i++)
+            float bestFacingDot = -1f;
+            for (int i = 0; i < 6000; i++)
             {
                 yield return null;
                 if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == atkHash)
                 {
                     sawAttack = true;
                     maxCrossbowLocalShift = Vector3.Distance(
-                        view.transform.InverseTransformPoint(crossbowEarly.position), crossbowLocalRun);
+                        view.transform.InverseTransformPoint(crossbow.position), crossbowLocalIdle);
                 }
+                if (bc.Sim.Projectiles.Any(p => p.Kind == ProjKind.Arrow)) sawArrow = true;
+                Vector3 toPrey = new Vector3((prey.X - entity.X) / 100f, 0f, -(prey.Z - entity.Z) / 100f);
+                if (toPrey.sqrMagnitude > 0.0001f)
+                {
+                    Vector3 fwd = view.transform.forward; fwd.y = 0f;
+                    bestFacingDot = Mathf.Max(bestFacingDot,
+                        Vector3.Dot(fwd.normalized, toPrey.normalized));
+                }
+                if (sawAttack && sawArrow && prey.Hp < preyHp && bestFacingDot > 0.6f &&
+                    maxCrossbowLocalShift > 0.03f)
+                    break;
             }
             Assert.That(sawAttack, Is.True, "Attack (aim/fire) state plays when the archer shoots");
-            // Keep sampling through the aim peak (state entry is the raise start).
-            for (int i = 0; i < 180; i++)
-            {
-                yield return null;
-                maxCrossbowLocalShift = Mathf.Max(maxCrossbowLocalShift, Vector3.Distance(
-                    view.transform.InverseTransformPoint(crossbowEarly.position), crossbowLocalRun));
-            }
+            Assert.That(sawArrow, Is.True, "an Arrow projectile is spawned on fire");
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "the arrow damages the prey");
             Assert.That(maxCrossbowLocalShift, Is.GreaterThan(0.03f),
                 $"crossbow follows the hand into the aim pose (local shift {maxCrossbowLocalShift:F3} m)");
-            // Batchmode render frames outrun FixedUpdate sim ticks, so wait
-            // on sim progress (cooldown + projectile flight), not frame count.
-            for (int i = 0; i < 6000 && prey.Hp >= preyHp; i++)
-                yield return null;
-            Assert.That(prey.Hp, Is.LessThan(preyHp), "the bolt damages the prey");
+            Assert.That(bestFacingDot, Is.GreaterThan(0.6f),
+                $"archer turns to face her target (best facing dot {bestFacingDot:F2})");
         }
 
         private static void RenderProof(UnitView view)

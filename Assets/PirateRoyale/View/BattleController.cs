@@ -704,8 +704,8 @@ namespace PirateRoyale.View
                         }
                         else if (ev.ProjKindInt == 3)
                             Audio?.Cannon();
-                        else if (ev.ProjKindInt == 1)
-                            Audio?.Musket();
+                        else if (ev.ProjKindInt == 1 || ev.ProjKindInt == 4)
+                            Audio?.Musket(); // bullet crack / crossbow thwip
 
                         break;
                     }

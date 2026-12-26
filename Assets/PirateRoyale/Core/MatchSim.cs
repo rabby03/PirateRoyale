@@ -714,7 +714,7 @@ namespace PirateRoyale.Core
                         X = e.X, Z = e.Z, Tx = target.X, Tz = target.Z,
                         Y = e.TerrainType == Terrain.Air ? 42f : 24f, Spd = Bal.ProjectileSpeed,
                         Dmg = e.Dmg * dmgMul, Radius = e.Splash, Slow = e.Slow,
-                        ColorKey = e.Proj == ProjKind.Orb ? "orb" : (e.Proj == ProjKind.Cannon ? "cannon" : "bullet")
+                        ColorKey = e.Proj == ProjKind.Orb ? "orb" : (e.Proj == ProjKind.Cannon ? "cannon" : (e.Proj == ProjKind.Arrow ? "arrow" : "bullet"))
                     });
                 }
             }

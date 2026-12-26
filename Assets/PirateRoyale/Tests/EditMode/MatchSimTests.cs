@@ -867,7 +867,7 @@ namespace PirateRoyale.Tests
             var def = CardDatabase.Get("pirate_archer");
             Assert.That(def.Terrain, Is.EqualTo(Terrain.Water));
             Assert.That(def.Role, Is.EqualTo(UnitRole.Ranged));
-            Assert.That(def.Proj, Is.EqualTo(ProjKind.Bullet));
+            Assert.That(def.Proj, Is.EqualTo(ProjKind.Arrow));
             Assert.That(def.Range, Is.GreaterThan(200f), "archer is a long-range unit");
 
             var sim = NewSim(enemyDeck: Eight("sea_kraken"));

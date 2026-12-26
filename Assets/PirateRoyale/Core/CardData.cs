@@ -173,7 +173,7 @@ namespace PirateRoyale.Core
             CardData.Spawn("skelly_crew","Skeleton Crew","SK",2,Terrain.Water,UnitRole.Swarm,110,38,36,76,0.95f,count:3),
             CardData.Spawn("buccaneer","Buccaneer","BU",3,Terrain.Water,UnitRole.Ranged,310,76,165,62,1.1f,proj:ProjKind.Bullet),
             CardData.Spawn("musketeer","Musketeer","MU",4,Terrain.Water,UnitRole.Ranged,340,118,215,54,1.3f,proj:ProjKind.Bullet,dualShot:true),
-            CardData.Spawn("pirate_archer","Pirate Archer","PA",4,Terrain.Water,UnitRole.Ranged,300,130,235,54,1.4f,proj:ProjKind.Bullet),
+            CardData.Spawn("pirate_archer","Pirate Archer","PA",4,Terrain.Water,UnitRole.Ranged,300,130,235,54,1.4f,proj:ProjKind.Arrow),
             CardData.Spawn("sea_witch","Sea Witch","SW",5,Terrain.Water,UnitRole.Ranged,420,92,190,50,1.45f,proj:ProjKind.Orb,splash:55),
             CardData.Spawn("parrot_bomb","Parrot Bomber","PB",2,Terrain.Air,UnitRole.Air,160,145,48,98,1.1f,splash:65),
             CardData.Spawn("bomber_parrots","Bomber Parrots","BMB",4,Terrain.Air,UnitRole.Air,300,175,58,106,1.8f,count:3,splash:65,visualScale:0.85f,kingGunboatsOnly:true),

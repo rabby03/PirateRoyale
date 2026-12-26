@@ -1069,6 +1069,11 @@ namespace PirateRoyale.View
                         FindFirstObjectByType<WaterSurfaceController>();
                 }
             }
+            else if (entity.CardId == "pirate_archer")
+            {
+                // Shots spawn at the crossbow muzzle node (FX there too).
+                FindMuzzle();
+            }
             else if (entity.TerrainType == Terrain.Water &&
                      _water == null)
             {
@@ -1415,8 +1420,13 @@ namespace PirateRoyale.View
             // UNIT ROTATION
             // ------------------------------------------------
 
-            if (_isShipLike && _hasDesiredYaw)
+            if (_hasDesiredYaw &&
+                (_isShipLike ||
+                 (entity.CardId == "pirate_archer" && _velSmooth.magnitude < 0.08f)))
             {
+                // Ships always track their aim; the raft archer turns to face
+                // her target whenever she is (near-)stationary, and follows
+                // travel direction while gliding between firing positions.
                 float currentYaw =
                     transform.eulerAngles.y;
 

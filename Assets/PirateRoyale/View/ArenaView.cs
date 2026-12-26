@@ -921,6 +921,17 @@ namespace PirateRoyale.View
 
                     go.transform.rotation = Quaternion.identity;
                 }
+                else if (p.Kind == ProjKind.Arrow)
+                {
+                    // Arrow/bolt: elongated dart oriented along its flight
+                    // (HTML target delta -> Unity yaw), steel-shaft tint.
+                    pos.y = 0.42f;
+                    go.transform.localScale = new Vector3(0.45f, 0.45f, 3.4f);
+                    float dxU = (p.Tx - p.X) / 100f;
+                    float dzU = -(p.Tz - p.Z) / 100f;
+                    float yaw = Mathf.Atan2(dxU, dzU) * Mathf.Rad2Deg;
+                    go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                }
                 else
                 {
                     pos.y = p.Kind == ProjKind.Bullet ? 0.28f : 0.38f;
@@ -1472,6 +1483,7 @@ namespace PirateRoyale.View
                 "keg" => new Color(0.98f, 0.72f, 0.24f),
                 "anchor" => new Color(0.58f, 0.64f, 0.72f),
                 "kraken" => new Color(0.75f, 0.52f, 0.99f),
+                "arrow" => new Color(0.82f, 0.84f, 0.88f),
                 _ => new Color(0.99f, 0.88f, 0.28f)
             };
 

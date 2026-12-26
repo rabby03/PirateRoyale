@@ -23,7 +23,7 @@ MonoBehaviour:
   range: 235
   speed: 54
   atkCd: 1.4
-  proj: 1
+  proj: 4
   splash: 0
   slow: 0
   burn: 0

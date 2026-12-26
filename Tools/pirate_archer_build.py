@@ -11,8 +11,8 @@ import bpy, os
 OUT_FBX = "/home/rabby/PirateRoyale/Assets/Models/PirateArcher.fbx"
 TEX_DIR = "/home/rabby/PirateRoyale/Assets/Models/Textures"
 
-# --- remove bolt animation (object track + action) ---
-bolt = bpy.data.objects.get('Bolt')
+# --- remove arrow animation (object track + action); bolt renamed Arrow ---
+bolt = bpy.data.objects.get('Arrow') or bpy.data.objects.get('Bolt')
 if bolt and bolt.animation_data:
     bolt.animation_data_clear()
 for name in ('Pirate_Attack_Bolt',):
@@ -28,8 +28,8 @@ if raft:
     raft.select_set(True)
     bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
     raft.select_set(False)
-    raft.name = 'Raft'
-for name in ('Raft_2', 'GLTF_SceneRootNode', 'root', 'Sketchfab_model'):
+    raft.name = 'RaftMesh'
+for name in ('Raft_2', 'GLTF_SceneRootNode', 'root', 'Sketchfab_model', 'Raft'):
     o = bpy.data.objects.get(name)
     if o:
         bpy.data.objects.remove(o, do_unlink=True)

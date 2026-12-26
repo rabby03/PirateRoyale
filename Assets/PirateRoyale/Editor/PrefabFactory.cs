@@ -321,9 +321,10 @@ namespace PirateRoyale.EditorTools
             else if (def.Id == "pirate_archer" && TryAddPirateArcherModel(root))
             {
                 // Skeletal pirate-archer FBX (Assets/Models/PirateArcher.fbx):
-                // authored Idle/Run/Attack clips, crossbow + raft ride along.
-                // Animator is driven by UnitView (Idle<->Run via the Moving
-                // bool, Attack on fire edge); buoyancy owns Y.
+                // authored Idle/Attack clips (no walk cycle — she idles on
+                // the raft and turns to face her target), crossbow + raft
+                // ride along. Animator driven by UnitView (Attack on fire
+                // edge); buoyancy owns Y.
             }
             else if (def.Terrain == Terrain.Air)
             {
@@ -798,8 +799,17 @@ namespace PirateRoyale.EditorTools
             // Reparent them under their bones, preserving world transforms
             // at bind pose, so they follow the animation.
             ReparentArcherProp(inst, "Crossbow", "hand.R");
-            ReparentArcherProp(inst, "Bolt", "hand.R");
+            ReparentArcherProp(inst, "Arrow", "hand.R");
+            ReparentArcherProp(inst, "Muzzle", "hand.R");
             ReparentArcherProp(inst, "Quiver", "chest");
+            // The Muzzle node is a spawn marker, not a visible prop: hide its
+            // mesh (UnitView.FindMuzzle still parents the FX marker under it).
+            foreach (var t in inst.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name != "Muzzle") continue;
+                foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+                    r.enabled = false;
+            }
             ApplyPirateArcherTextures(inst);
             foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 smr.updateWhenOffscreen = true;
@@ -911,64 +921,43 @@ namespace PirateRoyale.EditorTools
             if (existing != null && existing.layers.Length > 0 &&
                 existing.layers[0].stateMachine.states.Length > 0)
             {
-                // Reuse only if the Idle motion resolves (same stale-clip
-                // guard as the Bomber Parrots / Shark Dragon controllers).
-                bool idleOk = false;
+                // Reuse only if the Idle motion resolves AND the controller
+                // matches the raft-turret scheme (no Run locomotion: she
+                // idles on the raft, glides, turns to target, fires).
+                bool idleOk = false, hasRun = false;
                 foreach (var st in existing.layers[0].stateMachine.states)
+                {
                     if (st.state.name == "Idle" && st.state.motion != null) idleOk = true;
-                if (idleOk) return existing;
+                    if (st.state.name == "Run") hasRun = true;
+                }
+                if (idleOk && !hasRun) return existing;
             }
             if (existing != null) AssetDatabase.DeleteAsset(path);
             var idleClip = FindPirateArcherClip("Idle");
-            var runClip = FindPirateArcherClip("Run");
             var atkClip = FindPirateArcherClip("Attack");
             if (idleClip == null) return null;
             idleClip.wrapMode = WrapMode.Loop;
             EditorUtility.SetDirty(idleClip);
-            if (runClip != null)
-            {
-                runClip.wrapMode = WrapMode.Loop;
-                EditorUtility.SetDirty(runClip);
-            }
             if (atkClip != null)
             {
                 atkClip.wrapMode = WrapMode.Default;
                 EditorUtility.SetDirty(atkClip);
             }
             var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
-            ctrl.AddParameter("Moving", AnimatorControllerParameterType.Bool);
             ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
             var sm = ctrl.layers[0].stateMachine;
             var idleState = sm.AddState("Idle");
             idleState.motion = idleClip;
             sm.defaultState = idleState;
-            AnimatorState runState = null;
-            if (runClip != null)
-            {
-                runState = sm.AddState("Run");
-                runState.motion = runClip;
-                var toRun = idleState.AddTransition(runState);
-                toRun.AddCondition(AnimatorConditionMode.If, 0f, "Moving");
-                toRun.hasExitTime = false;
-                toRun.duration = 0.08f;
-                var toIdle = runState.AddTransition(idleState);
-                toIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "Moving");
-                toIdle.hasExitTime = false;
-                toIdle.duration = 0.08f;
-            }
             if (atkClip != null)
             {
                 var atkState = sm.AddState("Attack");
                 atkState.motion = atkClip;
                 atkState.speed = 2.2f; // 3 s authored aim/fire -> ~1.36 s (= attack cd)
-                foreach (var from in runState != null
-                    ? new[] { idleState, runState } : new[] { idleState })
-                {
-                    var toAtk = from.AddTransition(atkState);
-                    toAtk.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
-                    toAtk.hasExitTime = false;
-                    toAtk.duration = 0.05f;
-                }
+                var toAtk = idleState.AddTransition(atkState);
+                toAtk.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                toAtk.hasExitTime = false;
+                toAtk.duration = 0.05f;
                 var toIdle2 = atkState.AddTransition(idleState);
                 toIdle2.hasExitTime = true;
                 toIdle2.exitTime = 0.92f;
@@ -980,7 +969,7 @@ namespace PirateRoyale.EditorTools
         }
 
         /// <summary>Menu PirateRoyale/Build Pirate Archer Card — imports the
-        /// PirateArcher FBX (Idle/Run clips loop), builds the pirate_archer
+        /// PirateArcher FBX (Idle clip loops), builds the pirate_archer
         /// prefab from the skeletal model (see TryAddPirateArcherModel),
         /// writes the CardDefinition asset and registers it in the
         /// UnitPrefabLibrary together with the prefab. Idempotent.</summary>

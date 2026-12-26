@@ -792,6 +792,14 @@ namespace PirateRoyale.EditorTools
             inst.transform.localPosition = new Vector3(-c.x * s, -minY * s - 0.06f, -c.z * s);
             foreach (var col in inst.GetComponentsInChildren<Collider>(true))
                 Object.DestroyImmediate(col);
+            // Unity's FBX importer flattens Blender bone-parented meshes to
+            // the model root (Crossbow/Bolt/Quiver were static children of
+            // BodyPart_PirateArcher — "bow not moving, arrow not seen").
+            // Reparent them under their bones, preserving world transforms
+            // at bind pose, so they follow the animation.
+            ReparentArcherProp(inst, "Crossbow", "hand.R");
+            ReparentArcherProp(inst, "Bolt", "hand.R");
+            ReparentArcherProp(inst, "Quiver", "chest");
             ApplyPirateArcherTextures(inst);
             foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 smr.updateWhenOffscreen = true;
@@ -811,6 +819,24 @@ namespace PirateRoyale.EditorTools
             }
             Debug.Log($"[PirateRoyale] PirateArcher fitted: rawH={h:F2} scale={s:F4} centre={c} minY={minY:F2}");
             return true;
+        }
+
+        // Move a prop node under its bone transform, preserving its world
+        // transform at bind pose so it tracks the animated bone exactly.
+        private static void ReparentArcherProp(GameObject inst, string propName, string boneName)
+        {
+            Transform prop = null, bone = null;
+            foreach (var t in inst.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == propName && prop == null) prop = t;
+                if (t.name == boneName && bone == null) bone = t;
+            }
+            if (prop == null || bone == null || prop == bone)
+            {
+                Debug.LogWarning($"[PirateRoyale] Archer prop reparent skipped: prop={propName} bone={boneName} found={prop != null}/{bone != null}");
+                return;
+            }
+            prop.SetParent(bone, true);
         }
 
         // Single-atlas stylized materials: one character texture for

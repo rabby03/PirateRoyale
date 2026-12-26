@@ -36,6 +36,15 @@ for name in ('Raft_2', 'GLTF_SceneRootNode', 'root', 'Sketchfab_model'):
         print("REMOVED EMPTY", name)
 
 arm = bpy.data.objects['Pirate_Archer_Rig']
+
+# NOTE on bone-parented props (Crossbow/Bolt -> hand.R, Quiver -> chest):
+# Unity's FBX importer flattens bone-parented meshes to the model root, so
+# they would be static while the body animates ("bow not moving, arrow not
+# seen"). Skinning them 100% in Blender twists them at aim poses (the
+# bone-parent inverse rotation double-counts), so instead the Unity
+# builder (PrefabFactory.TryAddPirateArcherModel) reparents the prop nodes
+# under their bone transforms with world positions preserved. Keep the
+# bone parenting as authored here.
 print("ACTIONS LEFT", [a.name for a in bpy.data.actions])
 print("OBJECTS", [(o.type, o.name) for o in bpy.data.objects])
 

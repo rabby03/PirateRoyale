@@ -66,8 +66,21 @@ namespace PirateRoyale.PlayTests
             // While advancing she must be in Run with moving legs.
             var foot = FindDeep(view.transform, "foot.L");
             Assert.That(foot, Is.Not.Null, "foot.L bone present in the FBX rig");
+            // Prop regression ("bow not moving, arrow not seen"): Unity's FBX
+            // importer flattens Blender bone-parented meshes to the model
+            // root. The builder reparents Crossbow/Bolt under hand.R; the
+            // crossbow's root-local offset must therefore CHANGE between the
+            // run carry and the attack aim, and the bolt must render.
+            var crossbowEarly = FindDeep(view.transform, "Crossbow");
+            var boltEarly = FindDeep(view.transform, "Bolt");
+            Assert.That(crossbowEarly, Is.Not.Null, "Crossbow node present");
+            Assert.That(boltEarly, Is.Not.Null, "Bolt node present");
+            var boltRend = boltEarly.GetComponentInChildren<Renderer>(true);
+            Assert.That(boltRend, Is.Not.Null, "Bolt has a renderer");
+            Assert.That(boltRend.enabled, Is.True, "Bolt renderer enabled (arrow visible)");
             Vector3 footA = foot.position;
             Vector3 rootA = view.transform.position;
+            Vector3 crossbowLocalRun = view.transform.InverseTransformPoint(crossbowEarly.position);
             float maxFootExcursion = 0f;
             bool sawRun = false;
             var runHash = Animator.StringToHash("Run");
@@ -107,13 +120,28 @@ namespace PirateRoyale.PlayTests
             prey.Dmg = 0f; // harmless: bolt flight + cooldown need sim-time to elapse
             float preyHp = prey.Hp;
             bool sawAttack = false;
+            float maxCrossbowLocalShift = 0f;
             var atkHash = Animator.StringToHash("Attack");
             for (int i = 0; i < 900 && !sawAttack; i++)
             {
                 yield return null;
-                if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == atkHash) sawAttack = true;
+                if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == atkHash)
+                {
+                    sawAttack = true;
+                    maxCrossbowLocalShift = Vector3.Distance(
+                        view.transform.InverseTransformPoint(crossbowEarly.position), crossbowLocalRun);
+                }
             }
             Assert.That(sawAttack, Is.True, "Attack (aim/fire) state plays when the archer shoots");
+            // Keep sampling through the aim peak (state entry is the raise start).
+            for (int i = 0; i < 180; i++)
+            {
+                yield return null;
+                maxCrossbowLocalShift = Mathf.Max(maxCrossbowLocalShift, Vector3.Distance(
+                    view.transform.InverseTransformPoint(crossbowEarly.position), crossbowLocalRun));
+            }
+            Assert.That(maxCrossbowLocalShift, Is.GreaterThan(0.03f),
+                $"crossbow follows the hand into the aim pose (local shift {maxCrossbowLocalShift:F3} m)");
             // Batchmode render frames outrun FixedUpdate sim ticks, so wait
             // on sim progress (cooldown + projectile flight), not frame count.
             for (int i = 0; i < 6000 && prey.Hp >= preyHp; i++)

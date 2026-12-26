@@ -206,6 +206,7 @@ namespace PirateRoyale.Core
             CardData.Spell("tidal_wave","Tidal Wave","TW",3,155,130,kb:65,slow:0.45f),
             CardData.Spell("powder_barrel","Powder Keg","PK",2,225,95,burn:2.5f),
             CardData.Spell("iron_anchor","Iron Anchor","IA",3,265,90,stun:1.4f),
+            CardData.Spell("barrel","Barrel","BR",4,360,110,kb:25f),
             CardData.Spell("sea_kraken","Sea Kraken","SK2",6,360,155,stun:1.7f,pull:45,tentacles:5),
         };
 
@@ -233,7 +234,7 @@ namespace PirateRoyale.Core
         {
             ("balanced", "Balanced", DefaultDeck),
             ("rush", "Rush", new[] { "skelly_crew", "bomber_parrots", "gull_gliders", "surf_goblin", "barrel_float", "powder_barge", "bat_corsairs", "tidal_wave" }),
-            ("siege", "Siege", new[] { "reef_giant", "armored_galleon", "pirate_mortar", "cannon_post", "pirate_archer", "wooden_dock", "iron_anchor", "musketeer" }),
+            ("siege", "Siege", new[] { "reef_giant", "armored_galleon", "pirate_mortar", "cannon_post", "pirate_archer", "wooden_dock", "barrel", "musketeer" }),
             ("kraken", "Kraken", new[] { "sea_kraken", "sea_witch", "triton_merc", "tidal_wave", "iron_anchor", "powder_barrel", "turtle_shield", "shark_dragon" }),
         };
 

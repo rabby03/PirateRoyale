@@ -1111,6 +1111,37 @@ namespace PirateRoyale.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        /// <summary>Menu PirateRoyale/Build Barrel Card — writes the Barrel
+        /// spell CardDefinition asset (no prefab: the King's own side
+        /// cannons fire; spells have no UnitPrefabLibrary entry).</summary>
+        [MenuItem("PirateRoyale/Build Barrel Card")]
+        public static void BuildBarrelCard()
+        {
+            var def = CardDatabase.Get("barrel");
+            string cardPath = "Assets/PirateRoyale/Data/Cards/barrel.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed;
+            asset.atkCd = def.AtkCd; asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow;
+            asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
+            asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
+            asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
+            asset.mine = def.Mine;
+            asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
+            asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.45f, 0.3f, 0.15f);
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Barrel card built: card asset={cardPath}.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         /// <summary>Menu PirateRoyale/Build Pirate Archer Card — imports the
         /// PirateArcher FBX (Idle clip loops), builds the pirate_archer
         /// prefab from the skeletal model (see TryAddPirateArcherModel),

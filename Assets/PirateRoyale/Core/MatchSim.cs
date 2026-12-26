@@ -408,6 +408,42 @@ namespace PirateRoyale.Core
                     });
                 }
             }
+            else if (def.Id == "barrel")
+            {
+                // Barrel spell: ONLY the casting side's King fires — two
+                // shells from its side cannons (offset perpendicular to the
+                // aim line) converge on the tapped aim point, splitting the
+                // total damage. Gunboats/towers do not participate.
+                Entity king = null;
+                foreach (var e in Entities)
+                    if (e.IsShip && e.Role == UnitRole.King && e.Side == side && e.Hp > 0f) { king = e; break; }
+                if (king == null)
+                {
+                    Projectiles.Add(new Projectile
+                    {
+                        Side = side, SpellKind = SpellProjKind.Unit, Kind = ProjKind.Cannon,
+                        X = x, Z = z, Tx = x, Tz = z, Y = 210f, Spd = Bal.ProjectileSpeed * 1.35f,
+                        Dmg = dmg, Radius = def.Radius, ColorKey = "cannon"
+                    });
+                }
+                else
+                {
+                    float dx = x - king.X, dz = z - king.Z;
+                    float len = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (len < 0.001f) { dx = 0f; dz = side == Side.Player ? -1f : 1f; len = 1f; }
+                    float px = -dz / len, pz = dx / len; // perpendicular (side-cannon offsets)
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        Projectiles.Add(new Projectile
+                        {
+                            Side = side, SpellKind = SpellProjKind.Unit, Kind = ProjKind.Cannon,
+                            X = king.X + px * 34f * s, Z = king.Z + pz * 34f * s,
+                            Tx = x, Tz = z, Y = 210f, Spd = Bal.ProjectileSpeed * 1.35f,
+                            Dmg = (float)Math.Round(dmg / 2f), Radius = def.Radius, ColorKey = "cannon"
+                        });
+                    }
+                }
+            }
             else
             {
                 bool anchor = def.Id == "iron_anchor";

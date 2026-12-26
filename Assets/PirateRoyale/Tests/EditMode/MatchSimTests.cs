@@ -788,9 +788,9 @@ namespace PirateRoyale.Tests
 
         [Test] public void Codex_CountComputed()
         {
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(31));
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(32));
             Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(91));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(92));
         }
 
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()
@@ -953,6 +953,45 @@ namespace PirateRoyale.Tests
             }
             Assert.That(sawExplosion, Is.True, "a destroyed mine still detonates");
             Assert.That(prey.Hp, Is.LessThan(preyHp), "sympathetic detonation damages the shooter");
+        }
+
+        [Test] public void BarrelSpell_OnlyKingSideCannonsFireAtAimPoint()
+        {
+            var def = CardDatabase.Get("barrel");
+            Assert.That(def.Terrain, Is.EqualTo(Terrain.Spell));
+            Assert.That(def.Role, Is.EqualTo(UnitRole.Spell));
+
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            // Enemy cluster at the aim point (HTML -z ahead of the player king).
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -200f, -1, out _), Is.True);
+            sim.EnemyElixir = 0f; sim.EnemyAiCd = 999f; // freeze AI after setup deploy
+            var prey = Find(sim, "trained_shark", Side.Enemy);
+            prey.Dmg = 0f;
+            var king = sim.Entities.First(e => e.IsShip && e.Role == UnitRole.King && e.Side == Side.Player);
+            float aimX = prey.X, aimZ = prey.Z;
+            float preyHp = prey.Hp;
+
+            sim.PlayerElixir = 10f;
+            Assert.That(sim.TryDeploy(Side.Player, "barrel", aimX, aimZ, -1, out _), Is.True);
+
+            // Exactly two shells, both player-side, spawned at the KING's
+            // side cannons (offset perpendicular to the aim line) — the
+            // gunboats do not participate.
+            var shells = sim.Projectiles.Where(p => p.Kind == ProjKind.Cannon && p.Side == Side.Player).ToList();
+            Assert.That(shells.Count, Is.EqualTo(2), "king fires two side-cannon shells");
+            foreach (var p in shells)
+            {
+                Assert.That(Math.Abs(p.Tx - aimX) < 0.01f && Math.Abs(p.Tz - aimZ) < 0.01f, Is.True,
+                    "shells target the tapped aim point");
+                float ox = p.X - king.X, oz = p.Z - king.Z;
+                float along = (ox * (aimX - king.X) + oz * (aimZ - king.Z));
+                Assert.That(Math.Abs(along) < 2000f, Is.True, "shells originate at the king, not falling from sky");
+                Assert.That(Math.Sqrt(ox * ox + oz * oz), Is.InRange(20f, 60f),
+                    "shells start at the king's side cannons");
+            }
+
+            for (int i = 0; i < 900 && prey.Hp >= preyHp; i++) sim.Tick();
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "barrel shells damage the aim-point cluster");
         }
     }
 }

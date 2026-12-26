@@ -617,6 +617,11 @@ namespace PirateRoyale.View
                             WaterSplash(ev.X, ev.Z, 0.9f, 1.8f);
                         else if (ev.CardId == "iron_anchor" || ev.CardId == "powder_barrel")
                             WaterSplash(ev.X, ev.Z, 0.5f, 1.5f);
+
+                        // Barrel spell: the casting side's King turns its side
+                        // cannons onto the aim point and fires from the barrels.
+                        if (ev.CardId == "barrel")
+                            RotateKingToward(ev.Side, ev.X, ev.Z, fireFx: true);
                         break;
 
                     case SimEventType.Shot:
@@ -1093,6 +1098,27 @@ namespace PirateRoyale.View
             Arena.ShowLockedAreaBlink(rects);
         }
 
+        /// <summary>Turn the given side's King ship toward an HTML aim point.
+        /// fireFx adds the muzzle puff at the King's barrel on cast.</summary>
+        private void RotateKingToward(Side side, float hx, float hz, bool fireFx = false)
+        {
+            if (Sim == null) return;
+            Entity king = null;
+            foreach (var e in Sim.Entities)
+                if (e.IsShip && e.Role == UnitRole.King && e.Side == side && e.Hp > 0f) { king = e; break; }
+            if (king == null) return;
+            if (!_views.TryGetValue(king.Id, out var kingView) || kingView == null) return;
+            var aim = ArenaView.ToUnity(hx, hz);
+            kingView.FaceToward(aim);
+            if (fireFx)
+            {
+                Vector3 mp = kingView.TryGetMuzzleWorld(out var mwp)
+                    ? mwp
+                    : ArenaView.ToUnity(king.X, king.Z) + Vector3.up * 0.45f;
+                Arena?.SpawnMuzzlePuff(mp);
+            }
+        }
+
         public bool TryDeploySelected(float x, float z)
         {
             if (Sim == null || SelectedSlot < 0)
@@ -1203,6 +1229,11 @@ namespace PirateRoyale.View
                         radius,
                         valid
                     );
+
+                    // Barrel aim preview: the King's side cannons track the
+                    // pointer aim point while the card is being aimed.
+                    if (def.Id == "barrel")
+                        RotateKingToward(Side.Player, x, z);
                 }
             }
             else

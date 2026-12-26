@@ -788,9 +788,9 @@ namespace PirateRoyale.Tests
 
         [Test] public void Codex_CountComputed()
         {
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(29));
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(30));
             Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(89));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(90));
         }
 
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()
@@ -860,6 +860,36 @@ namespace PirateRoyale.Tests
             float preyHp = prey.Hp;
             for (int i = 0; i < 600 && prey.Hp >= preyHp; i++) sim.Tick();
             Assert.That(prey.Hp, Is.LessThan(preyHp), "shark dragon bites the prey in melee range");
+        }
+
+        [Test] public void PirateArcher_IsWaterRangedThatShootsAtRange()
+        {
+            var def = CardDatabase.Get("pirate_archer");
+            Assert.That(def.Terrain, Is.EqualTo(Terrain.Water));
+            Assert.That(def.Role, Is.EqualTo(UnitRole.Ranged));
+            Assert.That(def.Proj, Is.EqualTo(ProjKind.Bullet));
+            Assert.That(def.Range, Is.GreaterThan(200f), "archer is a long-range unit");
+
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -160f, -1, out _), Is.True);
+            var prey = Find(sim, "trained_shark", Side.Enemy);
+            sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy).Dmg = 0f;
+            Assert.That(sim.TryDeploy(Side.Player, "pirate_archer", 0f, 200f, -1, out _), Is.True);
+            var archer = Find(sim, "pirate_archer", Side.Player);
+            Assert.That(archer, Is.Not.Null);
+            Assert.That(archer.TerrainType, Is.EqualTo(Terrain.Water));
+
+            // Runs toward the enemy until inside bolt range, then shoots.
+            float z0 = archer.Z;
+            StepSec(sim, 0.5f);
+            Assert.That(archer.Z, Is.LessThan(z0 - 5f), "archer advances toward its target");
+            float preyHp = prey.Hp;
+            for (int i = 0; i < 900 && prey.Hp >= preyHp; i++) sim.Tick();
+            Assert.That(prey.Hp, Is.LessThan(preyHp), "archer damages the prey with bolts");
+            float dx = archer.X - prey.X, dz = archer.Z - prey.Z;
+            float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+            Assert.That(dist, Is.GreaterThan(65f),
+                "archer shoots from range, not melee (prey kept closing while bolts flew)");
         }
     }
 }

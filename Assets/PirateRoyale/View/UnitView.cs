@@ -81,6 +81,11 @@ namespace PirateRoyale.View
         // Water skeletal units (Shark Dragon): the locomotion loop is named
         // "Swim" instead of "Fly"; Bind prefers it when the controller has it.
         private static readonly int SwimStateHash = Animator.StringToHash("Swim");
+        // Humanoid skeletal units (Pirate Archer): locomotion switches between
+        // "Idle" and "Run" via a Bool "Moving" parameter fed from planar speed.
+        private static readonly int IdleStateHash = Animator.StringToHash("Idle");
+        private static readonly int MovingParamHash = Animator.StringToHash("Moving");
+        private bool _hasMovingParam;
 
         private bool _isShipLike;
         private float _desiredYaw;
@@ -674,6 +679,14 @@ namespace PirateRoyale.View
             // active); _label's font is preferred there when available.
 
             _animator = GetComponentInChildren<Animator>(true);
+            _hasMovingParam = false;
+            if (_animator != null && _animator.runtimeAnimatorController != null)
+            {
+                foreach (var p in _animator.parameters)
+                    if (p.nameHash == MovingParamHash &&
+                        p.type == AnimatorControllerParameterType.Bool)
+                        _hasMovingParam = true;
+            }
 
             // No team ring disc under troops (ship rings are kept).
             if (!_isShipLike)
@@ -972,6 +985,8 @@ namespace PirateRoyale.View
             {
                 if (_animator.HasState(0, SwimStateHash))
                     _animator.Play(SwimStateHash, 0, 0f);
+                else if (_animator.HasState(0, IdleStateHash))
+                    _animator.Play(IdleStateHash, 0, 0f);
                 else if (_animator.HasState(0, FlyStateHash))
                     _animator.Play(FlyStateHash, 0, 0f);
             }
@@ -1244,6 +1259,12 @@ namespace PirateRoyale.View
             {
                 _velSmooth = Vector3.zero;
             }
+
+            // Humanoid locomotion (Pirate Archer): Run while actually moving,
+            // Idle when stationary/attacking. Units without the Bool parameter
+            // (Bomber Parrots, Shark Dragon) are unaffected.
+            if (_animator != null && _hasMovingParam)
+                _animator.SetBool(MovingParamHash, _velSmooth.magnitude > 0.15f);
 
             _plungeCooldown -= frameDt;
 

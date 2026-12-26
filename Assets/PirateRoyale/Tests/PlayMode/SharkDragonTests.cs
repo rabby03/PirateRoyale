@@ -64,12 +64,26 @@ namespace PirateRoyale.PlayTests
             Assert.That(tail, Is.Not.Null, "tail_04 bone present in the FBX rig");
             Vector3 tailA = tail.position;
             Vector3 rootA = view.transform.position;
+            // Wing regression guard: the first export's fold rotations stacked
+            // down the wing chain and wrapped wingtips across/under the body
+            // (tips beside the head, local z > 0). Folded tips point backward
+            // (local z < -0.3) for the whole swim loop.
+            var tipL = FindDeep(view.transform, "wing_finger_02.L");
+            var tipR = FindDeep(view.transform, "wing_finger_02.R");
+            Assert.That(tipL, Is.Not.Null, "left wingtip bone present");
+            Assert.That(tipR, Is.Not.Null, "right wingtip bone present");
+            float maxTipLocalZ = float.NegativeInfinity;
             float maxTailExcursion = 0f;
             for (int i = 0; i < 90; i++)
             {
                 yield return null;
                 maxTailExcursion = Mathf.Max(maxTailExcursion, Vector3.Distance(tail.position, tailA));
+                maxTipLocalZ = Mathf.Max(maxTipLocalZ,
+                    view.transform.InverseTransformPoint(tipL.position).z,
+                    view.transform.InverseTransformPoint(tipR.position).z);
             }
+            Assert.That(maxTipLocalZ, Is.LessThan(-0.25f),
+                $"wingtips stay folded behind the body (max tip local z {maxTipLocalZ:F2})");
             Assert.That(maxTailExcursion, Is.GreaterThan(0.01f),
                 $"tail animates while swimming (excursion {maxTailExcursion:F3} m)");
 

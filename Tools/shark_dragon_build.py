@@ -162,16 +162,20 @@ for f in range(1, 50, 2):
         set_bone(b, yaw=yaw, pitch=pit)
     # roll/twist on hips via yaw-axis bones is covered; jaw breathing (parted)
     set_bone('jaw', open=0.16 + 0.07*math.sin(TWO_PI*t*2))
-    # wings folded + gentle paddle sway
+    # wings folded back along the body + gentle paddle sway.
+    # NOTE: rotations stack down the bone chain, so per-bone amounts are
+    # deliberately small (cumulative tip sweep ~0.9 rad max, flap ~level).
+    # The first export used ~0.85/0.65/0.45/0.35 sweeps which wrapped the
+    # wingtips across the body — broken; verified by FBX bone positions.
     ph = TWO_PI*(t-0.20)
     for side, sgn in (('L',1),('R',1)):
-        set_bone(f'wing_upperarm.{side}', flap=-0.35+0.08*math.sin(ph), sweep=0.85+0.08*math.sin(ph+0.5))
-        set_bone(f'wing_forearm.{side}',  flap=-0.20+0.06*math.sin(ph+0.6), sweep=0.65)
-        set_bone(f'wing_hand.{side}',     flap=-0.15+0.05*math.sin(ph+1.0), sweep=0.45)
-        set_bone(f'wing_finger_01.{side}',sweep=0.35)
-        set_bone(f'wing_finger_02.{side}',sweep=0.35, flap=-0.10)
-        set_bone(f'wing_membrane_inner.{side}', sweep=0.45)
-        set_bone(f'wing_membrane_outer.{side}', sweep=0.45)
+        set_bone(f'wing_upperarm.{side}', flap=-0.06+0.05*math.sin(ph), sweep=0.42+0.05*math.sin(ph+0.5))
+        set_bone(f'wing_forearm.{side}',  flap=-0.05+0.04*math.sin(ph+0.6), sweep=0.28)
+        set_bone(f'wing_hand.{side}',     flap=-0.04+0.03*math.sin(ph+1.0), sweep=0.18)
+        set_bone(f'wing_finger_01.{side}',sweep=0.10)
+        set_bone(f'wing_finger_02.{side}',sweep=0.10, flap=-0.02)
+        set_bone(f'wing_membrane_inner.{side}', sweep=0.18)
+        set_bone(f'wing_membrane_outer.{side}', sweep=0.18)
     # legs paddling: front pair phase 0, hind pair opposite; L/R alternate
     for side, off in (('L',0.0),('R',math.pi)):
         pf = TWO_PI*t + off
@@ -203,7 +207,7 @@ def track(f, pts):
 JAW   = [(1,0.16),(7,0.55),(13,0.85),(16,0.10),(20,0.35),(28,0.18),(37,0.16)]
 HPIT  = [(1,0.0),(7,-0.18),(13,0.38),(17,0.22),(24,-0.06),(37,0.0)]
 SPIT  = [(1,0.0),(7,-0.10),(13,0.16),(20,0.04),(37,0.0)]
-FLAP  = [(1,-0.35),(7,-0.15),(13,0.55),(20,0.15),(30,-0.28),(37,-0.35)]
+FLAP  = [(1,-0.06),(7,0.04),(13,0.22),(20,0.06),(30,-0.03),(37,-0.06)]
 TAILP = [(1,0.0),(7,-0.25),(13,0.55),(18,-0.30),(26,0.10),(37,0.0)]
 for f in range(1, 38):
     clear_pose()
@@ -221,15 +225,15 @@ for f in range(1, 38):
     for i,b in enumerate(['tail_01','tail_02','tail_03','tail_04','tail_05','tail_06','tailfin_upper','tailfin_lower']):
         k = (i+1)/8.0
         set_bone(b, yaw=tp*(0.4+0.6*k))
-    flare = max(0.0, min(1.0, (fl+0.35)/0.9))
+    flare = max(0.0, min(1.0, (fl+0.06)/0.28))
     for side in ('L','R'):
-        set_bone(f'wing_upperarm.{side}', flap=fl, sweep=0.85-0.70*flare)
-        set_bone(f'wing_forearm.{side}',  flap=fl*0.6-0.05, sweep=0.65-0.50*flare)
-        set_bone(f'wing_hand.{side}',     flap=fl*0.5, sweep=0.45-0.35*flare)
-        set_bone(f'wing_finger_01.{side}', sweep=0.12)
-        set_bone(f'wing_finger_02.{side}', sweep=0.12, flap=fl*0.3)
-        set_bone(f'wing_membrane_inner.{side}', sweep=0.15)
-        set_bone(f'wing_membrane_outer.{side}', sweep=0.15)
+        set_bone(f'wing_upperarm.{side}', flap=fl, sweep=0.42-0.38*flare)
+        set_bone(f'wing_forearm.{side}',  flap=fl*0.55, sweep=0.28-0.22*flare)
+        set_bone(f'wing_hand.{side}',     flap=fl*0.4, sweep=0.18-0.14*flare)
+        set_bone(f'wing_finger_01.{side}', sweep=0.10-0.06*flare)
+        set_bone(f'wing_finger_02.{side}', sweep=0.10-0.06*flare, flap=fl*0.3)
+        set_bone(f'wing_membrane_inner.{side}', sweep=0.18-0.14*flare)
+        set_bone(f'wing_membrane_outer.{side}', sweep=0.18-0.14*flare)
         set_bone(f'front_upper.{side}', swing=0.3*math.sin(TWO_PI*t))
         set_bone(f'hind_thigh.{side}',  swing=0.3*math.sin(TWO_PI*t+math.pi))
     key_all(f, ALL_ANIM_BONES)

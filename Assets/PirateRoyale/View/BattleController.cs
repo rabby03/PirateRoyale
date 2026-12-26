@@ -694,11 +694,9 @@ namespace PirateRoyale.View
                                 : ArenaView.ToUnity(ev.X, ev.Z) +
                                   Vector3.up * 0.45f;
 
-                            Arena?.SpawnTracerWorld(
-                                from,
-                                to,
-                                new Color(0.99f, 0.72f, 0.25f)
-                            );
+                            // Visible iron cannonball (the old hair-thin
+                            // tracer dart was nearly invisible at distance).
+                            Arena?.SpawnCannonball(from, to);
 
                             Audio?.Cannon();
                         }

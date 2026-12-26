@@ -810,6 +810,7 @@ namespace PirateRoyale.View
             UpdateTracers(dt);
             UpdatePuffs(dt);
             UpdateFallingBombs(dt);
+            UpdateCannonballs(dt);
             UpdateSplashes(dt);
             UpdateLockedBlink(dt);
         }
@@ -865,7 +866,7 @@ namespace PirateRoyale.View
         {
             get
             {
-                int n = _tracers.Count + _puffs.Count + _droplets.Count + _crowns.Count + _fallingBombs.Count;
+                int n = _tracers.Count + _puffs.Count + _droplets.Count + _crowns.Count + _fallingBombs.Count + _cannonballs.Count;
 
                 foreach (var g in _projPool)
                 {
@@ -934,12 +935,13 @@ namespace PirateRoyale.View
                 }
                 else
                 {
-                    pos.y = p.Kind == ProjKind.Bullet ? 0.28f : 0.38f;
+                    pos.y = p.Kind == ProjKind.Bullet ? 0.28f
+                          : p.Kind == ProjKind.Cannon ? 0.45f : 0.38f;
 
                     go.transform.localScale = Vector3.one *
                         (p.Kind == ProjKind.Bullet
                             ? 0.9f
-                            : p.Kind == ProjKind.Orb ? 1.4f : 2.0f);
+                            : p.Kind == ProjKind.Orb ? 1.4f : 3.4f); // cannon: ~0.41 m ball, readable at range
 
                     go.transform.rotation = Quaternion.identity;
                 }
@@ -1039,7 +1041,7 @@ namespace PirateRoyale.View
 
             go.transform.position = from;
             go.transform.LookAt(to);
-            go.transform.localScale = new Vector3(0.16f, 0.16f, 0.9f);
+            go.transform.localScale = new Vector3(0.3f, 0.3f, 0.9f);
 
             _tracers.Add(new Tracer
             {
@@ -1274,6 +1276,77 @@ namespace PirateRoyale.View
                 b.Go.transform.position = pos;
                 b.Go.transform.rotation = Quaternion.Euler(b.Spin * b.Age * 540f, b.Spin * b.Age * 180f, 0f);
                 _fallingBombs[i] = b;
+            }
+        }
+
+        // ----------------------------------------------------
+        // TOWER CANNONBALLS (king / gunboats / sideboats are hitscan in
+        // the sim, so the visible shot is a fast iron ball from muzzle
+        // to target — sized to read at battle distance, not a hair tracer)
+        // ----------------------------------------------------
+
+        private struct Cannonball
+        {
+            public GameObject Go;
+            public float Age, Dur;
+            public Vector3 From, To;
+        }
+
+        private readonly List<Cannonball> _cannonballs = new List<Cannonball>();
+
+        /// <summary>Live tower cannonballs in flight (diagnostics/tests).</summary>
+        public int ActiveCannonballCount => _cannonballs.Count;
+
+        public void SpawnCannonball(Vector3 from, Vector3 to)
+        {
+            if (_bombPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_bombPool, projectilePrefab, 12);
+
+            GameObject go = null;
+            foreach (var g in _bombPool)
+            {
+                if (!g.activeSelf) { go = g; break; }
+            }
+            if (go == null) return;
+
+            go.SetActive(true);
+            go.transform.position = from;
+            go.transform.rotation = Quaternion.identity;
+            // ~0.41 m iron ball (prefab sphere is 0.12 m at scale 1).
+            go.transform.localScale = Vector3.one * 3.4f;
+
+            var r = go.GetComponentInChildren<Renderer>();
+            if (r != null)
+                r.sharedMaterial = ProjMat("bomb_iron", new Color(0.10f, 0.10f, 0.12f));
+
+            float dist = Vector3.Distance(from, to);
+            _cannonballs.Add(new Cannonball
+            {
+                Go = go, Age = 0f,
+                Dur = Mathf.Clamp(dist * 0.12f, 0.22f, 0.55f),
+                From = from, To = to
+            });
+        }
+
+        private void UpdateCannonballs(float dt)
+        {
+            for (int i = _cannonballs.Count - 1; i >= 0; i--)
+            {
+                var b = _cannonballs[i];
+                b.Age += dt;
+                float k = b.Dur > 0f ? b.Age / b.Dur : 1f;
+
+                if (k >= 1f)
+                {
+                    b.Go.SetActive(false);
+                    _cannonballs.RemoveAt(i);
+                    continue;
+                }
+
+                var pos = Vector3.Lerp(b.From, b.To, k);
+                pos.y += Mathf.Sin(k * Mathf.PI) * 0.18f;
+                b.Go.transform.position = pos;
+                _cannonballs[i] = b;
             }
         }
 
@@ -1646,6 +1719,8 @@ namespace PirateRoyale.View
 
             foreach (var b in _fallingBombs) b.Go.SetActive(false);
             _fallingBombs.Clear();
+            foreach (var b in _cannonballs) b.Go.SetActive(false);
+            _cannonballs.Clear();
             foreach (var p in _puffs) p.Go.SetActive(false);
             _puffs.Clear();
 

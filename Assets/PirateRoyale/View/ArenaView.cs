@@ -1270,7 +1270,7 @@ namespace PirateRoyale.View
                     // sizes) plus sparkle motes shedding off the bell rim.
                     if ((Time.frameCount + idx) % 3 == 0)
                     {
-                        float big = ((Time.frameCount + idx) / 3) % 2 == 0 ? 0.24f : 0.15f;
+                        float big = ((Time.frameCount + idx) / 3) % 2 == 0 ? 0.144f : 0.09f; // 0.6x bubble size
                         SpawnBlastPuff(pos - fwd * 0.35f + Vector3.down * 0.18f, s_jellyTrail,
                             life: 0.5f, startScale: big, grow: 0.3f, rise: 0.12f,
                             drift: -fwd * 0.25f);
@@ -1944,7 +1944,7 @@ namespace PirateRoyale.View
                 float a = i * 1.047f + 0.4f;
                 var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 SpawnBlastPuff(p0 + dir * 0.3f - Vector3.up * 0.1f, s_jellyTrail,
-                    life: 0.9f, startScale: 0.14f, grow: 0.2f, rise: 0.35f,
+                    life: 0.9f, startScale: 0.084f, grow: 0.12f, rise: 0.35f,
                     drift: dir * 0.3f);
             }
         }

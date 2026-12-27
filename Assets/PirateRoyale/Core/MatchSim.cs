@@ -974,7 +974,10 @@ namespace PirateRoyale.Core
                 {
                     float dx = target.X - e.X, dz = target.Z - e.Z;
                     float len = (float)Math.Sqrt(dx * dx + dz * dz);
-                    if (len > 0.001f) { sx += dx / len * e.MuzzleOffset; sz += dz / len * e.MuzzleOffset; }
+                    // Spawn at the muzzle, but never past halfway to the
+                    // target (close-range shots must not overshoot).
+                    float moff = Math.Min(e.MuzzleOffset, len * 0.5f);
+                    if (len > 0.001f) { sx += dx / len * moff; sz += dz / len * moff; }
                 }
                 for (int s = 0; s < shots; s++)
                 {

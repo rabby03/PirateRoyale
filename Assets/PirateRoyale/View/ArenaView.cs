@@ -1270,18 +1270,20 @@ namespace PirateRoyale.View
                     // sizes) plus sparkle motes shedding off the bell rim.
                     if ((Time.frameCount + idx) % 3 == 0)
                     {
-                        float big = ((Time.frameCount + idx) / 3) % 2 == 0 ? 0.144f : 0.09f; // 0.6x bubble size
+                        float big = ((Time.frameCount + idx) / 3) % 2 == 0 ? 0.096f : 0.06f; // 0.4x bubble size
                         SpawnBlastPuff(pos - fwd * 0.35f + Vector3.down * 0.18f, s_jellyTrail,
-                            life: 0.5f, startScale: big, grow: 0.3f, rise: 0.12f,
+                            life: 0.5f, startScale: big, grow: 0.2f, rise: 0.12f,
                             drift: -fwd * 0.25f);
+                        // Motes shed BEHIND the bell along the flight line
+                        // (mouth -> target axis), not orbiting it, so the
+                        // trail stays synchronized with the jelly direction.
                         float ma = _waveTime * 7f + idx * 2.39996f;
-                        var moteOff = new Vector3(
-                            Mathf.Cos(ma) * 0.34f,
-                            Mathf.Sin(_waveTime * 9f + idx * 1.7f) * 0.16f,
-                            Mathf.Sin(ma) * 0.34f);
+                        var moteOff = -fwd * (0.30f + 0.12f * Mathf.Abs(Mathf.Sin(ma)))
+                                      + side * (Mathf.Cos(ma) * 0.20f)
+                                      + Vector3.down * (0.10f + 0.08f * Mathf.Abs(Mathf.Sin(_waveTime * 9f + idx * 1.7f)));
                         SpawnBlastPuff(pos + moteOff, s_jellySpark,
                             life: 0.32f, startScale: 0.11f, grow: 0.08f, rise: 0.22f,
-                            drift: moteOff * 0.6f - fwd * 0.15f);
+                            drift: -fwd * 0.35f + Vector3.up * 0.1f);
                     }
 
                     continue;
@@ -1944,7 +1946,7 @@ namespace PirateRoyale.View
                 float a = i * 1.047f + 0.4f;
                 var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 SpawnBlastPuff(p0 + dir * 0.3f - Vector3.up * 0.1f, s_jellyTrail,
-                    life: 0.9f, startScale: 0.084f, grow: 0.12f, rise: 0.35f,
+                    life: 0.9f, startScale: 0.056f, grow: 0.08f, rise: 0.35f,
                     drift: dir * 0.3f);
             }
         }

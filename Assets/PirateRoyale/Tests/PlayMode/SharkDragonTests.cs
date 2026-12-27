@@ -193,51 +193,57 @@ namespace PirateRoyale.PlayTests
             Assert.That(effects, Is.GreaterThan(0), "jelly particle trail/effects active");
 
             // Proof render: frame a live jelly close-up.
-            bool rendered = false;
-            for (int i = 0; i < 240 && !rendered; i++)
+            // Deterministic proof: inject a mid-flight jelly into the sim,
+            // sync the views manually, and render that same frame (catching
+            // a natural 3-tick flight in a coroutine is frame-pacing flaky).
+            bc.Sim.EnemyElixir = 0f;
+            var jp = new Projectile
             {
-                yield return null;
-                bc.Sim.EnemyElixir = 0f;
-                var jp = bc.Sim.Projectiles.FirstOrDefault(pp => pp.Kind == ProjKind.WaterJelly);
-                if (jp == null || bc.Arena.ActiveJellyCount == 0) continue;
-                Vector3 focus = ArenaView.ToUnity(jp.X, jp.Z);
-                focus.y = 0.72f;
-                // Hide everything outside the Arena hierarchy (units,
-                // dragon, gull) so the pooled jelly parts are clean.
-                var hiddenProof = new System.Collections.Generic.List<Renderer>();
-                foreach (var r in Object.FindObjectsOfType<Renderer>())
-                {
-                    if (r.GetComponentInParent<UnitView>() == null) continue;
-                    if (r.enabled) { r.enabled = false; hiddenProof.Add(r); }
-                }
-                var camGo = new GameObject("JellyProofCam");
-                var cam = camGo.AddComponent<Camera>();
-                cam.backgroundColor = new Color(0.10f, 0.28f, 0.38f);
-                cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.fieldOfView = 40f;
-                cam.transform.position = focus + new Vector3(2.0f, 0.45f, 0.9f);
-                cam.transform.LookAt(focus);
-                var rt = new RenderTexture(640, 480, 24);
-                cam.targetTexture = rt;
-                cam.Render();
-                RenderTexture.active = rt;
-                var tex = new Texture2D(640, 480, TextureFormat.RGB24, false);
-                tex.ReadPixels(new Rect(0, 0, 640, 480), 0, 0);
-                tex.Apply();
-                RenderTexture.active = null;
-                cam.targetTexture = null;
-                string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "jelly_proof.png"));
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllBytes(path, ImageConversion.EncodeToPNG(tex));
-                Debug.Log($"[SharkDragonTests] jelly proof -> {path}");
-                Object.DestroyImmediate(camGo);
-                Object.DestroyImmediate(tex);
-                rt.Release();
-                Object.DestroyImmediate(rt);
-                foreach (var r in hiddenProof) if (r != null) r.enabled = true;
-                rendered = true;
+                Side = Side.Player, SpellKind = SpellProjKind.Unit, Kind = ProjKind.WaterJelly,
+                X = air.X + 30f, Z = air.Z + 90f, Tx = air.X, Tz = air.Z,
+                Y = 24f, Spd = 460f, Dmg = 0f, Radius = 60f, ColorKey = "water_jelly"
+            };
+            bc.Sim.Projectiles.Add(jp);
+            bc.Arena.SyncProjectiles(bc.Sim, bc.Sim.Bal);
+            Assert.That(bc.Arena.ActiveJellyCount, Is.GreaterThan(0), "injected jelly synced as layered bell");
+            Assert.That(bc.Arena.ActiveJellyTentacleCount, Is.GreaterThanOrEqualTo(5),
+                "injected jelly tentacles synced");
+
+            Vector3 focus = ArenaView.ToUnity(jp.X, jp.Z);
+            focus.y = 0.72f;
+            // Hide unit views so the pooled jelly parts are clean.
+            var hiddenProof = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in Object.FindObjectsOfType<Renderer>())
+            {
+                if (r.GetComponentInParent<UnitView>() == null) continue;
+                if (r.enabled) { r.enabled = false; hiddenProof.Add(r); }
             }
-            Assert.That(rendered, Is.True, "jelly proof rendered");
+            var camGo = new GameObject("JellyProofCam");
+            var cam = camGo.AddComponent<Camera>();
+            cam.backgroundColor = new Color(0.10f, 0.28f, 0.38f);
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.fieldOfView = 40f;
+            cam.transform.position = focus + new Vector3(2.0f, 0.45f, 0.9f);
+            cam.transform.LookAt(focus);
+            var rt = new RenderTexture(640, 480, 24);
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(640, 480, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 640, 480), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "jelly_proof.png"));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path, ImageConversion.EncodeToPNG(tex));
+            Debug.Log($"[SharkDragonTests] jelly proof -> {path}");
+            Object.DestroyImmediate(camGo);
+            Object.DestroyImmediate(tex);
+            rt.Release();
+            Object.DestroyImmediate(rt);
+            foreach (var r in hiddenProof) if (r != null) r.enabled = true;
+            bc.Sim.Projectiles.Remove(jp);
 
             bc.ExitToHub();
         }

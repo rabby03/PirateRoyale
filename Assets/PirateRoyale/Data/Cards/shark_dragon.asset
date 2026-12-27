@@ -35,6 +35,7 @@ MonoBehaviour:
   dualShot: 0
   shellArmor: 0
   targetsKingGunboats: 0
+  muzzleOffset: 50
   healAura: 0
   lifeT: 0
   deathSpawn: 

@@ -960,6 +960,10 @@ namespace PirateRoyale.Tests
             Assert.That(air.Hp, Is.LessThan(air.MaxHp), "the water jelly damages the air troop");
 
             // Water prey still uses the established instant bite path.
+            // Clear surviving gulls first: the dragon's midway-blocker logic
+            // would (correctly) engage a sibling gull in its path instead.
+            sim.Entities.RemoveAll(e2 => e2.CardId == "gull_gliders");
+            dragon.StunT = 0f;
             var water = new Entity
             {
                 Id = 99999, CardId = "trained_shark", Side = Side.Enemy,
@@ -1073,6 +1077,37 @@ namespace PirateRoyale.Tests
             Assert.That(post.Hp, Is.LessThan(postHp),
                 "after clearing the midway enemy the dragon resumes and jellies the island post");
             Assert.That(sawJelly, Is.True, "jelly resumed against the island target after the clear");
+        }
+
+        [Test] public void SharkDragon_JellySpawnsAtMouthOffsetTowardTarget()
+        {
+            // The jelly must leave from the dragon's mouth, aligned with its
+            // facing/target line — not from the body centre.
+            Assert.That(CardDatabase.Get("shark_dragon").MuzzleOffset, Is.EqualTo(50f).Within(0.01f));
+
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var bal = sim.Bal;
+            Assert.That(sim.TryDeploy(Side.Enemy, "cannon_post", bal.IslandCollideCx, 0f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Player, "shark_dragon", bal.IslandCollideCx, 300f, -1, out _), Is.True);
+            var dragon = Find(sim, "shark_dragon", Side.Player);
+            Assert.That(dragon, Is.Not.Null);
+            sim.EnemyElixir = 0f; sim.PlayerElixir = 0f;
+
+            Projectile jelly = null;
+            for (int i = 0; i < 60 * 10 && jelly == null; i++)
+            {
+                sim.Tick();
+                jelly = sim.Projectiles.FirstOrDefault(pp => pp.Kind == ProjKind.WaterJelly);
+            }
+            Assert.That(jelly, Is.Not.Null, "jelly projectile spawned at the island target");
+            // Spawned ~50 units toward the target (html -z) from the centre,
+            // plus <10 units of same-tick projectile travel; dragon is
+            // stationary in range now, so its position is the fire position.
+            float toward = dragon.Z - jelly.Z;
+            Assert.That(toward, Is.GreaterThan(45f).And.LessThan(65f),
+                $"jelly spawns at the mouth offset toward the target (offset {toward:F1})");
+            Assert.That(Math.Abs(jelly.X - dragon.X), Is.LessThan(2f),
+                "jelly spawn is on the mouth->target axis (no sideways drift)");
         }
 
         [Test] public void PirateArcher_IsWaterRangedThatShootsAtRange()

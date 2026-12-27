@@ -1107,6 +1107,8 @@ namespace PirateRoyale.View
             int idx = 0;
             int glowIdx = 0;
             int jellyGlowIdx = 0;
+            int jellyBellIdx = 0;
+            int jellyTentIdx = 0;
 
             foreach (var p in sim.Projectiles)
             {
@@ -1190,27 +1192,99 @@ namespace PirateRoyale.View
                 }
                 else if (p.Kind == ProjKind.WaterJelly)
                 {
-                    // A readable, soft-bodied water jelly: a slightly squashed
-                    // luminous body with a slow pulse. It is deliberately
-                    // round rather than a bolt so the anti-air attack reads as
-                    // a living water shot at portrait battle distance.
-                    pos.y = 0.72f;
-                    float pulse = 1f + Mathf.Sin(_waveTime * 14f + p.X * 0.03f) * 0.10f;
-                    go.transform.localScale = new Vector3(1.35f * pulse, 1.05f / pulse, 1.35f * pulse);
-                    go.transform.rotation = Quaternion.Euler(0f, _waveTime * 80f, 0f);
+                    // Polished water jelly (Shark Dragon anti-air / anti-island):
+                    // a layered living shot — bright core (this pooled ball) +
+                    // translucent pulsing bell dome + soft halo + five trailing
+                    // tentacles + a small bubble trail. The bell contracts and
+                    // relaxes (jellyfish swim cycle) and tilts into its flight.
+                    float jdx = (p.Tx - p.X) / 100f;
+                    float jdz = -(p.Tz - p.Z) / 100f;
+                    float jlen = Mathf.Sqrt(jdx * jdx + jdz * jdz);
+                    Vector3 fwd = jlen > 0.0001f
+                        ? new Vector3(jdx / jlen, 0f, jdz / jlen)
+                        : Vector3.forward;
+                    Vector3 side = new Vector3(-fwd.z, 0f, fwd.x);
+                    float yaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
+                    float phase = _waveTime * 9f + p.Tx * 0.013f + p.Tz * 0.021f;
+                    float contract = Mathf.Sin(phase); // -1..1 swim pulse
 
-                    if (_jellyGlowPool.Count == 0 && projectilePrefab != null)
-                        EnsurePool(_jellyGlowPool, projectilePrefab, 16);
+                    pos.y = 0.72f + 0.05f * contract;
+
+                    EnsureJellyPools();
+
+                    // Core: bright inner ball, pulses opposite the bell.
+                    go.transform.position = pos + Vector3.up * 0.02f + fwd * 0.10f;
+                    go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                    float corePulse = 1f - 0.16f * contract;
+                    go.transform.localScale = new Vector3(
+                        2.3f * corePulse, 2.0f * (1f + 0.12f * contract), 2.3f * corePulse);
+                    var coreRend = go.GetComponentInChildren<Renderer>();
+                    if (coreRend != null) coreRend.sharedMaterial = JellyCoreMat();
+
+                    // Bell: translucent dome, tilts into flight, contracts.
+                    var bell = Take(_jellyBellPool, projectilePrefab, ref jellyBellIdx);
+                    if (bell != null)
+                    {
+                        InitJellyPart(bell, JellyBellMat(), JellyBellMesh());
+                        // Bell mesh is 1 m across but the prefab child ball
+                        // carries a 0.12 scale, so root scale compensates.
+                        float bellXZ = 6.2f * (1f - 0.10f * contract);
+                        float bellY = 6.6f * (1f + 0.15f * contract);
+                        bell.transform.position = pos;
+                        bell.transform.rotation = Quaternion.Euler(
+                            16f, yaw, Mathf.Sin(phase * 0.5f) * 7f);
+                        bell.transform.localScale = new Vector3(bellXZ, bellY, bellXZ);
+                    }
+
+                    // Halo: soft outer glow, gentler than before.
                     var glow = Take(_jellyGlowPool, projectilePrefab, ref jellyGlowIdx);
                     if (glow != null)
                     {
+                        InitJellyPart(glow, JellyGlowMat());
                         glow.transform.position = pos;
-                        glow.transform.rotation = go.transform.rotation;
-                        float halo = 2.25f + Mathf.Sin(_waveTime * 11f + p.Z * 0.02f) * 0.18f;
-                        glow.transform.localScale = Vector3.one * halo;
-                        var gr = glow.GetComponentInChildren<Renderer>();
-                        if (gr != null) gr.sharedMaterial = JellyGlowMat();
+                        glow.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                        float halo = 5.4f * (1f + 0.08f * Mathf.Sin(phase * 0.7f));
+                        glow.transform.localScale = new Vector3(halo, halo * 0.75f, halo);
                     }
+
+                    // Tentacles: five strands trailing back-down from under
+                    // the bell rim, waving with the swim pulse.
+                    for (int ti = 0; ti < 5; ti++)
+                    {
+                        var tent = Take(_jellyTentaclePool, projectilePrefab, ref jellyTentIdx);
+                        if (tent == null) break;
+                        InitJellyPart(tent, JellyTentacleMat());
+                        float sideOff = (ti - 2) * 0.10f;
+                        float wave = Mathf.Sin(_waveTime * 11f + ti * 1.7f + phase);
+                        Vector3 dir = (-fwd * 0.80f - Vector3.up * 0.50f +
+                                       side * (sideOff * 2.2f + wave * 0.25f)).normalized;
+                        tent.transform.position = pos + side * sideOff - fwd * 0.10f +
+                                                  Vector3.down * 0.12f + dir * 0.10f;
+                        tent.transform.rotation =
+                            Quaternion.FromToRotation(Vector3.up, dir);
+                        float tlen = 3.3f + 0.6f * Mathf.Sin(ti * 2.1f);
+                        tent.transform.localScale = new Vector3(0.5f, tlen, 0.5f);
+                    }
+
+                    // Particles: bubble trail behind the bell (alternating
+                    // sizes) plus sparkle motes shedding off the bell rim.
+                    if ((Time.frameCount + idx) % 3 == 0)
+                    {
+                        float big = ((Time.frameCount + idx) / 3) % 2 == 0 ? 0.24f : 0.15f;
+                        SpawnBlastPuff(pos - fwd * 0.35f + Vector3.down * 0.18f, s_jellyTrail,
+                            life: 0.5f, startScale: big, grow: 0.3f, rise: 0.12f,
+                            drift: -fwd * 0.25f);
+                        float ma = _waveTime * 7f + idx * 2.39996f;
+                        var moteOff = new Vector3(
+                            Mathf.Cos(ma) * 0.34f,
+                            Mathf.Sin(_waveTime * 9f + idx * 1.7f) * 0.16f,
+                            Mathf.Sin(ma) * 0.34f);
+                        SpawnBlastPuff(pos + moteOff, s_jellySpark,
+                            life: 0.32f, startScale: 0.11f, grow: 0.08f, rise: 0.22f,
+                            drift: moteOff * 0.6f - fwd * 0.15f);
+                    }
+
+                    continue;
                 }
                 else
                 {
@@ -1238,10 +1312,58 @@ namespace PirateRoyale.View
                 _fireGlowPool[i].SetActive(false);
             for (int i = jellyGlowIdx; i < _jellyGlowPool.Count; i++)
                 _jellyGlowPool[i].SetActive(false);
+            for (int i = jellyBellIdx; i < _jellyBellPool.Count; i++)
+                _jellyBellPool[i].SetActive(false);
+            for (int i = jellyTentIdx; i < _jellyTentaclePool.Count; i++)
+                _jellyTentaclePool[i].SetActive(false);
+            ActiveJellyCount = jellyBellIdx;
+            ActiveJellyTentacleCount = jellyTentIdx;
         }
 
         private readonly List<GameObject> _fireGlowPool = new List<GameObject>();
         private readonly List<GameObject> _jellyGlowPool = new List<GameObject>();
+        private readonly List<GameObject> _jellyBellPool = new List<GameObject>();
+        private readonly List<GameObject> _jellyTentaclePool = new List<GameObject>();
+        private readonly HashSet<GameObject> _jellyInitDone = new HashSet<GameObject>();
+
+        /// <summary>Water-jelly bells currently shown.</summary>
+        public int ActiveJellyCount { get; private set; }
+
+        /// <summary>Water-jelly tentacle strands currently shown.</summary>
+        public int ActiveJellyTentacleCount { get; private set; }
+
+        private void EnsureJellyPools()
+        {
+            if (_jellyGlowPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_jellyGlowPool, projectilePrefab, 16);
+            if (_jellyBellPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_jellyBellPool, projectilePrefab, 16);
+            if (_jellyTentaclePool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_jellyTentaclePool, projectilePrefab, 80);
+            if (_puffPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_puffPool, projectilePrefab, 24);
+        }
+
+        /// <summary>One-time per-object setup for pooled jelly parts:
+        /// material (and bell mesh) assigned once, shadows off. Objects the
+        /// generic Take() instantiates mid-flight are initialised here too.</summary>
+        private void InitJellyPart(GameObject go, Material mat, Mesh mesh = null)
+        {
+            if (go == null || _jellyInitDone.Contains(go)) return;
+            _jellyInitDone.Add(go);
+            var mf = go.GetComponentInChildren<MeshFilter>();
+            if (mf != null)
+            {
+                if (mesh != null) mf.sharedMesh = mesh;
+            }
+            var r = go.GetComponentInChildren<Renderer>();
+            if (r != null)
+            {
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+        }
         private int _fireGlowActive;
 
         /// <summary>Glowing fire heads currently on broadside shells.</summary>
@@ -1266,6 +1388,113 @@ namespace PirateRoyale.View
             return s_fireGlowMat;
         }
 
+        private static Material s_jellyBellMat;
+
+        private static Material JellyBellMat()
+        {
+            if (s_jellyBellMat != null) return s_jellyBellMat;
+            // Lit (not Unlit) so the dome shades like a 3D creature bell
+            // instead of a flat cyan disc.
+            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            s_jellyBellMat = new Material(sh);
+            var c = new Color(0.02f, 0.50f, 1f, 0.66f);
+            if (s_jellyBellMat.HasProperty("_BaseColor")) s_jellyBellMat.SetColor("_BaseColor", c);
+            if (s_jellyBellMat.HasProperty("_Color")) s_jellyBellMat.SetColor("_Color", c);
+            if (s_jellyBellMat.HasProperty("_Surface")) s_jellyBellMat.SetFloat("_Surface", 1f);
+            if (s_jellyBellMat.HasProperty("_ZWrite")) s_jellyBellMat.SetFloat("_ZWrite", 0f);
+            if (s_jellyBellMat.HasProperty("_SrcBlend")) s_jellyBellMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (s_jellyBellMat.HasProperty("_DstBlend")) s_jellyBellMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (s_jellyBellMat.HasProperty("_Cull")) s_jellyBellMat.SetInt("_Cull", 0);
+            if (s_jellyBellMat.HasProperty("_Smoothness")) s_jellyBellMat.SetFloat("_Smoothness", 0.65f);
+            if (s_jellyBellMat.HasProperty("_Metallic")) s_jellyBellMat.SetFloat("_Metallic", 0f);
+            s_jellyBellMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            s_jellyBellMat.renderQueue = 3004;
+            return s_jellyBellMat;
+        }
+
+        private static Material s_jellyCoreMat;
+
+        private static Material JellyCoreMat()
+        {
+            if (s_jellyCoreMat != null) return s_jellyCoreMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_jellyCoreMat = new Material(sh);
+            var c = new Color(0.62f, 0.98f, 1f, 1f);
+            if (s_jellyCoreMat.HasProperty("_BaseColor")) s_jellyCoreMat.SetColor("_BaseColor", c);
+            if (s_jellyCoreMat.HasProperty("_Color")) s_jellyCoreMat.SetColor("_Color", c);
+            if (s_jellyCoreMat.HasProperty("_Cull")) s_jellyCoreMat.SetInt("_Cull", 0);
+            return s_jellyCoreMat;
+        }
+
+        private static Material s_jellyTentacleMat;
+
+        private static Material JellyTentacleMat()
+        {
+            if (s_jellyTentacleMat != null) return s_jellyTentacleMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_jellyTentacleMat = new Material(sh);
+            var c = new Color(0.15f, 0.65f, 0.95f, 0.75f);
+            if (s_jellyTentacleMat.HasProperty("_BaseColor")) s_jellyTentacleMat.SetColor("_BaseColor", c);
+            if (s_jellyTentacleMat.HasProperty("_Color")) s_jellyTentacleMat.SetColor("_Color", c);
+            if (s_jellyTentacleMat.HasProperty("_Surface")) s_jellyTentacleMat.SetFloat("_Surface", 1f);
+            if (s_jellyTentacleMat.HasProperty("_ZWrite")) s_jellyTentacleMat.SetFloat("_ZWrite", 0f);
+            if (s_jellyTentacleMat.HasProperty("_SrcBlend")) s_jellyTentacleMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (s_jellyTentacleMat.HasProperty("_DstBlend")) s_jellyTentacleMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (s_jellyTentacleMat.HasProperty("_Cull")) s_jellyTentacleMat.SetInt("_Cull", 0);
+            s_jellyTentacleMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            s_jellyTentacleMat.renderQueue = 3004;
+            return s_jellyTentacleMat;
+        }
+
+        private static Mesh s_jellyBellMesh;
+
+        /// <summary>Lathed jelly bell: flattened dome (radius 0.5, about
+        /// 115 degrees of sphere) curling under at the rim, closed by a
+        /// bottom fan — reads as a creature bell, not a plain ball.</summary>
+        private static Mesh JellyBellMesh()
+        {
+            if (s_jellyBellMesh != null) return s_jellyBellMesh;
+            const int seg = 20;
+            const int rings = 9;
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            const float sweep = 2.007f; // ~115 degrees
+            for (int j = 0; j <= rings; j++)
+            {
+                float th = j / (float)rings * sweep;
+                float r = 0.5f * Mathf.Sin(th);
+                float y = 0.5f * Mathf.Cos(th) * 0.82f;
+                for (int i = 0; i <= seg; i++)
+                {
+                    float a = i / (float)seg * Mathf.PI * 2f;
+                    verts.Add(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r));
+                }
+            }
+            int bottomC = verts.Count;
+            verts.Add(new Vector3(0f, -0.06f, 0f));
+            int row = seg + 1;
+            for (int j = 0; j < rings; j++)
+            {
+                for (int i = 0; i < seg; i++)
+                {
+                    int a = j * row + i, b = a + row;
+                    tris.Add(a); tris.Add(b); tris.Add(b + 1);
+                    tris.Add(a); tris.Add(b + 1); tris.Add(a + 1);
+                }
+            }
+            int lastRow = rings * row;
+            for (int i = 0; i < seg; i++)
+            {
+                tris.Add(lastRow + i); tris.Add(bottomC); tris.Add(lastRow + i + 1);
+            }
+            s_jellyBellMesh = new Mesh { name = "JellyBell" };
+            s_jellyBellMesh.vertices = verts.ToArray();
+            s_jellyBellMesh.triangles = tris.ToArray();
+            s_jellyBellMesh.RecalculateNormals();
+            s_jellyBellMesh.RecalculateBounds();
+            return s_jellyBellMesh;
+        }
+
         private static Material s_jellyGlowMat;
 
         private static Material JellyGlowMat()
@@ -1273,12 +1502,14 @@ namespace PirateRoyale.View
             if (s_jellyGlowMat != null) return s_jellyGlowMat;
             var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
             s_jellyGlowMat = new Material(sh);
-            var c = new Color(0.16f, 0.82f, 1f, 0.34f);
+            var c = new Color(0.16f, 0.82f, 1f, 0.08f);
             if (s_jellyGlowMat.HasProperty("_BaseColor")) s_jellyGlowMat.SetColor("_BaseColor", c);
             if (s_jellyGlowMat.HasProperty("_Color")) s_jellyGlowMat.SetColor("_Color", c);
             if (s_jellyGlowMat.HasProperty("_Surface")) s_jellyGlowMat.SetFloat("_Surface", 1f);
             if (s_jellyGlowMat.HasProperty("_Blend")) s_jellyGlowMat.SetFloat("_Blend", 0f);
             if (s_jellyGlowMat.HasProperty("_ZWrite")) s_jellyGlowMat.SetFloat("_ZWrite", 0f);
+            if (s_jellyGlowMat.HasProperty("_SrcBlend")) s_jellyGlowMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (s_jellyGlowMat.HasProperty("_DstBlend")) s_jellyGlowMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             s_jellyGlowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             s_jellyGlowMat.renderQueue = 3002;
             return s_jellyGlowMat;
@@ -1688,6 +1919,36 @@ namespace PirateRoyale.View
         private static readonly Color s_blastFlash = new Color(1f, 0.55f, 0.15f);
         private static readonly Color s_spark = new Color(1f, 0.78f, 0.25f);
         private static readonly Color s_smokeDark = new Color(0.22f, 0.22f, 0.24f);
+        private static readonly Color s_jellyTrail = new Color(0.35f, 0.85f, 1f);
+        private static readonly Color s_jellySpark = new Color(0.82f, 1f, 1f);
+
+        /// <summary>Water-jelly impact burst: cyan flash + droplet spray +
+        /// lingering bubbles, all from the pooled puff system.</summary>
+        public void SpawnJellyBurst(Vector3 pos)
+        {
+            if (_puffPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_puffPool, projectilePrefab, 48);
+            var p0 = pos; p0.y = Mathf.Max(0.15f, pos.y);
+            SpawnBlastPuff(p0, s_jellySpark, life: 0.28f, startScale: 0.55f,
+                grow: 2.4f, rise: 0.5f, drift: Vector3.zero);
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * 2.39996f;
+                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                SpawnBlastPuff(p0 + dir * 0.12f, s_jellyTrail,
+                    life: 0.55f, startScale: 0.20f, grow: 0.35f, rise: 1.5f,
+                    drift: dir * (0.8f + 0.4f * Mathf.Abs(Mathf.Sin(i * 3.7f))));
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 1.047f + 0.4f;
+                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                SpawnBlastPuff(p0 + dir * 0.3f - Vector3.up * 0.1f, s_jellyTrail,
+                    life: 0.9f, startScale: 0.14f, grow: 0.2f, rise: 0.35f,
+                    drift: dir * 0.3f);
+            }
+        }
+
 
         private void SpawnBlastPuff(Vector3 pos, Color color, float life, float startScale,
             float grow, float rise, Vector3 drift)

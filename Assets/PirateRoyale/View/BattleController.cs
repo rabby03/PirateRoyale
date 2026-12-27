@@ -728,6 +728,12 @@ namespace PirateRoyale.View
                     }
 
                     case SimEventType.ProjectileHit:
+                        if (ev.CardId == "water_jelly")
+                        {
+                            var jellyPos = ArenaView.ToUnity(ev.X, ev.Z);
+                            jellyPos.y = 0.72f;
+                            Arena?.SpawnJellyBurst(jellyPos);
+                        }
                         Arena?.SpawnRingFx(
                             ev.X,
                             ev.Z,

@@ -105,8 +105,8 @@ namespace PirateRoyale.View
                 SyncIslandColliderVisual();
         }
 
-        /// <summary>Creates/updates the visible ellipse disc (with a real
-        /// Unity MeshCollider prism matching the footprint) from the
+        /// <summary>Creates/updates the island ellipse footprint object
+        /// (MeshFilter + MeshCollider prism, no renderer/material) from the
         /// slider values. Safe to call in the editor and at runtime.</summary>
         public void SyncIslandColliderVisual()
         {
@@ -119,20 +119,23 @@ namespace PirateRoyale.View
             {
                 var go = new GameObject("IslandCollideArea");
                 go.transform.SetParent(transform, false);
+                // No renderer and no material on purpose: the footprint is
+                // invisible in game; the Scene-view gizmo is the only visual.
                 go.AddComponent<MeshFilter>().sharedMesh = IslandPrismMesh();
-                var rend = go.AddComponent<MeshRenderer>();
-                rend.sharedMaterial = IslandColliderMat();
-                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                rend.receiveShadows = false;
                 var mc = go.AddComponent<MeshCollider>();
                 mc.sharedMesh = IslandPrismMesh();
                 _islandColliderVisual = go.transform;
             }
 
-            // Code material wins over any scene-baked one (fully transparent).
+            // No material/renderer on the footprint (older scenes may have
+            // one baked in): strip it so nothing renders and no material
+            // is included in the scene.
             var visRend = _islandColliderVisual.GetComponent<MeshRenderer>();
-            if (visRend != null && visRend.sharedMaterial != IslandColliderMat())
-                visRend.sharedMaterial = IslandColliderMat();
+            if (visRend != null)
+            {
+                if (Application.isPlaying) Destroy(visRend);
+                else DestroyImmediate(visRend);
+            }
 
             _islandColliderVisual.position = new Vector3(
                 islandColliderCentre.x, 0.02f, islandColliderCentre.y);
@@ -157,26 +160,6 @@ namespace PirateRoyale.View
             !Mathf.Approximately(_appliedCz, islandColliderCentre.y) ||
             !Mathf.Approximately(_appliedMargin, islandAvoidMarginM) ||
             _appliedShow != showIslandCollider;
-
-        private static Material s_islandColliderMat;
-
-        private static Material IslandColliderMat()
-        {
-            if (s_islandColliderMat != null) return s_islandColliderMat;
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
-            s_islandColliderMat = new Material(sh);
-            // Fully transparent: the ellipse disc is editing feedback only
-            // (the Scene-view gizmo still shows it); nothing renders in game.
-            var c = new Color(0f, 0.85f, 1f, 0f);
-            if (s_islandColliderMat.HasProperty("_BaseColor")) s_islandColliderMat.SetColor("_BaseColor", c);
-            if (s_islandColliderMat.HasProperty("_Color")) s_islandColliderMat.SetColor("_Color", c);
-            if (s_islandColliderMat.HasProperty("_Surface")) s_islandColliderMat.SetFloat("_Surface", 1f);
-            if (s_islandColliderMat.HasProperty("_ZWrite")) s_islandColliderMat.SetFloat("_ZWrite", 0);
-            if (s_islandColliderMat.HasProperty("_Cull")) s_islandColliderMat.SetInt("_Cull", 0);
-            s_islandColliderMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            s_islandColliderMat.renderQueue = 3001;
-            return s_islandColliderMat;
-        }
 
         /// <summary>Unit ellipse prism (radius 1 in XZ, height 1) scaled to
         /// the collider radii — gives the island a real Unity collider

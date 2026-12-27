@@ -612,6 +612,12 @@ namespace PirateRoyale.Core
         /// bite range of anything on the island.</summary>
         private float EffectiveAttackRange(Entity e, Entity target)
         {
+            // The dolphin attacks with its nose. Its visual collision envelope
+            // must therefore also be reachable, otherwise separation would
+            // hold it outside its own melee range and the nose could overlap
+            // the target mesh.
+            if (e.CardId == "dolphin_rider" && target != null)
+                return Math.Max(e.Range, Bal.DolphinCollisionRadius + BodyRadius(target));
             if (e.CardId == "shark_dragon" && target != null &&
                 target.TerrainType == Terrain.Island)
             {
@@ -804,9 +810,11 @@ namespace PirateRoyale.Core
                     // Shark Dragon engaging a (midway) enemy: swim straight at
                     // it — target position, not (target.X, far goalZ), which
                     // sails past the blocker instead of clearing it.
-                    if (e.CardId == "shark_dragon" && target != null &&
+                    if ((e.CardId == "shark_dragon" || e.CardId == "dolphin_rider") && target != null &&
                         target.TerrainType != Terrain.Island)
                     {
+                        // Face-ram units must close on the actual intermediary
+                        // troop instead of passing beside it toward the lane.
                         goalX = target.X;
                         goalZ = target.Z;
                     }
@@ -828,7 +836,7 @@ namespace PirateRoyale.Core
                     {
                         // Steering ellipse grows by this unit's body radius:
                         // a ship's hull must clear the mesh, not just its centre.
-                        float bodyR = BodyRadius(e);
+                        float bodyR = CollisionRadius(e);
                         float avx = Bal.IslandCollideRx + Bal.IslandAvoidMargin + bodyR;
                         float avz = Bal.IslandCollideRz + Bal.IslandAvoidMargin + bodyR;
                         float relX = e.X - Bal.IslandCollideCx, relZ = e.Z - Bal.IslandCollideCz;
@@ -878,7 +886,7 @@ namespace PirateRoyale.Core
                 if (!e.IsShip && AvoidsIsland(e, target))
                 {
                     float relX = e.X - Bal.IslandCollideCx, relZ = e.Z - Bal.IslandCollideCz;
-                    float bodyR = BodyRadius(e);
+                    float bodyR = CollisionRadius(e);
                     float ex = relX / (Bal.IslandCollideRx + bodyR), ez = relZ / (Bal.IslandCollideRz + bodyR);
                     float v = ex * ex + ez * ez;
                     if (v < 1f && !e.InsideIsland && v > 0.000001f)
@@ -1102,13 +1110,16 @@ namespace PirateRoyale.Core
             }
         }
 
-        // Body radii for unit-unit collision and placement overlap. Kept
-        // below melee ranges so units can still reach attack distance;
-        // arena ships (IsShip) are towers measured by range from their
-        // centre and are excluded from separation.
+        // Body radii for unit-unit collision and placement overlap. The
+        // dolphin has a separate visual nose envelope used only by
+        // unit-unit separation; arena ships (IsShip) are towers measured by
+        // range from their centre and are excluded from separation.
         private static float BodyRadius(Entity e) =>
             e.Role == UnitRole.Ship ? 22f :
             e.Role == UnitRole.Building ? 20f : 14f;
+
+        private float CollisionRadius(Entity e) =>
+            e.CardId == "dolphin_rider" ? Math.Max(BodyRadius(e), Bal.DolphinCollisionRadius) : BodyRadius(e);
 
         private static float PlacementRadius(CardData def) =>
             def.Role == UnitRole.Ship ? 22f :
@@ -1143,7 +1154,7 @@ namespace PirateRoyale.Core
                     if (aAir != (b.TerrainType == Terrain.Air)) continue;
 
                     float dx = b.X - a.X, dz = b.Z - a.Z;
-                    float rr = BodyRadius(a) + BodyRadius(b);
+                    float rr = CollisionRadius(a) + CollisionRadius(b);
                     float d2 = dx * dx + dz * dz;
                     if (d2 >= rr * rr) continue;
 
@@ -1174,7 +1185,7 @@ namespace PirateRoyale.Core
             // stay clear of the mesh).
             if (e.TerrainType != Terrain.Island && e.TerrainType != Terrain.Air)
             {
-                float bodyR = BodyRadius(e);
+                float bodyR = CollisionRadius(e);
                 if (!InsideIslandEllipse(e.X, e.Z, bodyR) && InsideIslandEllipse(nx, nz, bodyR))
                     return;
             }

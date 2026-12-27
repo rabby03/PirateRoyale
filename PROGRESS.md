@@ -97,3 +97,6 @@ HTML source copied to `Reference/pirate_royale_3d.html` and read in full (1506 l
 - Android APK build (interrupted while running; re-run `Build All` then File>Build Settings>Android>Build).
 - Visual look/camera framing on a real portrait device or editor Game view at 1080x1920 (needs hand playtest).
 - TMP label size on unit prefabs (auto-sized; confirm readability in Game view).
+- Dolphin Rider nose/rider collision: added a BalanceConfig-backed full dolphin-and-rider visual collision envelope (82 HTML units) so the long rendered head and boy cannot pass through water troops; melee reach uses the same envelope plus target body radius, while deployment spacing stays unchanged. Added EditMode regression `DolphinRider_VisualNoseDoesNotOverlapWaterTroop`. Unity executable was not present in the workspace, so batchmode verification is pending.
+- Dolphin Rider pursuit/facing follow-up: non-island intermediary targets now receive direct X/Z pursuit, dolphin Shot events snap the model toward the target before the ram animation, and island avoidance uses the visual collision envelope so its nose clears the island post.
+- Dolphin Rider attack-turn fix: preserve the target-facing yaw through the attack cooldown, preventing separation's backward displacement from making the dolphin visually rotate 180 degrees.

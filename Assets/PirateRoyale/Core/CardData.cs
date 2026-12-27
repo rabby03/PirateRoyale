@@ -88,6 +88,10 @@ namespace PirateRoyale.Core
         public float IslandCollideCx = 15f, IslandCollideCz = 7f;
         public float IslandCollideRx = 213f, IslandCollideRz = 124f;
         public float IslandAvoidMargin = 18f;
+        // The rendered dolphin and rider reach far beyond the shared troop
+        // body circle. This envelope covers both the nose and the boy; it is
+        // a collision envelope, not a placement radius.
+        public float DolphinCollisionRadius = 82f;
         public float DeployBoundX = 400f, DeployBoundZ = 480f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
         public float FirstAttackDelay = 0.35f, LevelScalePerLevel = 0.1f;
         public float ProjectileSpeed = 460f, ProjectileHitSlack = 14f, DefaultProjectileSplash = 32f;
@@ -145,6 +149,7 @@ namespace PirateRoyale.Core
             b.IslandCollideCx = c.islandCollideCx; b.IslandCollideCz = c.islandCollideCz;
             b.IslandCollideRx = c.islandCollideRx; b.IslandCollideRz = c.islandCollideRz;
             b.IslandAvoidMargin = c.islandAvoidMargin;
+            b.DolphinCollisionRadius = c.dolphinCollisionRadius;
             b.DeployBoundX = c.deployBoundX; b.DeployBoundZ = c.deployBoundZ; b.GroupOffsetX = c.groupOffsetX; b.GroupOffsetAltZ = c.groupOffsetAltZ;
             b.FirstAttackDelay = c.firstAttackDelay; b.LevelScalePerLevel = c.levelScalePerLevel;
             b.ProjectileSpeed = c.projectileSpeed; b.ProjectileHitSlack = c.projectileHitSlack; b.DefaultProjectileSplash = c.defaultProjectileSplash;

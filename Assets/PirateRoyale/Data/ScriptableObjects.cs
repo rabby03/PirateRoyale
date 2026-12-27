@@ -102,6 +102,8 @@ namespace PirateRoyale.Data
         public float islandCollideRx = 213f, islandCollideRz = 124f;
         [Tooltip("Troops steer around the island inside collide-radii + this margin.")]
         public float islandAvoidMargin = 18f;
+        [Tooltip("Dolphin Rider's full dolphin-and-rider visual clearance in HTML units. Covers the nose and boy; affects troop separation only, not deployment spacing.")]
+        public float dolphinCollisionRadius = 82f;
         public float deployBoundX = 400f;
         public float deployBoundZ = 480f;
         public float groupOffsetX = 34f;

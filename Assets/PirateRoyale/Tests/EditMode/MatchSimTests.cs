@@ -930,6 +930,23 @@ namespace PirateRoyale.Tests
             Assert.That(gunboat.Hp, Is.LessThan(boatHp), "dolphin attacks enemy ships");
         }
 
+        [Test] public void DolphinRider_VisualNoseDoesNotOverlapWaterTroop()
+        {
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Player, "dolphin_rider", -260f, 180f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", -260f, -200f, -1, out _), Is.True);
+            var dolphin = Find(sim, "dolphin_rider", Side.Player);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            dolphin.X = 0f; dolphin.Z = 180f; dolphin.Speed = 0f; dolphin.Cd = 0f;
+            shark.X = 8f; shark.Z = 180f; shark.Speed = 0f; shark.Dmg = 0f;
+
+            sim.Tick();
+
+            float distance = MatchSim.Dist(dolphin.X, dolphin.Z, shark.X, shark.Z);
+            Assert.That(distance, Is.GreaterThanOrEqualTo(sim.Bal.DolphinCollisionRadius + 14f - 0.01f),
+                "dolphin nose clearance keeps the rendered head outside another water troop");
+        }
+
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()
         {
             var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));

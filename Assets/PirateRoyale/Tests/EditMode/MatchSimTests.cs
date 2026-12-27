@@ -978,6 +978,50 @@ namespace PirateRoyale.Tests
                 "water prey does not create a jelly projectile");
         }
 
+        [Test] public void SharkDragon_ThrowsJellyAtIslandTroopsFromBoundary()
+        {
+            // Real (mesh-fitted) island ellipse: the dragon can never bite
+            // a troop on the island — push-out holds it at the boundary,
+            // 140+ units from the target — so the combined attack must
+            // throw water jelly at island troops from the boundary.
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var bal = sim.Bal;
+            Assert.That(sim.TryDeploy(Side.Enemy, "cannon_post", bal.IslandCollideCx, 0f, -1, out var postFail), Is.True,
+                $"island post deploys on the island ({postFail})");
+            var post = Find(sim, "cannon_post", Side.Enemy);
+            Assert.That(post, Is.Not.Null);
+            Assert.That(post.TerrainType, Is.EqualTo(Terrain.Island));
+
+            Assert.That(sim.TryDeploy(Side.Player, "shark_dragon", bal.IslandCollideCx, 300f, -1, out var dragFail), Is.True,
+                $"dragon deploys in open water south of the island ({dragFail})");
+            var dragon = Find(sim, "shark_dragon", Side.Player);
+            Assert.That(dragon, Is.Not.Null);
+            sim.EnemyElixir = 0f; // no AI interference beyond the post itself
+
+            float postHp = post.Hp;
+            bool sawJelly = false;
+            for (int i = 0; i < 60 * 20 && post.Hp > 0f; i++)
+            {
+                sim.Tick();
+                // Whole hull stays off the island mesh, on the dragon's side.
+                float ex = (dragon.X - bal.IslandCollideCx) / (bal.IslandCollideRx + 14f);
+                float ez = (dragon.Z - bal.IslandCollideCz) / (bal.IslandCollideRz + 14f);
+                Assert.That(ex * ex + ez * ez, Is.GreaterThanOrEqualTo(0.999f),
+                    $"tick {i}: dragon hull inside island mesh at ({dragon.X:F1},{dragon.Z:F1})");
+                if (sim.Events.Any(ev => ev.Type == SimEventType.Shot &&
+                        ev.EntityId == dragon.Id && ev.ProjKindInt == (int)ProjKind.WaterJelly))
+                    sawJelly = true;
+                if (sawJelly && post.Hp < postHp) break;
+            }
+            Assert.That(sawJelly, Is.True, "dragon throws water jelly at the island troop from the boundary");
+            Assert.That(post.Hp, Is.LessThan(postHp), "jelly damages the island troop");
+            Assert.That(dragon.Z, Is.GreaterThan(bal.IslandCollideCz + bal.IslandCollideRz),
+                "dragon stops outside the island (boundary), it does not sail onto the mesh");
+            Assert.That(sim.Events.Any(ev => ev.Type == SimEventType.Shot &&
+                    ev.EntityId == dragon.Id && ev.ProjKindInt == (int)ProjKind.None), Is.False,
+                "no bite attempted against the island troop (out of bite range by design)");
+        }
+
         [Test] public void PirateArcher_IsWaterRangedThatShootsAtRange()
         {
             var def = CardDatabase.Get("pirate_archer");

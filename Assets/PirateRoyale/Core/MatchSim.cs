@@ -600,6 +600,26 @@ namespace PirateRoyale.Core
             return true;
         }
 
+        /// <summary>Range at which <paramref name="e"/> may attack
+        /// <paramref name="target"/>. Normally the card range. Exception:
+        /// the Shark Dragon throws jelly at island troops, and island
+        /// push-out holds it at the body-expanded collide boundary — from
+        /// there the farthest island target is the long collide radius +
+        /// body radius away, so its jelly range against island targets is
+        /// extended to exactly that (derived from the active island
+        /// ellipse, so editor slider changes keep it correct). Without
+        /// this the dragon orbited the boundary forever, never reaching
+        /// bite range of anything on the island.</summary>
+        private float EffectiveAttackRange(Entity e, Entity target)
+        {
+            if (e.CardId == "shark_dragon" && target != null &&
+                target.TerrainType == Terrain.Island)
+            {
+                return Math.Max(e.Range, Bal.IslandCollideRx + BodyRadius(e));
+            }
+            return e.Range;
+        }
+
         /// <summary>True when point (x,z) lies inside the island collide
         /// ellipse expanded by extraR on both radii. Passing a unit's body
         /// radius keeps the whole hull/body clear of the island mesh —
@@ -650,8 +670,8 @@ namespace PirateRoyale.Core
 
                 var islandTarget = NearestIslandEnemy(e);
                 if (islandTarget != null &&
-                    Dist(islandTarget.X, islandTarget.Z, e.X, e.Z) <= e.Range)
-                    continue; // in range: fire over the mesh edge
+                    Dist(islandTarget.X, islandTarget.Z, e.X, e.Z) <= EffectiveAttackRange(e, islandTarget))
+                    continue; // in range: fire over the mesh edge (Shark Dragon jelly included)
 
                 float rx = Bal.IslandCollideRx + bodyR, rz = Bal.IslandCollideRz + bodyR;
                 float relX = e.X - Bal.IslandCollideCx, relZ = e.Z - Bal.IslandCollideCz;
@@ -720,7 +740,7 @@ namespace PirateRoyale.Core
                     if (d < best) { best = d; target = other; }
                 }
 
-                if (target != null && best <= e.Range)
+                if (target != null && best <= EffectiveAttackRange(e, target))
                 {
                     if (e.Cd <= 0f)
                     {
@@ -879,11 +899,14 @@ namespace PirateRoyale.Core
             float dmgMul = dual ? Bal.DualShotDamageFactor : 1f;
             bool firstAttack = !e.HasAttacked;
             e.HasAttacked = true;
-            // The dragon keeps its close-range bite against water troops. Air
-            // troops are attacked by spitting a pressurised water jelly so it
-            // can threaten them without breaking the established bite style.
+            // Combined attack: the dragon keeps its close-range bite against
+            // water troops in open water, and spits a pressurised water
+            // jelly at troops it cannot bite — air troops, and island
+            // troops (thrown from the island boundary: island push-out
+            // keeps the dragon off the mesh, and its bite range could
+            // never reach a target on the island from there).
             ProjKind attackKind = e.CardId == "shark_dragon" &&
-                target.TerrainType == Terrain.Air
+                (target.TerrainType == Terrain.Air || target.TerrainType == Terrain.Island)
                 ? ProjKind.WaterJelly
                 : e.Proj;
             Events.Add(new SimEvent { Type = SimEventType.Shot, Side = e.Side, EntityId = e.Id, CardId = e.CardId, AttackerCardId = e.CardId, X = e.X, Z = e.Z, Tx = target.X, Tz = target.Z, ProjKindInt = (int)attackKind, Heavy = e.IsShip });

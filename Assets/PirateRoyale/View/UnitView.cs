@@ -1498,8 +1498,25 @@ namespace PirateRoyale.View
                             direction.z
                         ) * Mathf.Rad2Deg;
 
-                    transform.rotation =
-                        Quaternion.Euler(0f, yaw, 0f);
+                    if (!air && entity.TerrainType == Terrain.Water)
+                    {
+                        // Water units turn like vessels: rate-limited smooth
+                        // yaw toward the travel heading instead of snapping
+                        // to it every frame. Near the island boundary the
+                        // per-frame delta direction swings hard (steering
+                        // blend + push-out + separation), and the old snap
+                        // made hulls visibly jerk/glitch there.
+                        float cur = transform.eulerAngles.y;
+                        float d = Mathf.DeltaAngle(cur, yaw);
+                        float step = Mathf.Clamp01(Time.deltaTime * 7f);
+                        transform.rotation =
+                            Quaternion.Euler(0f, cur + d * step, 0f);
+                    }
+                    else
+                    {
+                        transform.rotation =
+                            Quaternion.Euler(0f, yaw, 0f);
+                    }
                 }
             }
             else

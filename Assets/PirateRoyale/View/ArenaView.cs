@@ -1301,6 +1301,12 @@ namespace PirateRoyale.View
                     go.transform.rotation = Quaternion.identity;
                 }
 
+                // Projectiles flying over the island (e.g. island post/mortar
+                // shots from the dome) ride above the mesh surface instead
+                // of clipping through the rock slope at fixed height.
+                if (TryGetIslandHeight(pos.x, pos.z, out var islH))
+                    pos.y = Mathf.Max(pos.y, islH + 0.12f);
+
                 go.transform.position = pos;
 
                 SetProjColor(go, p);

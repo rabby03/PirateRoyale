@@ -318,6 +318,13 @@ namespace PirateRoyale.EditorTools
                 // authored Swim loop + Attack bite clips. Animator is driven by
                 // UnitView (Swim loop, Attack on fire edge); buoyancy owns Y.
             }
+            else if (def.Id == "dolphin_rider" && TryAddDolphinRiderModel(root))
+            {
+                // Skeletal dolphin-rider FBX (Assets/Models/DolphinRider.fbx,
+                // from dolphin_rider_rigged.blend): merged 28-bone rig, authored
+                // dolphin vertical-fluke Swim loop + face-ram Attack lunge.
+                // Animator driven by UnitView (Swim loop, Attack on fire edge).
+            }
             else if (def.Id == "pirate_archer" && TryAddPirateArcherModel(root))
             {
                 // Skeletal pirate-archer FBX (Assets/Models/PirateArcher.fbx):
@@ -1553,6 +1560,250 @@ namespace PirateRoyale.EditorTools
 
             AssetDatabase.SaveAssets();
             Debug.Log($"[PirateRoyale] Shark Dragon card built: prefab={prefabPath}, card asset={cardPath}, controller=(shark_dragon.controller).");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        public const string DolphinRiderFbxPath = "Assets/Models/DolphinRider.fbx";
+        // Dolphin faces +X in Blender; rotating +90 deg around Y maps +X to
+        // +Z (UnitView forward), verified by PlayMode heading dot check.
+        private const float DolphinRiderModelYaw = 90f;
+        private const float DolphinRiderLength = 1.65f;
+
+        private static bool TryAddDolphinRiderModel(GameObject root)
+        {
+            var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(DolphinRiderFbxPath);
+            if (fbx == null) return false;
+            var inst = Object.Instantiate(fbx);
+            inst.name = "BodyPart_DolphinRider";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+            // Fit head-to-tail length of the dolphin (max horizontal axis
+            // before yaw) to troop scale, centre horizontally on root, and
+            // seat the belly at the waterline (dorsal fin + rider above).
+            var bounds = default(Bounds); bool found = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!found) { bounds = r.bounds; found = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            float rawLen = found ? Mathf.Max(0.01f, Mathf.Max(bounds.size.x, bounds.size.z)) : 1f;
+            float s = DolphinRiderLength / rawLen;
+            inst.transform.localScale = Vector3.one * s;
+            inst.transform.localRotation = Quaternion.Euler(0f, DolphinRiderModelYaw, 0f);
+            Vector3 c = found ? bounds.center : Vector3.zero;
+            Quaternion yawRot = Quaternion.Euler(0f, DolphinRiderModelYaw, 0f);
+            Vector3 rc = yawRot * (c * s);
+            inst.transform.localPosition = new Vector3(-rc.x, -0.05f - rc.y + bounds.size.y * s * 0.14f, -rc.z);
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(col);
+            ApplyDolphinRiderTextures(inst);
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                smr.updateWhenOffscreen = true;
+            var anim = inst.GetComponentInChildren<Animator>(true);
+            if (anim == null)
+            {
+                anim = inst.AddComponent<Animator>();
+                foreach (var sub in AssetDatabase.LoadAllAssetsAtPath(DolphinRiderFbxPath))
+                {
+                    if (sub is Avatar av) { anim.avatar = av; break; }
+                }
+            }
+            if (anim != null)
+            {
+                var ctrl = LoadOrCreateDolphinRiderController();
+                if (ctrl != null) anim.runtimeAnimatorController = ctrl;
+            }
+            Debug.Log($"[PirateRoyale] DolphinRider fitted: rawLen={rawLen:F2} scale={s:F4} centre={c} yaw={DolphinRiderModelYaw}");
+            return true;
+        }
+
+        private static void ApplyDolphinRiderTextures(GameObject inst)
+        {
+            string matDir = "Assets/PirateRoyale/Materials/DolphinRider";
+            if (!AssetDatabase.IsValidFolder(matDir))
+                AssetDatabase.CreateFolder("Assets/PirateRoyale/Materials", "DolphinRider");
+            var dolphinTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/DolphinRider_Dolphin.png");
+            var riderTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/DolphinRider_Rider.png");
+            foreach (var rend in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null) continue;
+                    string matPath = $"{matDir}/{src.name}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(src) { name = src.name };
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    bool dirty = false;
+                    bool isDolphin = rend.name.Contains("Dolphin") || src.name.Contains("Dolphin");
+                    var tex = isDolphin ? dolphinTex : riderTex;
+                    if (tex != null && mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != tex)
+                    {
+                        mat.SetTexture("_BaseMap", tex);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") != 0f)
+                    {
+                        mat.SetFloat("_Metallic", 0f);
+                        dirty = true;
+                    }
+                    float wantSmooth = isDolphin ? 0.55f : 0.30f;
+                    if (mat.HasProperty("_Smoothness") && Mathf.Abs(mat.GetFloat("_Smoothness") - wantSmooth) > 0.01f)
+                    {
+                        mat.SetFloat("_Smoothness", wantSmooth);
+                        dirty = true;
+                    }
+                    if (dirty) EditorUtility.SetDirty(mat);
+                    if (mats[i] != mat) { mats[i] = mat; changed = true; }
+                }
+                if (changed) rend.sharedMaterials = mats;
+            }
+        }
+
+        private static AnimationClip FindDolphinRiderClip(string suffix)
+        {
+            AnimationClip fallback = null;
+            foreach (var a in AssetDatabase.LoadAllAssetsAtPath(DolphinRiderFbxPath))
+            {
+                if (a is AnimationClip clip)
+                {
+                    if (clip.name == suffix) return clip;
+                    if (fallback == null && clip.name.EndsWith(suffix) &&
+                        !clip.name.Contains("__preview__"))
+                        fallback = clip;
+                }
+            }
+            return fallback;
+        }
+
+        private static AnimatorController LoadOrCreateDolphinRiderController()
+        {
+            string path = $"{PrefabDir}/Units/dolphin_rider.controller";
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (existing != null && existing.layers.Length > 0 &&
+                existing.layers[0].stateMachine.states.Length > 0)
+            {
+                bool swimOk = false;
+                foreach (var st in existing.layers[0].stateMachine.states)
+                    if (st.state.name == "Swim" && st.state.motion != null) swimOk = true;
+                if (swimOk) return existing;
+            }
+            if (existing != null) AssetDatabase.DeleteAsset(path);
+            var swimClip = FindDolphinRiderClip("Swim");
+            var atkClip = FindDolphinRiderClip("Attack");
+            if (swimClip == null) return null;
+            swimClip.wrapMode = WrapMode.Loop;
+            EditorUtility.SetDirty(swimClip);
+            if (atkClip != null)
+            {
+                atkClip.wrapMode = WrapMode.Default;
+                EditorUtility.SetDirty(atkClip);
+            }
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
+            var sm = ctrl.layers[0].stateMachine;
+            var swimState = sm.AddState("Swim");
+            swimState.motion = swimClip;
+            sm.defaultState = swimState;
+            if (atkClip != null)
+            {
+                var atkState = sm.AddState("Attack");
+                atkState.motion = atkClip;
+                atkState.speed = 1.15f; // 1.17 s authored face-ram -> ~1.02 s (= atk cd)
+                ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+                var toAtk = swimState.AddTransition(atkState);
+                toAtk.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                toAtk.hasExitTime = false;
+                toAtk.duration = 0.05f;
+                var toSwim = atkState.AddTransition(swimState);
+                toSwim.hasExitTime = true;
+                toSwim.exitTime = 0.92f;
+                toSwim.duration = 0.12f;
+            }
+            EditorUtility.SetDirty(ctrl);
+            AssetDatabase.SaveAssets();
+            return ctrl;
+        }
+
+        /// <summary>Menu PirateRoyale/Build Dolphin Rider Card — imports
+        /// DolphinRider FBX (Swim clip loops, Attack one-shot face-ram),
+        /// builds the dolphin_rider prefab, writes the CardDefinition asset
+        /// and registers it in UnitPrefabLibrary. Idempotent.</summary>
+        [MenuItem("PirateRoyale/Build Dolphin Rider Card")]
+        public static void BuildDolphinRiderCard()
+        {
+            AssetDatabase.ImportAsset(DolphinRiderFbxPath, ImportAssetOptions.ForceSynchronousImport);
+
+            var importer = AssetImporter.GetAtPath(DolphinRiderFbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                var clips = new List<ModelImporterClipAnimation>(importer.clipAnimations);
+                if (clips.Count == 0 && importer.defaultClipAnimations.Length > 0)
+                    clips.AddRange(importer.defaultClipAnimations);
+                bool changed = false;
+                for (int i = 0; i < clips.Count; i++)
+                {
+                    var c = clips[i];
+                    if (c.name.EndsWith("Swim") && !c.loopTime) { c.loopTime = true; clips[i] = c; changed = true; }
+                    if (c.name.EndsWith("Attack") && c.loopTime) { c.loopTime = false; clips[i] = c; changed = true; }
+                }
+                if (changed) { importer.clipAnimations = clips.ToArray(); importer.SaveAndReimport(); }
+            }
+
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+
+            var def = CardDatabase.Get("dolphin_rider");
+            string prefabPath = BuildUnitPrefab(def, ring, font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            string cardPath = "Assets/PirateRoyale/Data/Cards/dolphin_rider.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed;
+            asset.atkCd = def.AtkCd; asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow;
+            asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
+            asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
+            asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
+            asset.mine = def.Mine; asset.muzzleOffset = def.MuzzleOffset;
+            asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
+            asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.28f, 0.45f, 0.65f);
+            EditorUtility.SetDirty(asset);
+
+            var libraryPath = "Assets/PirateRoyale/Data/UnitPrefabLibrary.asset";
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>(libraryPath);
+            if (library != null && prefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int idx = keys.IndexOf("dolphin_rider");
+                if (idx < 0) { keys.Add("dolphin_rider"); prefabs.Add(prefab); }
+                else if (idx < prefabs.Count) prefabs[idx] = prefab;
+                else prefabs.Add(prefab);
+                library.keys = keys.ToArray();
+                library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Dolphin Rider card built: prefab={prefabPath}, card asset={cardPath}, controller=(dolphin_rider.controller).");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 

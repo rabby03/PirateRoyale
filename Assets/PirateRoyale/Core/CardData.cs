@@ -196,6 +196,7 @@ namespace PirateRoyale.Core
             CardData.Spawn("kite_sniper","Kite Sniper","KS",4,Terrain.Air,UnitRole.Ranged,250,102,220,64,1.25f,proj:ProjKind.Bullet),
             CardData.Spawn("pelican_drop","Pelican Drop","PD",4,Terrain.Air,UnitRole.Tank,490,85,55,72,1.2f,deathSpawn:"skelly_crew",visualScale:1.2f),
             CardData.Spawn("trained_shark","Trained Shark","TS",3,Terrain.Water,UnitRole.Melee,460,105,46,92,1.0f),
+            CardData.Spawn("dolphin_rider","Dolphin Rider","DR",4,Terrain.Water,UnitRole.Melee,680,125,52,96,1.05f),
             CardData.Spawn("shark_dragon","Shark Dragon","SD",5,Terrain.Water,UnitRole.Tank,1200,155,54,78,1.15f,splash:60,muzzleOffset:50f),
             CardData.Spawn("barrel_float","Barrel Floaters","BF",2,Terrain.Water,UnitRole.Swarm,135,48,40,78,1.0f,count:3),
             CardData.Spawn("croc_raider","Croc Raider","CR",4,Terrain.Water,UnitRole.Tank,740,112,48,60,1.2f,visualScale:1.25f),

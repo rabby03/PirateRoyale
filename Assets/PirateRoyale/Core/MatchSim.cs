@@ -763,6 +763,10 @@ namespace PirateRoyale.Core
                     // Bomber Parrots: no intermediary targets — only the enemy
                     // King and its gunboats (arena Flank ships) are valid prey.
                     if (e.TargetsKingGunboats && !(other.IsShip && (other.Role == UnitRole.King || other.Role == UnitRole.Flank))) continue;
+                    // Dolphin Rider: water-surface striker — does not attack
+                    // air troops or island-terrain troops/posts.
+                    if (e.CardId == "dolphin_rider" &&
+                        (other.TerrainType == Terrain.Air || other.TerrainType == Terrain.Island)) continue;
                     float d = Dist(other.X, other.Z, e.X, e.Z);
                     if (d < best) { best = d; target = other; }
                 }

@@ -864,9 +864,70 @@ namespace PirateRoyale.Tests
 
         [Test] public void Codex_CountComputed()
         {
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(33));
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(34));
             Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(93));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(94));
+        }
+
+        [Test] public void DolphinRider_IgnoresAirAndIslandPosts_AttacksWaterAndShips()
+        {
+            var sim = NewSim(BalanceData.Default, enemyDeck: Eight("sea_kraken"));
+            // Park player's Dolphin Rider in open water on the player side.
+            Assert.That(sim.TryDeploy(Side.Player, "dolphin_rider", -260f, 180f, -1, out _), Is.True);
+            var dolphin = Find(sim, "dolphin_rider", Side.Player);
+            Assert.That(dolphin.Proj, Is.EqualTo(ProjKind.None), "dolphin attacks melee by its face");
+
+            // Place an enemy air troop RIGHT next to the dolphin and an enemy
+            // island cannon post near it on the island — neither may be attacked.
+            Assert.That(sim.TryDeploy(Side.Enemy, "gull_gliders", -260f, 150f, -1, out _), Is.True);
+            var gulls = sim.Entities.Where(e => e.CardId == "gull_gliders" && e.Side == Side.Enemy).ToList();
+            foreach (var g in gulls) { g.Speed = 0f; g.Dmg = 0f; }
+
+            Assert.That(sim.TryDeploy(Side.Enemy, "cannon_post", 0f, 0f, -1, out _), Is.True);
+            var post = Find(sim, "cannon_post", Side.Enemy);
+            post.Dmg = 0f;
+
+            // Place dolphin within bite/ram range of gulls and close to island post.
+            dolphin.X = -260f; dolphin.Z = 155f;
+            dolphin.Cd = 0f;
+            bool dolphinFired = false;
+            for (int i = 0; i < 60; i++)
+            {
+                sim.Tick();
+                if (sim.Events.Any(ev => ev.Type == SimEventType.Shot && ev.AttackerCardId == "dolphin_rider"))
+                    dolphinFired = true;
+            }
+            Assert.That(dolphinFired, Is.False, "dolphin must not attack nearby air troops");
+            Assert.That(gulls.All(g => g.Hp == g.MaxHp), Is.True, "air troops take no damage from dolphin");
+            Assert.That(post.Hp, Is.EqualTo(post.MaxHp), "island post takes no damage from dolphin");
+
+            // Now place a water enemy right beside the dolphin: it must ram it
+            // with melee (no projectiles!).
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", -260f, -200f, -1, out _), Is.True);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            shark.X = dolphin.X; shark.Z = dolphin.Z - 40f; shark.Speed = 0f; shark.Dmg = 0f;
+            float sharkHp = shark.Hp;
+            dolphin.Cd = 0f;
+            bool sawMeleeShot = false;
+            for (int i = 0; i < 30; i++)
+            {
+                sim.Tick();
+                foreach (var ev in sim.Events)
+                    if (ev.Type == SimEventType.Shot && ev.AttackerCardId == "dolphin_rider")
+                        sawMeleeShot = sawMeleeShot || ev.ProjKindInt == (int)ProjKind.None;
+            }
+            Assert.That(sawMeleeShot, Is.True, "dolphin executes melee face-ram against water troop");
+            Assert.That(shark.Hp, Is.LessThan(sharkHp), "water troop takes damage from dolphin");
+
+            // Also verify dolphin can attack an island-free enemy ship/gunboat.
+            foreach (var e in sim.Entities.Where(e => e.CardId == "trained_shark" && e.Side == Side.Enemy).ToList())
+                e.Hp = 0f;
+            var gunboat = sim.Entities.First(e => e.IsShip && e.Side == Side.Enemy && e.Role == UnitRole.Flank);
+            gunboat.Dmg = 0f;
+            float boatHp = gunboat.Hp;
+            dolphin.X = gunboat.X; dolphin.Z = gunboat.Z + 40f; dolphin.Cd = 0f;
+            for (int i = 0; i < 30; i++) sim.Tick();
+            Assert.That(gunboat.Hp, Is.LessThan(boatHp), "dolphin attacks enemy ships");
         }
 
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()

@@ -28,12 +28,14 @@ namespace PirateRoyale.PlayTests
                 .Select(t => t.text)
                 .Where(t => !string.IsNullOrEmpty(t))
                 .ToList();
-            Assert.That(texts.Any(t => t.Contains("PLAYABLE FLEET (33)")), Is.True,
+            Assert.That(texts.Any(t => t.Contains("PLAYABLE FLEET (34)")), Is.True,
                 "collection header shows the current playable count");
             Assert.That(texts.Any(t => t.Contains("Broadside")), Is.True,
                 "Broadside Battery card tile renders in the collection");
             Assert.That(texts.Any(t => t.Contains("Duck Musketeer")), Is.True,
                 "Duck Musketeer card tile renders in the collection");
+            Assert.That(texts.Any(t => t.Contains("Dolphin Rider")), Is.True,
+                "Dolphin Rider card tile renders in the collection");
         }
     }
 }

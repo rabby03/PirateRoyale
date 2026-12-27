@@ -1567,7 +1567,8 @@ namespace PirateRoyale.View
                 (_isShipLike ||
                  (entity.CardId == "pirate_archer" && _velSmooth.magnitude < 0.08f) ||
                  (entity.CardId == "duck_musketeer" && _velSmooth.magnitude < 0.35f) ||
-                 (entity.CardId == "shark_dragon" && _velSmooth.magnitude < 0.35f)))
+                 (entity.CardId == "shark_dragon" && _velSmooth.magnitude < 0.35f) ||
+                 (entity.CardId == "dolphin_rider" && _velSmooth.magnitude < 0.35f)))
             {
                 // Ships always track their aim; the raft archer and the Shark
                 // Dragon turn to face their target whenever they are

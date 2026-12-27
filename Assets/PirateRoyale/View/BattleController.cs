@@ -67,6 +67,9 @@ namespace PirateRoyale.View
         private readonly Dictionary<string, GameObject> _prefabs =
             new Dictionary<string, GameObject>();
 
+        private readonly HashSet<string> _missingPrefabs =
+            new HashSet<string>();
+
         private readonly HashSet<int> _seen =
             new HashSet<int>();
 
@@ -349,6 +352,10 @@ namespace PirateRoyale.View
             {
                 if (prefab != null)
                     go = Instantiate(prefab, parent);
+            }
+            else if (_missingPrefabs.Add(prefabKey))
+            {
+                Debug.LogWarning($"[PirateRoyale] Missing unit prefab for '{prefabKey}' in UnitPrefabLibrary. Run its PirateRoyale/Build ... Card menu item or Build All.");
             }
 
             if (go == null)

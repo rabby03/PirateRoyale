@@ -92,6 +92,8 @@ namespace PirateRoyale.Core
         // body circle. This envelope covers both the nose and the boy; it is
         // a collision envelope, not a placement radius.
         public float DolphinCollisionRadius = 82f;
+        // Megalodon visual hull clearance (exact snout tip at peak bite lunge), in HTML units.
+        public float MegalodonCollisionRadius = 132f;
         public float DeployBoundX = 400f, DeployBoundZ = 480f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
         public float FirstAttackDelay = 0.35f, LevelScalePerLevel = 0.1f;
         public float ProjectileSpeed = 460f, ProjectileHitSlack = 14f, DefaultProjectileSplash = 32f;
@@ -150,6 +152,7 @@ namespace PirateRoyale.Core
             b.IslandCollideRx = c.islandCollideRx; b.IslandCollideRz = c.islandCollideRz;
             b.IslandAvoidMargin = c.islandAvoidMargin;
             b.DolphinCollisionRadius = c.dolphinCollisionRadius;
+            b.MegalodonCollisionRadius = c.megalodonCollisionRadius;
             b.DeployBoundX = c.deployBoundX; b.DeployBoundZ = c.deployBoundZ; b.GroupOffsetX = c.groupOffsetX; b.GroupOffsetAltZ = c.groupOffsetAltZ;
             b.FirstAttackDelay = c.firstAttackDelay; b.LevelScalePerLevel = c.levelScalePerLevel;
             b.ProjectileSpeed = c.projectileSpeed; b.ProjectileHitSlack = c.projectileHitSlack; b.DefaultProjectileSplash = c.defaultProjectileSplash;
@@ -203,6 +206,7 @@ namespace PirateRoyale.Core
             CardData.Spawn("trained_shark","Trained Shark","TS",3,Terrain.Water,UnitRole.Melee,460,105,46,92,1.0f),
             CardData.Spawn("dolphin_rider","Dolphin Rider","DR",4,Terrain.Water,UnitRole.Melee,680,125,52,96,1.05f),
             CardData.Spawn("shark_dragon","Shark Dragon","SD",5,Terrain.Water,UnitRole.Tank,1200,155,54,78,1.15f,splash:60,muzzleOffset:50f),
+            CardData.Spawn("megalodon","Megalodon","MEG",6,Terrain.Water,UnitRole.Tank,1750,210,68,58,1.35f,splash:82,visualScale:1.15f),
             CardData.Spawn("barrel_float","Barrel Floaters","BF",2,Terrain.Water,UnitRole.Swarm,135,48,40,78,1.0f,count:3),
             CardData.Spawn("croc_raider","Croc Raider","CR",4,Terrain.Water,UnitRole.Tank,740,112,48,60,1.2f,visualScale:1.25f),
             CardData.Spawn("surf_goblin","Surf Goblin","SG",2,Terrain.Water,UnitRole.Melee,175,165,36,120,0.8f,splash:50),

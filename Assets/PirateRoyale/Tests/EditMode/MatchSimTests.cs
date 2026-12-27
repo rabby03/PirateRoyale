@@ -864,9 +864,9 @@ namespace PirateRoyale.Tests
 
         [Test] public void Codex_CountComputed()
         {
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(34));
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(35));
             Assert.That(CardDatabase.CodexExtra.Length, Is.EqualTo(60));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(94));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(95));
         }
 
         [Test] public void DolphinRider_IgnoresAirAndIslandPosts_AttacksWaterAndShips()
@@ -945,6 +945,64 @@ namespace PirateRoyale.Tests
             float distance = MatchSim.Dist(dolphin.X, dolphin.Z, shark.X, shark.Z);
             Assert.That(distance, Is.GreaterThanOrEqualTo(sim.Bal.DolphinCollisionRadius + 14f - 0.01f),
                 "dolphin nose clearance keeps the rendered head outside another water troop");
+        }
+
+        [Test] public void Megalodon_IsWaterOnlyAndUsesLargeHullClearance()
+        {
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Player, "megalodon", -260f, 180f, -1, out _), Is.True);
+            var mega = Find(sim, "megalodon", Side.Player);
+            mega.X = -260f; mega.Z = 180f; mega.Speed = 0f; mega.Cd = 0f;
+
+            Assert.That(sim.TryDeploy(Side.Enemy, "gull_gliders", -260f, 150f, -1, out _), Is.True);
+            var gulls = sim.Entities.Where(e => e.CardId == "gull_gliders").ToList();
+            foreach (var gull in gulls) { gull.Speed = 0f; gull.Dmg = 0f; gull.X = -260f; gull.Z = 180f; }
+            Assert.That(sim.TryDeploy(Side.Enemy, "cannon_post", 0f, 0f, -1, out _), Is.True);
+            var post = Find(sim, "cannon_post", Side.Enemy); post.Dmg = 0f;
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", -260f, -200f, -1, out _), Is.True);
+            var shark = Find(sim, "trained_shark", Side.Enemy);
+            shark.X = -260f; shark.Z = 180f; shark.Speed = 0f; shark.Dmg = 0f;
+            float sharkHp = shark.Hp;
+
+            sim.Tick();
+
+            Assert.That(gulls.All(g => g.Hp == g.MaxHp), Is.True, "Megalodon ignores air troops");
+            Assert.That(post.Hp, Is.EqualTo(post.MaxHp), "Megalodon ignores island posts");
+            Assert.That(shark.Hp, Is.LessThan(sharkHp), "Megalodon attacks water troops");
+            Assert.That(MatchSim.Dist(mega.X, mega.Z, shark.X, shark.Z),
+                Is.GreaterThanOrEqualTo(sim.Bal.MegalodonCollisionRadius + 14f - 0.01f),
+                "Megalodon hull clearance separates its large mesh");
+        }
+
+        [Test] public void Megalodon_KeepsClearanceFromKingShipAndSharkDragon()
+        {
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
+            var enemyKing = sim.Entities.First(e => e.Side == Side.Enemy && e.IsShip && e.Role == UnitRole.King);
+            Assert.That(sim.TryDeploy(Side.Player, "megalodon", -240f, 180f, -1, out _), Is.True);
+            var mega = Find(sim, "megalodon", Side.Player);
+            mega.X = enemyKing.X; mega.Z = enemyKing.Z + 90f; mega.Speed = 0f; mega.Cd = 0f;
+            float kingHp = enemyKing.Hp;
+
+            sim.Tick();
+
+            Assert.That(enemyKing.Hp, Is.LessThan(kingHp), "Megalodon damages enemy King ship from outside its hull");
+            Assert.That(MatchSim.Dist(mega.X, mega.Z, enemyKing.X, enemyKing.Z),
+                Is.GreaterThanOrEqualTo(sim.Bal.MegalodonCollisionRadius + 58f - 0.01f),
+                "Megalodon is pushed clear of the immovable King ship hull");
+
+            // Shark Dragon clearance check
+            Assert.That(sim.TryDeploy(Side.Enemy, "shark_dragon", -240f, -180f, -1, out _), Is.True);
+            var dragon = Find(sim, "shark_dragon", Side.Enemy);
+            mega.X = -240f; mega.Z = 240f; mega.Cd = 0f;
+            dragon.X = -240f; dragon.Z = 180f; dragon.Speed = 0f; dragon.Dmg = 0f;
+            float dragonHp = dragon.Hp;
+
+            sim.Tick();
+
+            Assert.That(dragon.Hp, Is.LessThan(dragonHp), "Megalodon attacks Shark Dragon from outside its mesh");
+            Assert.That(MatchSim.Dist(mega.X, mega.Z, dragon.X, dragon.Z),
+                Is.GreaterThanOrEqualTo(sim.Bal.MegalodonCollisionRadius + 88f - 0.01f),
+                "Megalodon clears Shark Dragon's visual half-length");
         }
 
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()

@@ -318,6 +318,12 @@ namespace PirateRoyale.EditorTools
                 // authored Swim loop + Attack bite clips. Animator is driven by
                 // UnitView (Swim loop, Attack on fire edge); buoyancy owns Y.
             }
+            else if (def.Id == "megalodon" && TryAddMegalodonModel(root))
+            {
+                // Megalodon Blender source: imported armature with Swim and
+                // Attack clips. The root capsule is the coarse Unity physics
+                // hull; MatchSim supplies deterministic HTML-space separation.
+            }
             else if (def.Id == "dolphin_rider" && TryAddDolphinRiderModel(root))
             {
                 // Skeletal dolphin-rider FBX (Assets/Models/DolphinRider.fbx,
@@ -1075,7 +1081,8 @@ namespace PirateRoyale.EditorTools
         {
             AssetDatabase.ImportAsset(SeaMineFbxPath, ImportAssetOptions.ForceSynchronousImport);
             BuildMaterials();
-            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
             TMP_FontAsset font = null;
             var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
             if (fontGuids.Length > 0)
@@ -1356,7 +1363,8 @@ namespace PirateRoyale.EditorTools
             }
 
             BuildMaterials();
-            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
             TMP_FontAsset font = null;
             var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
             if (fontGuids.Length > 0)
@@ -1431,7 +1439,8 @@ namespace PirateRoyale.EditorTools
             }
 
             BuildMaterials();
-            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
             TMP_FontAsset font = null;
             var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
             if (fontGuids.Length > 0)
@@ -1514,7 +1523,8 @@ namespace PirateRoyale.EditorTools
             }
 
             BuildMaterials();
-            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
             TMP_FontAsset font = null;
             var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
             if (fontGuids.Length > 0)
@@ -1561,6 +1571,363 @@ namespace PirateRoyale.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log($"[PirateRoyale] Shark Dragon card built: prefab={prefabPath}, card asset={cardPath}, controller=(shark_dragon.controller).");
             if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        public const string MegalodonFbxPath = "Assets/Models/Megalodon.fbx";
+        // Head/jaws sit at Blender -Y and tail at +Y (same convention as
+        // SharkDragon.fbx), so yaw 0 faces Unity +Z (UnitView forward).
+        private const float MegalodonModelYaw = 0f;
+        private const float MegalodonLength = 2.35f;
+
+        private static bool TryAddMegalodonModel(GameObject root)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>(MegalodonFbxPath);
+            if (source == null)
+            {
+                Debug.LogError($"[PirateRoyale] Could not load Megalodon FBX at '{MegalodonFbxPath}'.");
+                return false;
+            }
+
+            var inst = Object.Instantiate(source);
+            inst.name = "BodyPart_Megalodon";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+
+            var bounds = default(Bounds); bool found = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!found) { bounds = r.bounds; found = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            float rawLen = found ? Mathf.Max(0.01f, Mathf.Max(bounds.size.x, bounds.size.z)) : 1f;
+            float scale = MegalodonLength / rawLen;
+            inst.transform.localScale = Vector3.one * scale;
+            inst.transform.localRotation = Quaternion.Euler(0f, MegalodonModelYaw, 0f);
+            Vector3 c = found ? bounds.center : Vector3.zero;
+            Quaternion yawRot = Quaternion.Euler(0f, MegalodonModelYaw, 0f);
+            Vector3 rc = yawRot * (c * scale);
+            inst.transform.localPosition = new Vector3(-rc.x, -0.08f - rc.y, -rc.z);
+
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(col);
+
+            ApplyMegalodonTextures(inst);
+
+            // Keep a real coarse hull collider on the prefab for Unity-side
+            // queries/debugging. MatchSim remains authoritative for gameplay
+            // collision and uses BalanceConfig's HTML-space hull radius.
+            var hull = root.GetComponent<CapsuleCollider>();
+            if (hull == null) hull = root.AddComponent<CapsuleCollider>();
+            hull.direction = 2;
+            hull.isTrigger = false;
+            hull.center = new Vector3(0f, 0.08f, 0f);
+            hull.radius = found ? Mathf.Clamp(Mathf.Min(bounds.size.x, bounds.size.z) * scale * 0.42f, 0.22f, 0.62f) : 0.42f;
+            hull.height = found ? Mathf.Max(hull.radius * 2f, rawLen * scale * 0.96f) : MegalodonLength;
+
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                smr.updateWhenOffscreen = true;
+            var animator = inst.GetComponentInChildren<Animator>(true);
+            if (animator == null)
+            {
+                animator = inst.AddComponent<Animator>();
+                foreach (var sub in AssetDatabase.LoadAllAssetsAtPath(MegalodonFbxPath))
+                    if (sub is Avatar avatar) { animator.avatar = avatar; break; }
+            }
+            if (animator != null)
+            {
+                var controller = LoadOrCreateMegalodonController();
+                if (controller != null) animator.runtimeAnimatorController = controller;
+            }
+            Debug.Log($"[PirateRoyale] Megalodon fitted: rawLen={rawLen:F2} scale={scale:F4} yaw={MegalodonModelYaw} source={MegalodonFbxPath}");
+            return true;
+        }
+
+        private static Texture2D LoadMegalodonTexture(string prefix, string suffix, bool isNormal = false, bool isLinear = false)
+        {
+            string path = $"Assets/Models/Megladon/Textures/{prefix}_{suffix}.png";
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer != null)
+            {
+                bool dirty = false;
+                if (isNormal && importer.textureType != TextureImporterType.NormalMap)
+                {
+                    importer.textureType = TextureImporterType.NormalMap;
+                    dirty = true;
+                }
+                if (isLinear && importer.sRGBTexture)
+                {
+                    importer.sRGBTexture = false;
+                    dirty = true;
+                }
+                if (dirty) importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        private static void ApplyMegalodonTextures(GameObject inst)
+        {
+            string matDir = "Assets/PirateRoyale/Materials/Megalodon";
+            if (!AssetDatabase.IsValidFolder(matDir))
+                AssetDatabase.CreateFolder("Assets/PirateRoyale/Materials", "Megalodon");
+
+            var texMap = new Dictionary<string, string>
+            {
+                { "Material.001", "defaultMat.009" },
+                { "defaultMat.004", "defaultMat.004" },
+                { "defaultMat.008", "defaultMat.008" },
+                { "defaultMat.010", "defaultMat.010" },
+                { "defaultMat.011", "defaultMat.011" },
+            };
+
+            foreach (var rend in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null) continue;
+                    string matPath = $"{matDir}/{src.name}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(src) { name = src.name };
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    bool dirty = false;
+
+                    if (texMap.TryGetValue(src.name, out string prefix))
+                    {
+                        var baseTex = LoadMegalodonTexture(prefix, "Base_Color");
+                        var nrmTex = LoadMegalodonTexture(prefix, "Normal_OpenGL", isNormal: true);
+                        var aoTex = LoadMegalodonTexture(prefix, "Mixed_AO", isLinear: true);
+                        if (baseTex != null && mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != baseTex)
+                        {
+                            mat.SetTexture("_BaseMap", baseTex);
+                            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                            dirty = true;
+                        }
+                        if (nrmTex != null && mat.HasProperty("_BumpMap") && mat.GetTexture("_BumpMap") != nrmTex)
+                        {
+                            mat.SetTexture("_BumpMap", nrmTex);
+                            if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.7f);
+                            mat.EnableKeyword("_NORMALMAP");
+                            dirty = true;
+                        }
+                        if (aoTex != null && mat.HasProperty("_OcclusionMap") && mat.GetTexture("_OcclusionMap") != aoTex)
+                        {
+                            mat.SetTexture("_OcclusionMap", aoTex);
+                            dirty = true;
+                        }
+                        bool isMetal = src.name == "defaultMat.004" || src.name == "defaultMat.008";
+                        float wantMetallic = isMetal ? 0.35f : 0f;
+                        float wantSmooth = src.name == "Material.001" ? 0.42f : isMetal ? 0.55f : 0.35f;
+                        if (mat.HasProperty("_Metallic") && Mathf.Abs(mat.GetFloat("_Metallic") - wantMetallic) > 0.01f)
+                        {
+                            mat.SetFloat("_Metallic", wantMetallic);
+                            dirty = true;
+                        }
+                        if (mat.HasProperty("_Smoothness") && Mathf.Abs(mat.GetFloat("_Smoothness") - wantSmooth) > 0.01f)
+                        {
+                            mat.SetFloat("_Smoothness", wantSmooth);
+                            dirty = true;
+                        }
+                    }
+                    else if (src.name == "defaultMat.007")
+                    {
+                        var eyeCol = new Color(0.05f, 0.05f, 0.06f, 1f);
+                        if (mat.HasProperty("_BaseColor") && mat.GetColor("_BaseColor") != eyeCol)
+                        {
+                            mat.SetColor("_BaseColor", eyeCol);
+                            dirty = true;
+                        }
+                        if (mat.HasProperty("_Smoothness") && Mathf.Abs(mat.GetFloat("_Smoothness") - 0.85f) > 0.01f)
+                        {
+                            mat.SetFloat("_Smoothness", 0.85f);
+                            dirty = true;
+                        }
+                        if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") != 0f)
+                        {
+                            mat.SetFloat("_Metallic", 0f);
+                            dirty = true;
+                        }
+                    }
+
+                    if (dirty) EditorUtility.SetDirty(mat);
+                    if (mats[i] != mat) { mats[i] = mat; changed = true; }
+                }
+                if (changed) rend.sharedMaterials = mats;
+            }
+        }
+
+        private static AnimationClip FindMegalodonClip(string suffix, bool secondFallback = false)
+        {
+            var clips = new List<AnimationClip>();
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(MegalodonFbxPath))
+            {
+                if (!(asset is AnimationClip clip) || clip.name.Contains("__preview__")) continue;
+                if (clip.name.Equals(suffix, System.StringComparison.OrdinalIgnoreCase) ||
+                    clip.name.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase)) return clip;
+                clips.Add(clip);
+            }
+            if (clips.Count == 0) return null;
+            return clips[Mathf.Clamp(secondFallback ? 1 : 0, 0, clips.Count - 1)];
+        }
+
+        private static AnimatorController LoadOrCreateMegalodonController()
+        {
+            string path = $"{PrefabDir}/Units/megalodon.controller";
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (existing != null && existing.layers.Length > 0)
+            {
+                bool hasValidSwim = false;
+                foreach (var state in existing.layers[0].stateMachine.states)
+                {
+                    if (state.state.name == "Swim" && state.state.motion != null &&
+                        AssetDatabase.GetAssetPath(state.state.motion) == MegalodonFbxPath)
+                        hasValidSwim = true;
+                }
+                if (hasValidSwim) return existing;
+                AssetDatabase.DeleteAsset(path);
+            }
+
+            var swim = FindMegalodonClip("Swim");
+            var attack = FindMegalodonClip("Attack", secondFallback: true);
+            if (swim == null) return null;
+            swim.wrapMode = WrapMode.Loop;
+            if (attack != null) attack.wrapMode = WrapMode.Default;
+
+            var controller = AnimatorController.CreateAnimatorControllerAtPath(path);
+            var sm = controller.layers[0].stateMachine;
+            var swimState = sm.AddState("Swim");
+            swimState.motion = swim;
+            sm.defaultState = swimState;
+            if (attack != null && attack != swim)
+            {
+                var attackState = sm.AddState("Attack");
+                attackState.motion = attack;
+                attackState.speed = 1.15f;
+                controller.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+                var toAttack = swimState.AddTransition(attackState);
+                toAttack.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                toAttack.hasExitTime = false;
+                toAttack.duration = 0.05f;
+                var toSwim = attackState.AddTransition(swimState);
+                toSwim.hasExitTime = true;
+                toSwim.exitTime = 0.92f;
+                toSwim.duration = 0.12f;
+            }
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssets();
+            return controller;
+        }
+
+        /// <summary>Builds the Megalodon from Assets/Models/Megalodon.fbx
+        /// (exported from Assets/Models/Megladon/megaladon.blend so Unity does
+        /// not need Blender in PATH). Creates the textured prefab, Swim/Attack
+        /// controller, coarse hull collider, card asset, and library entry.</summary>
+        [MenuItem("PirateRoyale/Build Megalodon Card")]
+        public static void BuildMegalodonCard()
+        {
+            AssetDatabase.ImportAsset(MegalodonFbxPath, ImportAssetOptions.ForceSynchronousImport);
+            var importer = AssetImporter.GetAtPath(MegalodonFbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                var defaults = importer.defaultClipAnimations ?? System.Array.Empty<ModelImporterClipAnimation>();
+                var sourceClips = importer.clipAnimations != null && importer.clipAnimations.Length > 0
+                    ? importer.clipAnimations
+                    : defaults;
+                var clips = new List<ModelImporterClipAnimation>(sourceClips);
+                bool changed = importer.clipAnimations == null || importer.clipAnimations.Length == 0;
+                for (int i = 0; i < clips.Count; i++)
+                {
+                    var clip = clips[i];
+                    foreach (var defClip in defaults)
+                    {
+                        if (defClip.takeName == clip.takeName &&
+                            (Mathf.Abs(clip.firstFrame - defClip.firstFrame) > 0.01f ||
+                             Mathf.Abs(clip.lastFrame - defClip.lastFrame) > 0.01f))
+                        {
+                            clip.firstFrame = defClip.firstFrame;
+                            clip.lastFrame = defClip.lastFrame;
+                            clips[i] = clip;
+                            changed = true;
+                            break;
+                        }
+                    }
+                    if (clip.name.EndsWith("Swim", System.StringComparison.OrdinalIgnoreCase) && !clip.loopTime)
+                    { clip.loopTime = true; clips[i] = clip; changed = true; }
+                    if (clip.name.EndsWith("Attack", System.StringComparison.OrdinalIgnoreCase) && clip.loopTime)
+                    { clip.loopTime = false; clips[i] = clip; changed = true; }
+                }
+                if (changed && clips.Count > 0) { importer.clipAnimations = clips.ToArray(); importer.SaveAndReimport(); }
+            }
+
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+
+            var def = CardDatabase.Get("megalodon");
+            if (def == null) { Debug.LogError("[PirateRoyale] Missing megalodon CardData."); return; }
+            string prefabPath = BuildUnitPrefab(def, ring, font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            string cardPath = "Assets/PirateRoyale/Data/Cards/megalodon.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed; asset.atkCd = def.AtkCd;
+            asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow; asset.burn = def.Burn;
+            asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius; asset.tentacles = def.Tentacles;
+            asset.pull = def.Pull; asset.dualShot = def.DualShot; asset.shellArmor = def.ShellArmor;
+            asset.targetsKingGunboats = def.TargetsKingGunboats; asset.healAura = def.HealAura;
+            asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn; asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.16f, 0.28f, 0.34f);
+            EditorUtility.SetDirty(asset);
+
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>("Assets/PirateRoyale/Data/UnitPrefabLibrary.asset");
+            if (library != null && prefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int index = keys.IndexOf(def.Id);
+                if (index < 0) { keys.Add(def.Id); prefabs.Add(prefab); }
+                else if (index < prefabs.Count) prefabs[index] = prefab;
+                else prefabs.Add(prefab);
+                library.keys = keys.ToArray(); library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Megalodon card built: prefab={prefabPath}, source={MegalodonFbxPath}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        [InitializeOnLoadMethod]
+        private static void AutoBuildMegalodonIfMissing()
+        {
+            if (Application.isBatchMode) return;
+            EditorApplication.delayCall += () =>
+            {
+                if (EditorApplication.isCompiling || EditorApplication.isUpdating || Application.isPlaying) return;
+                if (!System.IO.File.Exists(MegalodonFbxPath)) return;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Units/megalodon.prefab");
+                var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>("Assets/PirateRoyale/Data/UnitPrefabLibrary.asset");
+                int idx = (library != null && library.keys != null) ? System.Array.IndexOf(library.keys, "megalodon") : -1;
+                bool inLibrary = idx >= 0 && library.prefabs != null && idx < library.prefabs.Length && library.prefabs[idx] != null;
+                if (prefab != null && inLibrary) return;
+                BuildMegalodonCard();
+            };
         }
 
         public const string DolphinRiderFbxPath = "Assets/Models/DolphinRider.fbx";
@@ -1757,7 +2124,8 @@ namespace PirateRoyale.EditorTools
             }
 
             BuildMaterials();
-            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
             TMP_FontAsset font = null;
             var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
             if (fontGuids.Length > 0)
@@ -1837,7 +2205,8 @@ namespace PirateRoyale.EditorTools
             }
 
             BuildMaterials();
-            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
             TMP_FontAsset font = null;
             var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
             if (fontGuids.Length > 0)
@@ -1951,7 +2320,8 @@ namespace PirateRoyale.EditorTools
         public static void BuildSideboatOption()
         {
             BuildMaterials();
-            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset") ?? BuildRingMesh();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
             TMP_FontAsset font = null;
             var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
             if (fontGuids.Length > 0)

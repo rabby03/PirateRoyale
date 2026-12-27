@@ -104,6 +104,8 @@ namespace PirateRoyale.Data
         public float islandAvoidMargin = 18f;
         [Tooltip("Dolphin Rider's full dolphin-and-rider visual clearance in HTML units. Covers the nose and boy; affects troop separation only, not deployment spacing.")]
         public float dolphinCollisionRadius = 82f;
+        [Tooltip("Megalodon's visual hull clearance in HTML units (exact snout tip at peak bite lunge). Used by troop/ship separation, attack distance, and island avoidance.")]
+        public float megalodonCollisionRadius = 132f;
         public float deployBoundX = 400f;
         public float deployBoundZ = 480f;
         public float groupOffsetX = 34f;

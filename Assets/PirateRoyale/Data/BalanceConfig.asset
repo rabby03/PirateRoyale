@@ -38,6 +38,7 @@ MonoBehaviour:
   islandCollideRz: 124
   islandAvoidMargin: 18
   dolphinCollisionRadius: 82
+  megalodonCollisionRadius: 132
   deployBoundX: 400
   deployBoundZ: 480
   groupOffsetX: 34

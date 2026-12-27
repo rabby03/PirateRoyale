@@ -618,6 +618,8 @@ namespace PirateRoyale.Core
             // the target mesh.
             if (e.CardId == "dolphin_rider" && target != null)
                 return Math.Max(e.Range, Bal.DolphinCollisionRadius + BodyRadius(target));
+            if (e.CardId == "megalodon" && target != null)
+                return Math.Max(e.Range, Bal.MegalodonCollisionRadius + VisualHalfRadius(target) + 2f);
             if (e.CardId == "shark_dragon" && target != null &&
                 target.TerrainType == Terrain.Island)
             {
@@ -771,7 +773,7 @@ namespace PirateRoyale.Core
                     if (e.TargetsKingGunboats && !(other.IsShip && (other.Role == UnitRole.King || other.Role == UnitRole.Flank))) continue;
                     // Dolphin Rider: water-surface striker — does not attack
                     // air troops or island-terrain troops/posts.
-                    if (e.CardId == "dolphin_rider" &&
+                    if ((e.CardId == "dolphin_rider" || e.CardId == "megalodon") &&
                         (other.TerrainType == Terrain.Air || other.TerrainType == Terrain.Island)) continue;
                     float d = Dist(other.X, other.Z, e.X, e.Z);
                     if (d < best) { best = d; target = other; }
@@ -810,7 +812,7 @@ namespace PirateRoyale.Core
                     // Shark Dragon engaging a (midway) enemy: swim straight at
                     // it — target position, not (target.X, far goalZ), which
                     // sails past the blocker instead of clearing it.
-                    if ((e.CardId == "shark_dragon" || e.CardId == "dolphin_rider") && target != null &&
+                    if ((e.CardId == "shark_dragon" || e.CardId == "dolphin_rider" || e.CardId == "megalodon") && target != null &&
                         target.TerrainType != Terrain.Island)
                     {
                         // Face-ram units must close on the actual intermediary
@@ -1119,7 +1121,19 @@ namespace PirateRoyale.Core
             e.Role == UnitRole.Building ? 20f : 14f;
 
         private float CollisionRadius(Entity e) =>
-            e.CardId == "dolphin_rider" ? Math.Max(BodyRadius(e), Bal.DolphinCollisionRadius) : BodyRadius(e);
+            e.CardId == "dolphin_rider" ? Math.Max(BodyRadius(e), Bal.DolphinCollisionRadius) :
+            e.CardId == "megalodon" ? Math.Max(BodyRadius(e), Bal.MegalodonCollisionRadius) : BodyRadius(e);
+
+        private float VisualHalfRadius(Entity e) =>
+            e.CardId == "megalodon" ? Math.Max(BodyRadius(e), Bal.MegalodonCollisionRadius) :
+            e.CardId == "dolphin_rider" ? Math.Max(BodyRadius(e), Bal.DolphinCollisionRadius) :
+            e.CardId == "shark_dragon" ? 88f :
+            e.IsShip ? (e.Role == UnitRole.King ? 58f : 44f) :
+            e.Role == UnitRole.Ship ? (e.CardId == "armored_galleon" ? 68f : e.CardId == "pirate_ship" ? 58f : 44f) :
+            e.Role == UnitRole.Building ? 20f :
+            e.CardId == "reef_giant" ? 30f :
+            e.CardId == "croc_raider" ? 28f :
+            BodyRadius(e);
 
         private static float PlacementRadius(CardData def) =>
             def.Role == UnitRole.Ship ? 22f :
@@ -1129,13 +1143,15 @@ namespace PirateRoyale.Core
             e.IsShip ? (e.Role == UnitRole.King ? 60f : 45f) : BodyRadius(e);
 
         private static float BodyMass(Entity e) =>
-            e.Mine || e.Role == UnitRole.Building ? float.PositiveInfinity :
+            e.IsShip || e.Mine || e.Role == UnitRole.Building ? float.PositiveInfinity :
             e.Role == UnitRole.Ship ? 3f : 1f;
 
         /// <summary>Physics-style positional separation: overlapping units
         /// (troops and deployed ships alike) are pushed apart along their
         /// connecting axis by mass share, so nothing passes through another
-        /// unit. Air units only collide with air units. A separation step
+        /// unit. Air units only collide with air units. Megalodon uses full
+        /// visual hull clearance against all non-air units and immovable arena
+        /// ships so its snout never clips through meshes. A separation step
         /// that would push a unit into the island from outside is cancelled
         /// for that unit (island push-out owns that boundary).</summary>
         private void SeparateUnits()
@@ -1144,17 +1160,22 @@ namespace PirateRoyale.Core
             for (int i = 0; i < ents.Count; i++)
             {
                 var a = ents[i];
-                if (a.IsShip || a.Hp <= 0f) continue;
+                if (a.Hp <= 0f) continue;
                 bool aAir = a.TerrainType == Terrain.Air;
+                bool aMega = a.CardId == "megalodon";
 
                 for (int j = i + 1; j < ents.Count; j++)
                 {
                     var b = ents[j];
-                    if (b.IsShip || b.Hp <= 0f) continue;
+                    if (b.Hp <= 0f) continue;
+                    bool bMega = b.CardId == "megalodon";
+                    if ((a.IsShip || b.IsShip) && !aMega && !bMega) continue;
                     if (aAir != (b.TerrainType == Terrain.Air)) continue;
 
                     float dx = b.X - a.X, dz = b.Z - a.Z;
-                    float rr = CollisionRadius(a) + CollisionRadius(b);
+                    float rr = (aMega || bMega)
+                        ? VisualHalfRadius(a) + VisualHalfRadius(b)
+                        : CollisionRadius(a) + CollisionRadius(b);
                     float d2 = dx * dx + dz * dz;
                     if (d2 >= rr * rr) continue;
 

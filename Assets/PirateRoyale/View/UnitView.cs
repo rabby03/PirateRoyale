@@ -90,7 +90,7 @@ namespace PirateRoyale.View
         private bool _hasMovingParam;
 
         private bool _isShipLike;
-        private bool _isDolphinRider;
+        private bool _snapAttackYaw;
         private float _desiredYaw;
         private bool _hasDesiredYaw;
 
@@ -726,9 +726,10 @@ namespace PirateRoyale.View
                 Mathf.Rad2Deg;
 
             _hasDesiredYaw = true;
-            // The dolphin's attack is a face-ram. Snap to the Shot target so
-            // the attack animation cannot visibly land with its rear fins.
-            if (_isDolphinRider)
+            // Melee strikers (dolphin rider, megalodon) attack head-on. Snap
+            // to the Shot target so the attack animation cannot visibly land
+            // with their rear fins.
+            if (_snapAttackYaw)
                 transform.rotation = Quaternion.Euler(0f, _desiredYaw, 0f);
         }
 
@@ -1122,7 +1123,7 @@ namespace PirateRoyale.View
             _duckMuzzlePending = false;
             _duckSyncFrames = 0;
             _hasDesiredYaw = false;
-            _isDolphinRider = entity.CardId == "dolphin_rider";
+            _snapAttackYaw = entity.CardId == "dolphin_rider" || entity.CardId == "megalodon";
             _floatBody.Reset();
             OnWaterNow = false;
             _velSmooth = Vector3.zero;
@@ -1574,11 +1575,11 @@ namespace PirateRoyale.View
                  (entity.CardId == "pirate_archer" && _velSmooth.magnitude < 0.08f) ||
                  (entity.CardId == "duck_musketeer" && _velSmooth.magnitude < 0.35f) ||
                  (entity.CardId == "shark_dragon" && _velSmooth.magnitude < 0.35f) ||
-                 // Separation can move the dolphin backward from the target
-                 // immediately after a face-ram. Keep its attack heading
-                 // during the cooldown instead of treating that correction
-                 // as a 180-degree travel turn.
-                 (entity.CardId == "dolphin_rider" &&
+                 // Separation can move large melee water units backward from the
+                 // target immediately after an attack. Keep their attack heading
+                 // during the cooldown instead of treating that correction as a
+                 // 180-degree travel turn.
+                 ((entity.CardId == "dolphin_rider" || entity.CardId == "megalodon") &&
                   (_velSmooth.magnitude < 0.35f || entity.Cd > 0f))))
             {
                 // Ships always track their aim; the raft archer and the Shark

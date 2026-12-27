@@ -81,12 +81,17 @@ namespace PirateRoyale.PlayTests
                 if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == idleHash) sawIdle = true;
             }
             Assert.That(sawIdle, Is.True, "Idle plays while gliding");
+            // Re-capture the muzzle now (it has moved with the duck).
+            Assert.That(view.TryGetMuzzleWorld(out muzzlePos), Is.True, "muzzle still resolved after gliding");
             var vel = view.transform.position - rootA; vel.y = 0f;
             Assert.That(vel.magnitude, Is.GreaterThan(0.1f), "duck actually advances");
             Vector3 mzAxis = muzzlePos - view.transform.position; mzAxis.y = 0f;
             Debug.Log($"[DuckMusketeerTests] heading vel={vel.normalized} muzzleAxis={mzAxis.normalized} muzzle={muzzlePos}");
             Assert.That(Vector3.Dot(mzAxis.normalized, vel.normalized), Is.GreaterThan(0.2f),
                 "musket muzzle leads the travel direction (model faces travel direction)");
+            Debug.Log($"[DuckMusketeerTests] muzzle offset from root = {mzAxis.magnitude:F3} m");
+            Assert.That(mzAxis.magnitude, Is.InRange(0.25f, 0.75f),
+                $"muzzle sits a gun-length ahead of the body centre ({mzAxis.magnitude:F2} m)");
 
             RenderProof(view);
 
@@ -94,31 +99,77 @@ namespace PirateRoyale.PlayTests
             // must play, the head must recoil, and the prey must take damage.
             var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
             Assert.That(prey != null, Is.True);
-            prey.X = entity.X;
-            prey.Z = entity.Z - 180f;
+            // Diag front-side park: the duck must ROTATE from its travel
+            // heading to aim at the prey (face/gun/bullet sync during shot).
+            prey.X = entity.X + 150f;
+            prey.Z = entity.Z - 100f;
             prey.Hp = prey.MaxHp;
             prey.Dmg = 0f;
+            prey.Speed = 0f;
             float preyHp = prey.Hp;
             bool sawAttack = false;
+            bool renderedAttack = false;
             float maxHeadShift = 0f;
+            float bestAimDot = -1f;
+            float bestSpawnGap = float.MaxValue;
             for (int i = 0; i < 6000; i++)
             {
                 yield return null;
+                prey.X = entity.X + 150f;
+                prey.Z = entity.Z - 100f;
+                prey.Speed = 0f;
                 if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash == atkHash)
                 {
                     sawAttack = true;
                     maxHeadShift = Mathf.Max(maxHeadShift, Vector3.Distance(
                         view.transform.InverseTransformPoint(head.position), headLocalA));
                 }
-                if (sawAttack && prey.Hp < preyHp && maxHeadShift > 0.015f) break;
+                // Gun direction (root -> muzzle node) vs bullet direction
+                // (root -> prey): must converge while firing.
+                if (view.TryGetMuzzleWorld(out var mzNow))
+                {
+                    Vector3 gunAxis = mzNow - view.transform.position; gunAxis.y = 0f;
+                    Vector3 toPrey = ArenaView.ToUnity(prey.X, prey.Z) - view.transform.position; toPrey.y = 0f;
+                    if (gunAxis.sqrMagnitude > 0.0001f && toPrey.sqrMagnitude > 0.0001f && sawAttack)
+                    {
+                        float dot = Vector3.Dot(gunAxis.normalized, toPrey.normalized);
+                        bestAimDot = Mathf.Max(bestAimDot, dot);
+                        if (dot > 0.85f && !renderedAttack)
+                        {
+                            RenderProof(view, "_attack");
+                            renderedAttack = true;
+                        }
+                        // Bullet spawn sync (deterministic): while aligned,
+                        // the visual muzzle's forward/lateral offset from
+                        // the root must match the sim muzzle offset the
+                        // bullet spawns at (same axis, same distance) - so
+                        // bullets leave from the gun mouth along the gun.
+                        if (dot > 0.85f)
+                        {
+                            Vector3 off = mzNow - view.transform.position;
+                            float fwdComp = Vector3.Dot(off, toPrey.normalized);
+                            Vector3 rightDir = new Vector3(toPrey.normalized.z, 0f, -toPrey.normalized.x);
+                            float latComp = Mathf.Abs(Vector3.Dot(off, rightDir));
+                            float simOff = CardDatabase.Get("duck_musketeer").MuzzleOffset / 100f;
+                            bestSpawnGap = Mathf.Min(bestSpawnGap,
+                                Mathf.Abs(fwdComp - simOff) + latComp);
+                        }
+                    }
+                }
+                if (sawAttack && prey.Hp < preyHp && maxHeadShift > 0.015f && bestAimDot > 0.8f) break;
             }
             Assert.That(sawAttack, Is.True, "Attack (recoil) state plays when the duck fires");
             Assert.That(prey.Hp, Is.LessThan(preyHp), "musket fire damages the prey");
             Assert.That(maxHeadShift, Is.GreaterThan(0.015f),
                 $"head recoils during the shot (local shift {maxHeadShift:F3} m)");
+            Assert.That(bestAimDot, Is.GreaterThan(0.8f),
+                $"duck rotates to face the prey while firing - gun direction synced with bullet direction (best dot {bestAimDot:F2})");
+            Assert.That(bestSpawnGap, Is.LessThan(0.2f),
+                $"visual muzzle offset matches sim bullet spawn (best fwd/lat error {bestSpawnGap:F2} m)");
+            Assert.That(renderedAttack, Is.True, "attack proof rendered");
         }
 
-        private static void RenderProof(UnitView view)
+        private static void RenderProof(UnitView view, string suffix = "")
         {
             Vector3 target = view.transform.position;
             var hidden = new System.Collections.Generic.List<Renderer>();
@@ -136,7 +187,10 @@ namespace PirateRoyale.PlayTests
             cam.backgroundColor = new Color(0.35f, 0.55f, 0.65f);
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.fieldOfView = 35f;
-            cam.transform.position = target + new Vector3(1.15f, 0.6f, 1.3f);
+            // Camera relative to the duck's current facing: side profile
+            // showing the grip whether gliding or aimed at a side target.
+            cam.transform.position = target + view.transform.forward * 1.8f +
+                                     view.transform.right * 1.25f + Vector3.up * 0.55f;
             cam.transform.LookAt(target + Vector3.up * 0.3f);
             var rt = new RenderTexture(640, 480, 24);
             cam.targetTexture = rt;
@@ -147,7 +201,7 @@ namespace PirateRoyale.PlayTests
             tex.Apply();
             RenderTexture.active = null;
             cam.targetTexture = null;
-            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "duck_musketeer_proof.png"));
+            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", "duck_musketeer_proof" + suffix + ".png"));
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllBytes(path, ImageConversion.EncodeToPNG(tex));
             Debug.Log($"[DuckMusketeerTests] proof render -> {path}");

@@ -71,6 +71,8 @@ namespace PirateRoyale.View
         private static Material s_barFgMat;
 
         private Transform _muzzle;
+        private bool _duckMuzzlePending;
+        private int _duckSyncFrames;
         // Skeletal-model units (e.g. Bomber Parrots FBX): Fly loops while
         // moving; an "Attack" state is played whenever the sim fires (Cd reset).
         private Animator _animator;
@@ -759,10 +761,26 @@ namespace PirateRoyale.View
             if (_muzzle != null)
                 return;
 
+            // Duck Musketeer: its muzzle is a skinned mesh (no usable node
+            // or bounds), so the tip is resolved a few frames into Sync
+            // (ResolveDuckMuzzle) once the pooled view has a valid matrix
+            // and posed animator - baking at Bind explodes (degenerate
+            // pooled matrices).
+            foreach (var child in GetComponentsInChildren<Transform>(true))
+            {
+                if (child.name == "Musket")
+                {
+                    _duckMuzzlePending = true;
+                    _duckSyncFrames = 0;
+                    return;
+                }
+            }
+
             // King FBX nodes are muzzle_blue/muzzle_red; gunboat nodes are
             // blue_muzzle/red_muzzle — match both orders, then any "muzzle".
             string[] priority =
             {
+                "MuzzleTip",
                 "muzzle_blue",
                 "muzzle_red",
                 "blue_muzzle",
@@ -826,28 +844,117 @@ namespace PirateRoyale.View
 
             if (hasBounds)
             {
-                Vector3 direction =
-                    bounds.center - transform.position;
+                // Compute the tip in ROOT-LOCAL space: pooled views can be
+                // bound at any yaw, and a world-space tip computed then
+                // leaves the marker pointing sideways/backwards from the
+                // real barrel for the view's whole life (duck muzzle puff
+                // and gun-direction sync were ~66 degrees off this way).
+                Vector3 localCentre =
+                    transform.InverseTransformPoint(bounds.center);
 
-                direction.y = 0f;
+                Vector3 localDir = localCentre;
+                localDir.y = 0f;
 
-                if (direction.sqrMagnitude < 0.0001f)
-                    direction = gun.forward;
+                if (localDir.sqrMagnitude < 0.0001f)
+                {
+                    localDir =
+                        transform.InverseTransformDirection(gun.forward);
+                    localDir.y = 0f;
+                }
 
-                direction.Normalize();
+                localDir.Normalize();
 
-                float extent =
-                    bounds.extents.x * Mathf.Abs(direction.x) +
-                    bounds.extents.z * Mathf.Abs(direction.z);
+                float extent = 0f;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3(
+                        (i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                        bounds.center.y,
+                        (i & 2) == 0 ? bounds.min.z : bounds.max.z);
+                    float along = Vector3.Dot(
+                        transform.InverseTransformPoint(corner) - localCentre,
+                        localDir);
+                    if (along > extent) extent = along;
+                }
 
-                Vector3 tip =
-                    bounds.center + direction * extent;
+                Vector3 tipLocal = localCentre + localDir * extent;
+                tipLocal.y = localCentre.y;
 
-                tip.y = bounds.center.y;
-                marker.transform.position = tip;
+                marker.transform.position =
+                    transform.TransformPoint(tipLocal);
             }
 
             _muzzle = marker.transform;
+        }
+
+        /// <summary>Duck Musketeer only: locate the real barrel tip by
+        /// baking the skinned musket mesh at bind pose and taking its
+        /// foremost vertex (root-local +Z). The marker is parented to the
+        /// Chest bone so muzzle FX spawn exactly at the gun mouth through
+        /// aim/recoil. Retries each Sync frame until the bake is sane.</summary>
+        private bool ResolveDuckMuzzle()
+        {
+            Transform musketNode = null;
+            Transform chestBone = null;
+            foreach (var child in GetComponentsInChildren<Transform>(true))
+            {
+                if (musketNode == null && child.name == "Musket")
+                    musketNode = child;
+                if (chestBone == null && child.name == "Chest")
+                    chestBone = child;
+            }
+            if (musketNode == null)
+                return false;
+
+            var smr = musketNode.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (smr == null)
+                return false;
+
+            // Bind-pose vertices from the shared mesh, transformed by the
+            // renderer's local-to-world matrix: exact at rest pose and
+            // immune to the bone-matrix blow-ups BakeMesh hits on this
+            // prefab. (Resolved a few Sync frames in, when matrices are
+            // valid; sanity-checked, retried until plausible.)
+            var verts = smr.sharedMesh.vertices;
+            if (verts.Length == 0)
+                return false;
+            var l2w = smr.transform.localToWorldMatrix;
+            var world = new Vector3[verts.Length];
+            for (int i = 0; i < verts.Length; i++)
+                world[i] = l2w.MultiplyPoint(verts[i]);
+            verts = world;
+
+            // Barrel tip = foremost vertex in root-local space (+Z is the
+            // unit forward; resolved during Sync when the root matrix is
+            // valid). Lateral penalty keeps centred barrel-tip verts ahead
+            // of off-axis stock/sight extremes.
+            Vector3 bestTip = default;
+            float bestScore = float.NegativeInfinity;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 w = verts[i];
+                float dist = Vector3.Distance(w, transform.position);
+                if (dist < 0.15f || dist > 0.9f) continue;
+                Vector3 local = transform.InverseTransformPoint(w);
+                float score = local.z - Mathf.Abs(local.x) * 0.5f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestTip = w;
+                }
+            }
+            if (bestScore == float.NegativeInfinity)
+                return false; // no plausible tip yet - retry next frame
+
+            // Parent to the root (not the bone chain): the baked tip world
+            // position at bind converts to a correct root-local offset, and
+            // the marker then rigidly follows the unit. Chest-bone parenting
+            // corrupted the offset through the armature/fit transform chain.
+            var marker = new GameObject("FrontCannonMuzzle");
+            marker.transform.SetParent(transform, false);
+            marker.transform.position = bestTip;
+            _muzzle = marker.transform;
+            return true;
         }
 
         // ----------------------------------------------------
@@ -1007,6 +1114,8 @@ namespace PirateRoyale.View
             _islandY = 0f;
             _islandSampleX = float.NaN;
             _islandSampleZ = float.NaN;
+            _duckMuzzlePending = false;
+            _duckSyncFrames = 0;
             _hasDesiredYaw = false;
             _floatBody.Reset();
             OnWaterNow = false;
@@ -1457,6 +1566,7 @@ namespace PirateRoyale.View
             if (_hasDesiredYaw &&
                 (_isShipLike ||
                  (entity.CardId == "pirate_archer" && _velSmooth.magnitude < 0.08f) ||
+                 (entity.CardId == "duck_musketeer" && _velSmooth.magnitude < 0.35f) ||
                  (entity.CardId == "shark_dragon" && _velSmooth.magnitude < 0.35f)))
             {
                 // Ships always track their aim; the raft archer and the Shark
@@ -1528,6 +1638,14 @@ namespace PirateRoyale.View
             // ------------------------------------------------
             // WATER FLOATING
             // ------------------------------------------------
+
+            // Duck muzzle tip: resolve once posed (see FindMuzzle).
+            if (_duckMuzzlePending)
+            {
+                _duckSyncFrames++;
+                if (_duckSyncFrames > 2 && ResolveDuckMuzzle())
+                    _duckMuzzlePending = false;
+            }
 
             OnWaterNow = !air &&
                 (entity.TerrainType == Terrain.Water || _isShipLike);

@@ -1334,8 +1334,11 @@ namespace PirateRoyale.EditorTools
             var importer = AssetImporter.GetAtPath(DuckMusketeerFbxPath) as ModelImporter;
             if (importer != null)
             {
-                var clips = new List<ModelImporterClipAnimation>(importer.clipAnimations);
+                // Read/Write so UnitView can read the musket's bind-pose
+                // vertices to locate the real barrel tip at runtime.
                 bool changed = false;
+                if (!importer.isReadable) { importer.isReadable = true; changed = true; }
+                var clips = new List<ModelImporterClipAnimation>(importer.clipAnimations);
                 for (int i = 0; i < clips.Count; i++)
                 {
                     var c = clips[i];

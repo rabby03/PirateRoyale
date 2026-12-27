@@ -36,6 +36,7 @@ MonoBehaviour:
   shellArmor: 0
   targetsKingGunboats: 0
   mine: 0
+  muzzleOffset: 30
   healAura: 0
   lifeT: 0
   deathSpawn: 

@@ -41,11 +41,11 @@ namespace PirateRoyale.View
         [Tooltip("Use the sliders below as the middle-island collision ellipse. Applied at match start AND refreshed every frame during a match, so tweaking while the game runs in the editor takes effect immediately. When OFF, BattleController falls back to islandCollideArea (if assigned) then BalanceConfig.")]
         public bool useIslandColliderSliders = true;
         [Range(0.5f, 4f)]
-        [Tooltip("Island collider radius along world X, in metres. Default 2.22 fitted to the IslandGroup island mesh waterline footprint; use menu PirateRoyale > Fit Island Collider To Island Mesh after moving/rescaling the mesh.")]
-        public float islandColliderRadiusX = 2.22f;
+        [Tooltip("Island collider radius along world X, in metres. Default 2.13 fitted to the IslandGroup island mesh waterline footprint; use menu PirateRoyale > Fit Island Collider To Island Mesh after moving/rescaling the mesh.")]
+        public float islandColliderRadiusX = 2.13f;
         [Range(0.3f, 3f)]
-        [Tooltip("Island collider radius along world Z, in metres (default 1.30, fitted to the island mesh).")]
-        public float islandColliderRadiusZ = 1.30f;
+        [Tooltip("Island collider radius along world Z, in metres (default 1.24, fitted to the island mesh).")]
+        public float islandColliderRadiusZ = 1.24f;
         [Tooltip("Island collider centre in world metres (x, z). Default (0.15, 0) = island mesh footprint centre.")]
         public Vector2 islandColliderCentre = new Vector2(0.15f, -0.07f);
         [Range(0f, 1f)]
@@ -77,7 +77,7 @@ namespace PirateRoyale.View
 
         // Effective collide ellipse (HTML units) for the editor gizmo,
         // refreshed from the active balance at match start / slider edits.
-        private float _gizmoCx = 15f, _gizmoCz = 7f, _gizmoRx = 222f, _gizmoRz = 130f, _gizmoMargin = 18f;
+        private float _gizmoCx = 15f, _gizmoCz = 7f, _gizmoRx = 213f, _gizmoRz = 124f, _gizmoMargin = 18f;
 
         // Visual child (ellipse disc + prism MeshCollider) synced from the
         // sliders, plus the last-applied slider tuple for live-change checks.
@@ -129,11 +129,16 @@ namespace PirateRoyale.View
                 _islandColliderVisual = go.transform;
             }
 
+            // Code material wins over any scene-baked one (fully transparent).
+            var visRend = _islandColliderVisual.GetComponent<MeshRenderer>();
+            if (visRend != null && visRend.sharedMaterial != IslandColliderMat())
+                visRend.sharedMaterial = IslandColliderMat();
+
             _islandColliderVisual.position = new Vector3(
                 islandColliderCentre.x, 0.02f, islandColliderCentre.y);
             _islandColliderVisual.rotation = Quaternion.identity;
             _islandColliderVisual.localScale = new Vector3(
-                Mathf.Max(0.01f, islandColliderRadiusX * 2f), 1f,
+                Mathf.Max(0.01f, islandColliderRadiusX * 2f), 0.06f,
                 Mathf.Max(0.01f, islandColliderRadiusZ * 2f));
             _islandColliderVisual.gameObject.SetActive(showIslandCollider);
 
@@ -160,7 +165,9 @@ namespace PirateRoyale.View
             if (s_islandColliderMat != null) return s_islandColliderMat;
             var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
             s_islandColliderMat = new Material(sh);
-            var c = new Color(0f, 0.85f, 1f, 0.16f);
+            // Fully transparent: the ellipse disc is editing feedback only
+            // (the Scene-view gizmo still shows it); nothing renders in game.
+            var c = new Color(0f, 0.85f, 1f, 0f);
             if (s_islandColliderMat.HasProperty("_BaseColor")) s_islandColliderMat.SetColor("_BaseColor", c);
             if (s_islandColliderMat.HasProperty("_Color")) s_islandColliderMat.SetColor("_Color", c);
             if (s_islandColliderMat.HasProperty("_Surface")) s_islandColliderMat.SetFloat("_Surface", 1f);

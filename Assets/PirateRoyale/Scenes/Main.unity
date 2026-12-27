@@ -364,8 +364,8 @@ Material:
     - _Surface: 1
     - _ZWrite: 0
     m_Colors:
-    - _BaseColor: {r: 0, g: 0.85, b: 1, a: 0.16}
-    - _Color: {r: 0, g: 0.85, b: 1, a: 0.16}
+    - _BaseColor: {r: 0, g: 0.85, b: 1, a: 0}
+    - _Color: {r: 0, g: 0.85, b: 1, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!1 &490437802
@@ -703,8 +703,8 @@ MonoBehaviour:
   generateSideDecor: 0
   islandCollideArea: {fileID: 0}
   useIslandColliderSliders: 1
-  islandColliderRadiusX: 2.2191894
-  islandColliderRadiusZ: 1.3018054
+  islandColliderRadiusX: 2.13
+  islandColliderRadiusZ: 1.24
   islandColliderCentre: {x: 0.15149438, y: -0.07170743}
   islandAvoidMarginM: 0.18
   showIslandCollider: 1

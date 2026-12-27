@@ -34,8 +34,8 @@ MonoBehaviour:
   islandDeployRadius: 1.05
   islandCollideCx: 15
   islandCollideCz: 7
-  islandCollideRx: 222
-  islandCollideRz: 130
+  islandCollideRx: 213
+  islandCollideRz: 124
   islandAvoidMargin: 18
   deployBoundX: 400
   deployBoundZ: 480

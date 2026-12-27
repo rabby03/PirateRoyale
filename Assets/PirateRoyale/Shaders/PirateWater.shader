@@ -224,10 +224,10 @@ Shader "PirateRoyale/Water"
                 half3 water = lerp(_BaseColor.rgb * 0.82, _BaseColor.rgb * 1.18, depthVar);
 
                 // --- shallow tint: around the centre island (ellipse SDF in
-                // Unity units; radii 2.22 x 1.30 centred at (0.15, -0.07),
+                // Unity units; radii 2.13 x 1.24 centred at (0.15, -0.07),
                 // fitted to the IslandGroup island mesh waterline footprint
                 // so the shallow/foam ring sits just outside the visible mesh).
-                float islandE = length((p - float2(0.15, -0.07)) / float2(2.22, 1.30));
+                float islandE = length((p - float2(0.15, -0.07)) / float2(2.13, 1.24));
                 half islandShallow = 1.0 - smoothstep(1.0, 1.45, islandE);
                 half shoreShallow = smoothstep(3.9, 5.4, abs(p.x)) * 0.45;
                 half shallowMask = saturate(islandShallow + shoreShallow);

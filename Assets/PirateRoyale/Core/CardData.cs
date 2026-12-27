@@ -81,12 +81,12 @@ namespace PirateRoyale.Core
         // (applied at match start, refreshed live while a match runs).
         // Defaults are fitted to the visible IslandGroup/Island mesh
         // footprint at the waterline (menu Fit Island Collider To Island
-        // Mesh): centre (0.15, -0.07) m, radii 2.22 x 1.30 m.
+        // Mesh): centre (0.15, -0.07) m, radii 2.13 x 1.24 m (exact cover, no extra margin).
         // Steering deflects inside radii + margin + body radius; units are
         // pushed out of the body-expanded ellipse; non-island troops
         // cannot be placed inside it (group members included).
         public float IslandCollideCx = 15f, IslandCollideCz = 7f;
-        public float IslandCollideRx = 222f, IslandCollideRz = 130f;
+        public float IslandCollideRx = 213f, IslandCollideRz = 124f;
         public float IslandAvoidMargin = 18f;
         public float DeployBoundX = 400f, DeployBoundZ = 480f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
         public float FirstAttackDelay = 0.35f, LevelScalePerLevel = 0.1f;

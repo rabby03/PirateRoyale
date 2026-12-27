@@ -99,7 +99,7 @@ namespace PirateRoyale.Data
         [Header("Middle Island Collision (manually selectable)")]
         [Tooltip("Collision ellipse centre (HTML units) and radii, fitted to the IslandGroup island mesh waterline footprint (centre ~(15,0), radii ~(220,142)). Overridden by the ArenaView island-collider inspector sliders when enabled there (live in Play Mode).")]
         public float islandCollideCx = 15f, islandCollideCz = 7f;
-        public float islandCollideRx = 222f, islandCollideRz = 130f;
+        public float islandCollideRx = 213f, islandCollideRz = 124f;
         [Tooltip("Troops steer around the island inside collide-radii + this margin.")]
         public float islandAvoidMargin = 18f;
         public float deployBoundX = 400f;

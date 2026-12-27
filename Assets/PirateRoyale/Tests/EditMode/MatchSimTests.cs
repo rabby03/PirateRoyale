@@ -630,8 +630,8 @@ namespace PirateRoyale.Tests
             // diagonal-lobe coverage): the old 121x67 ellipse covered less
             // than half the mesh, so troops visibly clipped into it.
             var bal = BalanceData.Default;
-            Assert.That(bal.IslandCollideRx, Is.GreaterThanOrEqualTo(215f), "default rx covers mesh half-width");
-            Assert.That(bal.IslandCollideRz, Is.GreaterThanOrEqualTo(125f), "default rz covers mesh depth (uniform-scale fit)");
+            Assert.That(bal.IslandCollideRx, Is.GreaterThanOrEqualTo(205f), "default rx covers mesh half-width (tight exact-cover fit)");
+            Assert.That(bal.IslandCollideRz, Is.GreaterThanOrEqualTo(115f), "default rz covers mesh depth (tight exact-cover fit)");
             Assert.That(bal.IslandCollideCx, Is.EqualTo(15f).Within(30f), "centre at mesh footprint centre x=0.15m");
             Assert.That(bal.IslandCollideCz, Is.EqualTo(7f).Within(15f), "centre at mesh footprint centre z=-0.07m (html flipped)");
         }

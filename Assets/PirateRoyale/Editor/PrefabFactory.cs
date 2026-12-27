@@ -1868,7 +1868,7 @@ namespace PirateRoyale.EditorTools
         /// <summary>Menu PirateRoyale/Build Island Collide Area — enables the
         /// ArenaView island-collider inspector sliders (the adjustable bar)
         /// with the mesh-fitted defaults (centre (0.15, 0) m, radii
-        /// 2.20 x 1.42 m) and creates the visible IslandCollideArea ellipse
+        /// 2.13 x 1.24 m) and creates the visible IslandCollideArea ellipse
         /// disc + collider prism under Arena. Adjust the sliders on the
         /// Arena object in the Inspector: changes apply live in the editor
         /// and during Play Mode matches. Re-running keeps your slider
@@ -1975,9 +1975,12 @@ namespace PirateRoyale.EditorTools
                 float v = Mathf.Sqrt(dx * dx + dz * dz);
                 if (v > fitScale) fitScale = v;
             }
-            // Small safety margin so waves/hull bob never kiss the mesh.
-            rx = rx * fitScale * 1.03f + 0.03f;
-            rz = rz * fitScale * 1.03f + 0.03f;
+            // Exact cover only (no extra margin): fitScale already grows
+            // the ellipse until every shoreline vertex is inside it. The
+            // visible gap in game is each troop's own hull radius, added
+            // by the sim on top of these radii.
+            rx = rx * fitScale + 0.005f;
+            rz = rz * fitScale + 0.005f;
 
             arena.useIslandColliderSliders = true;
             arena.islandColliderCentre = new Vector2(cx, cz);

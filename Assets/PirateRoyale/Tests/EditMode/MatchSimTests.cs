@@ -1022,6 +1022,59 @@ namespace PirateRoyale.Tests
                 "no bite attempted against the island troop (out of bite range by design)");
         }
 
+        [Test] public void SharkDragon_ClearsMidwayEnemyThenResumesToIslandTarget()
+        {
+            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var bal = sim.Bal;
+            Assert.That(sim.TryDeploy(Side.Enemy, "cannon_post", bal.IslandCollideCx, 0f, -1, out _), Is.True);
+            var post = Find(sim, "cannon_post", Side.Enemy);
+            Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", bal.IslandCollideCx, -160f, -1, out _), Is.True);
+            var blocker = Find(sim, "trained_shark", Side.Enemy);
+            Assert.That(blocker, Is.Not.Null);
+            // Park the blocker in the dragon's midway: between the dragon's
+            // start (z=300) and the island post (z=0), stationary.
+            blocker.X = bal.IslandCollideCx;
+            blocker.Z = 170f;
+            blocker.Speed = 0f;
+
+            Assert.That(sim.TryDeploy(Side.Player, "shark_dragon", bal.IslandCollideCx, 300f, -1, out _), Is.True);
+            var dragon = Find(sim, "shark_dragon", Side.Player);
+            Assert.That(dragon, Is.Not.Null);
+            sim.EnemyElixir = 0f; sim.PlayerElixir = 0f;
+
+            float postHp = post.Hp;
+            bool sawBiteBeforeJelly = false;
+            bool sawJelly = false;
+            bool blockerCleared = false;
+            for (int i = 0; i < 60 * 30 && post.Hp >= postHp; i++)
+            {
+                sim.Tick();
+                float ex = (dragon.X - bal.IslandCollideCx) / (bal.IslandCollideRx + 14f);
+                float ez = (dragon.Z - bal.IslandCollideCz) / (bal.IslandCollideRz + 14f);
+                Assert.That(ex * ex + ez * ez, Is.GreaterThanOrEqualTo(0.999f),
+                    $"tick {i}: dragon hull inside island mesh at ({dragon.X:F1},{dragon.Z:F1})");
+
+                bool biteNow = sim.Events.Any(ev => ev.Type == SimEventType.Shot &&
+                    ev.EntityId == dragon.Id && ev.ProjKindInt == (int)ProjKind.None);
+                bool jellyNow = sim.Events.Any(ev => ev.Type == SimEventType.Shot &&
+                    ev.EntityId == dragon.Id && ev.ProjKindInt == (int)ProjKind.WaterJelly);
+                if (biteNow && !sawJelly) sawBiteBeforeJelly = true;
+                if (jellyNow) sawJelly = true;
+
+                if (!blockerCleared && blocker.Hp <= 0f)
+                {
+                    blockerCleared = true;
+                    Assert.That(post.Hp, Is.EqualTo(postHp),
+                        "island post untouched while the midway blocker is being cleared");
+                }
+            }
+            Assert.That(blockerCleared, Is.True, "dragon clears the midway enemy");
+            Assert.That(sawBiteBeforeJelly, Is.True, "dragon bites the midway water enemy before resuming");
+            Assert.That(post.Hp, Is.LessThan(postHp),
+                "after clearing the midway enemy the dragon resumes and jellies the island post");
+            Assert.That(sawJelly, Is.True, "jelly resumed against the island target after the clear");
+        }
+
         [Test] public void PirateArcher_IsWaterRangedThatShootsAtRange()
         {
             var def = CardDatabase.Get("pirate_archer");

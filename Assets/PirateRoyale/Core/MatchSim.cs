@@ -620,6 +620,33 @@ namespace PirateRoyale.Core
             return e.Range;
         }
 
+        /// <summary>Nearest living enemy (other than <paramref name="exclude"/>)
+        /// standing in the dragon's midway: within engagement corridor of
+        /// the segment e → (destX,destZ), ahead of e (projection in (0,1)).
+        /// Corridor half-width is the dragon's effective attack range vs
+        /// that enemy plus the enemy's body radius — enemies just beside
+        /// the path line count, distant bystanders do not.</summary>
+        private Entity FindMidwayBlocker(Entity e, float destX, float destZ, Entity exclude)
+        {
+            float dx = destX - e.X, dz = destZ - e.Z;
+            float len2 = dx * dx + dz * dz;
+            if (len2 < 1f) return null;
+
+            Entity bestEnt = null; float bestD = float.MaxValue;
+            foreach (var other in Entities)
+            {
+                if (other.Side == e.Side || other.Hp <= 0f || other == exclude) continue;
+                float px = other.X - e.X, pz = other.Z - e.Z;
+                float t = (px * dx + pz * dz) / len2;
+                if (t <= 0.02f || t >= 0.98f) continue;
+                float perp = Dist(other.X, other.Z, e.X + dx * t, e.Z + dz * t);
+                if (perp > EffectiveAttackRange(e, other) + BodyRadius(other)) continue;
+                float d = Dist(other.X, other.Z, e.X, e.Z);
+                if (d < bestD) { bestD = d; bestEnt = other; }
+            }
+            return bestEnt;
+        }
+
         /// <summary>True when point (x,z) lies inside the island collide
         /// ellipse expanded by extraR on both radii. Passing a unit's body
         /// radius keeps the whole hull/body clear of the island mesh —
@@ -740,6 +767,24 @@ namespace PirateRoyale.Core
                     if (d < best) { best = d; target = other; }
                 }
 
+                // Shark Dragon: an enemy found in its midway (on the segment
+                // to its current target, or on its forward path to the goal)
+                // is cleared FIRST — engaged as the target until dead — and
+                // only then does the dragon resume to its original target.
+                if (e.CardId == "shark_dragon" && target != null)
+                {
+                    float fwdX = e.X < 0f ? -Bal.LaneX : Bal.LaneX;
+                    float fwdZ = e.Side == Side.Player ? Bal.GoalZPlayer : Bal.GoalZEnemy;
+                    var blocker = FindMidwayBlocker(e, target.X, target.Z, target);
+                    if (blocker == null && target.TerrainType == Terrain.Island)
+                        blocker = FindMidwayBlocker(e, fwdX, fwdZ, target);
+                    if (blocker != null)
+                    {
+                        target = blocker;
+                        best = Dist(blocker.X, blocker.Z, e.X, e.Z);
+                    }
+                }
+
                 if (target != null && best <= EffectiveAttackRange(e, target))
                 {
                     if (e.Cd <= 0f)
@@ -752,6 +797,15 @@ namespace PirateRoyale.Core
                 {
                     float goalZ = e.Side == Side.Player ? Bal.GoalZPlayer : Bal.GoalZEnemy;
                     float goalX = target != null ? target.X : (e.X < 0f ? -Bal.LaneX : Bal.LaneX);
+                    // Shark Dragon engaging a (midway) enemy: swim straight at
+                    // it — target position, not (target.X, far goalZ), which
+                    // sails past the blocker instead of clearing it.
+                    if (e.CardId == "shark_dragon" && target != null &&
+                        target.TerrainType != Terrain.Island)
+                    {
+                        goalX = target.X;
+                        goalZ = target.Z;
+                    }
                     float dx = goalX - e.X, dz = goalZ - e.Z;
                     float len = (float)Math.Sqrt(dx * dx + dz * dz);
                     if (len < 0.001f) len = 0.001f;

@@ -1456,11 +1456,15 @@ namespace PirateRoyale.View
 
             if (_hasDesiredYaw &&
                 (_isShipLike ||
-                 (entity.CardId == "pirate_archer" && _velSmooth.magnitude < 0.08f)))
+                 ((entity.CardId == "pirate_archer" || entity.CardId == "shark_dragon") &&
+                  _velSmooth.magnitude < 0.08f)))
             {
-                // Ships always track their aim; the raft archer turns to face
-                // her target whenever she is (near-)stationary, and follows
-                // travel direction while gliding between firing positions.
+                // Ships always track their aim; the raft archer and the Shark
+                // Dragon turn to face their target whenever they are
+                // (near-)stationary (e.g. biting/jelly-ing a midway enemy
+                // they stopped to clear), and follow travel direction while
+                // swimming/gliding between engagements. Without this the
+                // dragon kept its last travel heading while attacking.
                 float currentYaw =
                     transform.eulerAngles.y;
 

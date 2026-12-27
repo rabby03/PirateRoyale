@@ -121,6 +121,33 @@ namespace PirateRoyale.PlayTests
             }
             Assert.That(sawAttack, Is.True, "Attack (bite) state plays when the dragon fires");
             Assert.That(prey.Hp, Is.LessThan(preyHp), "the bite damages the prey");
+
+            // Rotation: park the prey BESIDE the (now stationary) dragon.
+            // It must turn to face the side target while biting, not keep
+            // its last travel heading.
+            prey.Speed = 0f;
+            prey.Hp = prey.MaxHp;
+            float sideHp = prey.Hp;
+            prey.X = entity.X + 45f;
+            prey.Z = entity.Z;
+            var head2 = FindDeep(view.transform, "head");
+            var tail2 = FindDeep(view.transform, "tail_06");
+            float bestDot = -1f;
+            for (int i = 0; i < 600; i++)
+            {
+                yield return null;
+                prey.X = entity.X + 45f;
+                prey.Z = entity.Z;
+                prey.Speed = 0f;
+                if (head2 == null || tail2 == null) break;
+                Vector3 axis2 = head2.position - tail2.position; axis2.y = 0f;
+                Vector3 toPrey = ArenaView.ToUnity(prey.X, prey.Z) - view.transform.position; toPrey.y = 0f;
+                if (axis2.sqrMagnitude > 0.0001f && toPrey.sqrMagnitude > 0.0001f)
+                    bestDot = Mathf.Max(bestDot, Vector3.Dot(axis2.normalized, toPrey.normalized));
+            }
+            Assert.That(prey.Hp, Is.LessThan(sideHp), "dragon bites the side-parked midway prey");
+            Assert.That(bestDot, Is.GreaterThan(0.6f),
+                $"dragon rotates to face its target while attacking (best heading dot {bestDot:F2})");
         }
 
         private static void RenderProof(UnitView view)

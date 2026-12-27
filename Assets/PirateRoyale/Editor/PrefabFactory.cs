@@ -1865,14 +1865,14 @@ namespace PirateRoyale.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
-        /// <summary>Menu PirateRoyale/Build Island Collide Area — creates (or
-        /// reuses) an "IslandCollideArea" empty under Arena and assigns it to
-        /// ArenaView.islandCollideArea. Move/scale it in the Scene view to
-        /// manually select the middle-island collision ellipse: position =
-        /// centre, scale = diameter in metres (default 2.42 x 1.34 matches
-        /// BalanceConfig islandCollideRx/Rz 121/67). Troops steer around it,
-        /// are pushed out of it, and cannot be placed on it. Re-running keeps
-        /// your adjustments (only reassigns if missing).</summary>
+        /// <summary>Menu PirateRoyale/Build Island Collide Area — enables the
+        /// ArenaView island-collider inspector sliders (the adjustable bar)
+        /// with the mesh-fitted defaults (centre (0.15, 0) m, radii
+        /// 2.20 x 1.42 m) and creates the visible IslandCollideArea ellipse
+        /// disc + collider prism under Arena. Adjust the sliders on the
+        /// Arena object in the Inspector: changes apply live in the editor
+        /// and during Play Mode matches. Re-running keeps your slider
+        /// adjustments (only re-enables/re-syncs).</summary>
         [MenuItem("PirateRoyale/Build Island Collide Area")]
         public static void BuildIslandCollideArea()
         {
@@ -1885,22 +1885,110 @@ namespace PirateRoyale.EditorTools
                 return;
             }
 
-            var t = arena.transform.Find("IslandCollideArea");
-            if (t == null)
-            {
-                var go = new GameObject("IslandCollideArea");
-                go.transform.SetParent(arena.transform, false);
-                go.transform.localPosition = Vector3.zero;
-                go.transform.localScale = new Vector3(2.42f, 1f, 1.34f);
-                t = go.transform;
-            }
-
-            arena.islandCollideArea = t;
+            arena.useIslandColliderSliders = true;
+            arena.showIslandCollider = true;
+            arena.SyncIslandColliderVisual();
             EditorUtility.SetDirty(arena);
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
-            Debug.Log("[PirateRoyale] IslandCollideArea ready under Arena (position = centre, scale = diameter in metres); assigned to ArenaView.islandCollideArea. Select the Arena object in the Scene view to see the collision ellipse gizmo.");
+            Debug.Log("[PirateRoyale] Island collider ready: select the Arena object and use the 'Middle Island Collider' sliders in the Inspector (centre/radii in metres, applied live in Play Mode). Menu 'Fit Island Collider To Island Mesh' refits them to the IslandGroup island mesh after moving/rescaling it.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        /// <summary>Menu PirateRoyale/Fit Island Collider To Island Mesh —
+        /// measures the IslandGroup/Island mesh footprint in the shoreline
+        /// band (world y in [-0.05, 0.35]) and writes the fitted centre +
+        /// radii into the ArenaView collider sliders (radii grown so the
+        /// ellipse also covers the mesh's diagonal lobes). Also adds a
+        /// MeshCollider to every IslandGroup island mesh (all environments)
+        /// so island troops can stand on the mesh surface. Run this after
+        /// moving/scaling the island mesh in the scene.</summary>
+        [MenuItem("PirateRoyale/Fit Island Collider To Island Mesh")]
+        public static void FitIslandColliderToMesh()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/PirateRoyale/Scenes/Main.unity");
+            var arena = Object.FindObjectOfType<ArenaView>();
+            if (arena == null)
+            {
+                Debug.LogError("[PirateRoyale] Fit Island Collider: no ArenaView in Main.unity.");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
+            MeshFilter islandMf = null;
+            MeshCollider firstCollider = null;
+            foreach (var mf in Object.FindObjectsByType<MeshFilter>(
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var t = mf.transform;
+                if (t.name != "Island" || t.parent == null || t.parent.name != "IslandGroup")
+                    continue;
+                if (t.gameObject.GetComponent<MeshCollider>() == null)
+                {
+                    var mc = t.gameObject.AddComponent<MeshCollider>();
+                    mc.sharedMesh = mf.sharedMesh;
+                    EditorUtility.SetDirty(t.gameObject);
+                    if (firstCollider == null) firstCollider = mc;
+                }
+                if (islandMf == null || (islandMf.gameObject.activeInHierarchy == false && t.gameObject.activeInHierarchy))
+                    islandMf = mf;
+            }
+            if (islandMf == null || islandMf.sharedMesh == null)
+            {
+                Debug.LogError("[PirateRoyale] Fit Island Collider: no IslandGroup/Island mesh found in Main.unity.");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
+            var verts = new System.Collections.Generic.List<Vector3>();
+            islandMf.sharedMesh.GetVertices(verts);
+            float minX = float.MaxValue, maxX = float.MinValue;
+            float minZ = float.MaxValue, maxZ = float.MinValue;
+            var band = new System.Collections.Generic.List<Vector3>();
+            foreach (var v in verts)
+            {
+                var w = islandMf.transform.TransformPoint(v);
+                if (w.y < -0.05f || w.y > 0.35f) continue;
+                band.Add(w);
+                minX = Mathf.Min(minX, w.x); maxX = Mathf.Max(maxX, w.x);
+                minZ = Mathf.Min(minZ, w.z); maxZ = Mathf.Max(maxZ, w.z);
+            }
+            if (band.Count == 0)
+            {
+                Debug.LogError("[PirateRoyale] Fit Island Collider: island mesh has no vertices in the shoreline band.");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+
+            float cx = (minX + maxX) * 0.5f, cz = (minZ + maxZ) * 0.5f;
+            float rx = (maxX - minX) * 0.5f, rz = (maxZ - minZ) * 0.5f;
+
+            // Grow uniformly (same factor on both radii) until EVERY
+            // shoreline vertex is inside the ellipse — covers the diagonal
+            // lobes without the blow-up a per-axis solve causes for
+            // near-axis points. s = max over points of sqrt((dx/rx)^2+(dz/rz)^2).
+            float fitScale = 1f;
+            foreach (var w in band)
+            {
+                float dx = (w.x - cx) / rx, dz = (w.z - cz) / rz;
+                float v = Mathf.Sqrt(dx * dx + dz * dz);
+                if (v > fitScale) fitScale = v;
+            }
+            // Small safety margin so waves/hull bob never kiss the mesh.
+            rx = rx * fitScale * 1.03f + 0.03f;
+            rz = rz * fitScale * 1.03f + 0.03f;
+
+            arena.useIslandColliderSliders = true;
+            arena.islandColliderCentre = new Vector2(cx, cz);
+            arena.islandColliderRadiusX = rx;
+            arena.islandColliderRadiusZ = rz;
+            arena.SyncIslandColliderVisual();
+            EditorUtility.SetDirty(arena);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Island collider fitted to mesh: centre=({cx:F2},{cz:F2}) m radii=({rx:F2},{rz:F2}) m. Adjust anytime with the Arena Inspector sliders.");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 

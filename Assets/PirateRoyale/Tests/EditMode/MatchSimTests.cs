@@ -29,6 +29,19 @@ namespace PirateRoyale.Tests
 
         private static string[] Eight(string id) => Enumerable.Repeat(id, 8).ToArray();
 
+        /// <summary>Balance with a small sandbox island ellipse. Combat /
+        /// spell tests deploy troops near the centre (e.g. (0, +/-100))
+        /// for engagement geometry; the shipped default island ellipse is
+        /// fitted to the island mesh (222x130) and would swallow those
+        /// spawn points. Island-specific tests use the real defaults.</summary>
+        private static BalanceData SmallIslandBal()
+        {
+            var b = BalanceData.Default;
+            b.IslandCollideCx = 0f; b.IslandCollideCz = 0f;
+            b.IslandCollideRx = 60f; b.IslandCollideRz = 40f;
+            return b;
+        }
+
         [Test] public void Elixir_RegenAndCap()
         {
             var sim = NewSim();
@@ -67,7 +80,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Deploy_Zones()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             Assert.That(sim.TryDeploy(Side.Player, "trained_shark", 0f, -200f, -1, out var f1), Is.False);
             Assert.That(f1, Is.EqualTo(DeployFail.InvalidTerrain));
             Assert.That(sim.TryDeploy(Side.Player, "trained_shark", 0f, 100f, -1, out _), Is.True);
@@ -101,7 +114,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Combat_MeleeSplash55()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Player, "surf_goblin", 200f, 20f, -1, out _);
             sim.TryDeploy(Side.Enemy, "trained_shark", 215f, -15f, -1, out _);
             sim.TryDeploy(Side.Enemy, "buccaneer", 245f, -5f, -1, out _);
@@ -117,7 +130,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Combat_TankStunReductionAndShellArmor()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Enemy, "croc_raider", 0f, -100f, -1, out _);
             sim.TryDeploy(Side.Enemy, "turtle_shield", 100f, -100f, -1, out _);
             var croc = Find(sim, "croc_raider", Side.Enemy);
@@ -170,7 +183,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Combat_DualShotTwoShots60()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Player, "musketeer", 0f, 100f, -1, out _);
             sim.TryDeploy(Side.Enemy, "trained_shark", 100f, -100f, -1, out _);
             var mus = Find(sim, "musketeer", Side.Player);
@@ -192,7 +205,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Combat_ExplodeOnFirstAttack()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Player, "powder_barge", 200f, 100f, -1, out _);
             sim.TryDeploy(Side.Enemy, "reef_giant", 230f, -100f, -1, out _);
             var barge = sim.Entities.First(e => e.CardId == "powder_barge");
@@ -205,7 +218,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Combat_HealAura()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Player, "wooden_dock", 0f, 0f, -1, out _);
             sim.TryDeploy(Side.Player, "trained_shark", 0f, 140f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Player);
@@ -218,7 +231,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Combat_DeathSpawnAndBuildingLifetime()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Player, "pelican_drop", 0f, 100f, -1, out _);
             var pel = Find(sim, "pelican_drop", Side.Player);
             float x = pel.X, z = pel.Z;
@@ -228,7 +241,7 @@ namespace PirateRoyale.Tests
             Assert.That(skels.Count, Is.EqualTo(3));
             Assert.That(skels.All(s => Math.Abs(s.X - x) < 80f && Math.Abs(s.Z - z) < 80f), Is.True);
 
-            var sim2 = NewSim();
+            var sim2 = NewSim(SmallIslandBal());
             sim2.TryDeploy(Side.Player, "cannon_post", 0f, 0f, -1, out _);
             var post = Find(sim2, "cannon_post", Side.Player);
             post.LifeT = 0.1f;
@@ -249,7 +262,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Deploy_BeyondMiddleLineLockedUntilFlankDestroyed()
         {
-            var bal = BalanceData.Default;
+            var bal = SmallIslandBal();
             var sim = NewSim(bal);
             var shark = CardDatabase.Get("trained_shark");
 
@@ -292,7 +305,7 @@ namespace PirateRoyale.Tests
         {
             var bal = BalanceData.Default;
             var sim = NewSim(bal, enemyDeck: Eight("sea_kraken")); // no enemy troops interfering
-            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", -40f, 90f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", -40f, 200f, -1, out _), Is.True);
             sim.EnemyElixir = 0f; sim.PlayerElixir = 0f;
             var unit = Find(sim, "trained_shark", Side.Player);
             Assert.That(unit, Is.Not.Null);
@@ -365,7 +378,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Sideboats_FireAtEnemyInRangeOutsideKingRange()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             var boat = sim.Entities.First(e => e.CardId == "sideboat" && e.Side == Side.Player && e.X > 0f);
             Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _), Is.True);
             var enemy = sim.Entities.First(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
@@ -426,7 +439,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Spell_KegFallsBeforeImpact_Fix()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Enemy);
             float hp0 = shark.Hp;
@@ -436,7 +449,7 @@ namespace PirateRoyale.Tests
             StepSec(sim, 0.5f);
             Assert.That(hp0 - shark.Hp, Is.GreaterThan(180f), "keg hits after fall, 225 dmg");
 
-            var balOff = BalanceData.Default; balOff.FixSpellFallDelay = false;
+            var balOff = SmallIslandBal(); balOff.FixSpellFallDelay = false;
             var sim2 = NewSim(balOff);
             sim2.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
             var shark2 = Find(sim2, "trained_shark", Side.Enemy);
@@ -448,7 +461,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Spell_AnchorStuns()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Enemy);
             sim.TryDeploy(Side.Player, "iron_anchor", 0f, -100f, -1, out _);
@@ -459,7 +472,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Spell_KrakenRingPullAndDamage()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             // enemy on ring angle 0: centre (0,-100) + (77.5, 0)
             sim.TryDeploy(Side.Enemy, "trained_shark", 77.5f, -100f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Enemy);
@@ -610,6 +623,69 @@ namespace PirateRoyale.Tests
             Assert.That(crossed, Is.True, "unit rounds the custom ellipse and crosses");
         }
 
+        [Test] public void IslandCollide_DefaultsCoverIslandMeshFootprint()
+        {
+            // Fitted to the IslandGroup/Island mesh waterline footprint
+            // (visible-band extremes x[-2.00,2.30] z[-1.30,1.31] m plus
+            // diagonal-lobe coverage): the old 121x67 ellipse covered less
+            // than half the mesh, so troops visibly clipped into it.
+            var bal = BalanceData.Default;
+            Assert.That(bal.IslandCollideRx, Is.GreaterThanOrEqualTo(215f), "default rx covers mesh half-width");
+            Assert.That(bal.IslandCollideRz, Is.GreaterThanOrEqualTo(125f), "default rz covers mesh depth (uniform-scale fit)");
+            Assert.That(bal.IslandCollideCx, Is.EqualTo(15f).Within(30f), "centre at mesh footprint centre x=0.15m");
+            Assert.That(bal.IslandCollideCz, Is.EqualTo(7f).Within(15f), "centre at mesh footprint centre z=-0.07m (html flipped)");
+        }
+
+        [Test] public void IslandPlacement_HullRadiusAndGroupMembersRespected()
+        {
+            var sim = NewSim();
+            var bal = sim.Bal;
+            var shark = CardDatabase.Get("trained_shark");
+            float edgeX = bal.IslandCollideCx + bal.IslandCollideRx;
+
+            // Centre outside the bare ellipse but hull (body radius)
+            // overlapping the mesh: invalid. The old centre-only test
+            // allowed this and the shark rendered inside the island.
+            Assert.That(sim.IsValidPosition(shark, edgeX + 10f, bal.IslandCollideCz, Side.Player), Is.False,
+                "centre clear of ellipse but hull overlapping mesh must be invalid");
+            Assert.That(sim.IsValidPosition(shark, edgeX + 60f, bal.IslandCollideCz, Side.Player), Is.True,
+                "hull fully clear of the mesh is valid");
+
+            // Group spawn: deployment centre (and middle member) clear,
+            // but the left member's spawn point lands on the island.
+            var skelly = CardDatabase.Get("skelly_crew");
+            Assert.That(skelly.Count, Is.GreaterThan(1));
+            Assert.That(sim.IsValidPosition(skelly, edgeX + 20f, bal.IslandCollideCz + 12f, Side.Player), Is.False,
+                "group member spawning inside the island ellipse must be invalid");
+            Assert.That(sim.IsValidPosition(skelly, edgeX + 100f, bal.IslandCollideCz + 12f, Side.Player), Is.True,
+                "all group members clear of the island is valid");
+        }
+
+        [Test] public void IslandSteering_HullNeverOverlapsMesh()
+        {
+            var bal = BalanceData.Default;
+            var sim = NewSim(bal, enemyDeck: Eight("sea_kraken"));
+            Assert.That(sim.TryDeploy(Side.Player, "trained_shark", -40f, 200f, -1, out _), Is.True);
+            sim.EnemyElixir = 0f; sim.PlayerElixir = 0f;
+            var unit = Find(sim, "trained_shark", Side.Player);
+            Assert.That(unit, Is.Not.Null);
+
+            // Melee body radius 14: the whole body (centre +- 14) must stay
+            // outside the mesh ellipse on every tick, not just the centre.
+            float hx = bal.IslandCollideRx + 14f, hz = bal.IslandCollideRz + 14f;
+            bool crossed = false;
+            for (int i = 0; i < 60 * 12 && unit.Hp > 0f; i++)
+            {
+                sim.Tick();
+                float ex = (unit.X - bal.IslandCollideCx) / hx;
+                float ez = (unit.Z - bal.IslandCollideCz) / hz;
+                Assert.That(ex * ex + ez * ez, Is.GreaterThanOrEqualTo(0.999f),
+                    $"tick {i}: hull inside island mesh ellipse at ({unit.X:F1},{unit.Z:F1})");
+                if (unit.Z < -150f) { crossed = true; break; }
+            }
+            Assert.That(crossed, Is.True, "unit steered around the island and crossed");
+        }
+
         [Test] public void Deploy_NoNonIslandTroopsOnMiddleIsland()
         {
             var sim = NewSim();
@@ -623,14 +699,14 @@ namespace PirateRoyale.Tests
             Assert.That(fail, Is.EqualTo(DeployFail.InvalidTerrain));
             Assert.That(sim.IsValidPosition(CardDatabase.Get("cannon_post"), 0f, 0f, Side.Player), Is.True,
                 "island buildings still placeable on the island");
-            Assert.That(sim.IsValidPosition(CardDatabase.Get("trained_shark"), 0f, 150f, Side.Player), Is.True,
+            Assert.That(sim.IsValidPosition(CardDatabase.Get("trained_shark"), 0f, 220f, Side.Player), Is.True,
                 "water troop fine just off the island");
         }
 
         [Test] public void LevelScale_ScalesHpAndDamage()
         {
             var levels = new System.Collections.Generic.Dictionary<string, int> { ["trained_shark"] = 3 };
-            var sim = new MatchSim(BalanceData.Default, CardDatabase.DefaultDeck, null, 3, MatchMode.Standard, AiTierId.Sailor, levels);
+            var sim = new MatchSim(SmallIslandBal(), CardDatabase.DefaultDeck, null, 3, MatchMode.Standard, AiTierId.Sailor, levels);
             sim.PlayerElixir = 10f;
             sim.TryDeploy(Side.Player, "trained_shark", 0f, 150f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Player);
@@ -747,7 +823,7 @@ namespace PirateRoyale.Tests
             {
                 var sim = NewSim();
                 sim.PlayerElixir = 10f;
-                float cz = def.Terrain == Terrain.Island ? 0f : 150f;
+                float cz = def.Terrain == Terrain.Island ? 0f : 220f;
                 bool ok = sim.TryDeploy(Side.Player, def.Id, 0f, cz, -1, out var fail);
                 Assert.That(ok, Is.True, $"{def.Id} deployable (fail={fail})");
                 if (def.Terrain == Terrain.Spell)
@@ -759,7 +835,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Cannon_PostFiresProjectiles()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Player, "cannon_post", 0f, 0f, -1, out _);
             sim.TryDeploy(Side.Enemy, "trained_shark", 100f, -60f, -1, out _);
             bool sawCannonball = false;
@@ -773,7 +849,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void Ships_EmitShotEvents()
         {
-            var sim = NewSim();
+            var sim = NewSim(SmallIslandBal());
             sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
             var shark = Find(sim, "trained_shark", Side.Enemy);
             shark.X = 0f; shark.Z = 400f; // park it in front of the player king (range 245)
@@ -795,7 +871,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void BomberParrots_IgnoreIntermediaryTroops()
         {
-            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
             Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -100f, -1, out _), Is.True);
             var shark = Find(sim, "trained_shark", Side.Enemy);
             Assert.That(sim.TryDeploy(Side.Player, "bomber_parrots", 0f, 150f, -1, out _), Is.True);
@@ -809,7 +885,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void BomberParrots_BombGunboatThenKing()
         {
-            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
             Assert.That(sim.TryDeploy(Side.Player, "bomber_parrots", 0f, 150f, -1, out _), Is.True);
             var gunboat = sim.Entities.First(e => e.IsShip && e.Side == Side.Enemy && e.Role == UnitRole.Flank && e.X > 0f);
             // Isolate the gunboat: the King also covers it with fire (140 dmg),
@@ -841,7 +917,7 @@ namespace PirateRoyale.Tests
             Assert.That(def.Role, Is.EqualTo(UnitRole.Tank));
             Assert.That(def.Count, Is.EqualTo(1));
 
-            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
             Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -120f, -1, out _), Is.True);
             var prey = Find(sim, "trained_shark", Side.Enemy);
             Assert.That(sim.TryDeploy(Side.Player, "shark_dragon", 0f, 200f, -1, out _), Is.True);
@@ -864,7 +940,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void SharkDragon_UsesWaterJellyAgainstAirButKeepsBiteAgainstWater()
         {
-            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
             Assert.That(sim.TryDeploy(Side.Enemy, "gull_gliders", 0f, -120f, -1, out _), Is.True);
             var air = Find(sim, "gull_gliders", Side.Enemy);
             Assert.That(sim.TryDeploy(Side.Player, "shark_dragon", 0f, 120f, -1, out _), Is.True);
@@ -938,7 +1014,7 @@ namespace PirateRoyale.Tests
             Assert.That(def.Mine, Is.True);
             Assert.That(def.Count, Is.EqualTo(3), "mines deploy as a group of 3");
 
-            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
             Assert.That(sim.TryDeploy(Side.Player, "sea_mines", 0f, 150f, -1, out _), Is.True);
             var mines = sim.Entities.Where(e => e.CardId == "sea_mines").ToList();
             Assert.That(mines.Count, Is.EqualTo(3));
@@ -975,7 +1051,7 @@ namespace PirateRoyale.Tests
 
         [Test] public void SeaMines_ShotMineStillDetonates()
         {
-            var sim = NewSim(enemyDeck: Eight("sea_kraken"));
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_kraken"));
             Assert.That(sim.TryDeploy(Side.Player, "sea_mines", 0f, 150f, -1, out _), Is.True);
             Assert.That(sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -200f, -1, out _), Is.True);
             sim.EnemyElixir = 0f; sim.EnemyAiCd = 999f; // freeze AI after setup deploys

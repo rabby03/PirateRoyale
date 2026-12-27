@@ -21,12 +21,16 @@ namespace PirateRoyale.Core
         /// <summary>Sea Mines: stationary proximity mine. Range = trigger
         /// radius, Splash = blast radius, Dmg = blast damage.</summary>
         public bool Mine;
+        /// <summary>Projectile spawn offset from the unit centre toward the
+        /// target (HTML units) so shots visibly leave the weapon muzzle
+        /// (duck musket / archer crossbow) instead of the body.</summary>
+        public float MuzzleOffset;
         public float VisualScale = 1f;
 
         public static CardData Spawn(string id, string name, string label, int cost, Terrain t, UnitRole r,
             float hp, float dmg, float range, float speed, float cd, int count = 1, ProjKind proj = ProjKind.None,
             float splash = 0f, float slow = 0f, float healAura = 0f, float lifeT = 0f, string deathSpawn = null,
-            bool dualShot = false, bool shellArmor = false, float visualScale = 1f, bool kingGunboatsOnly = false, bool mine = false)
+            bool dualShot = false, bool shellArmor = false, float visualScale = 1f, bool kingGunboatsOnly = false, bool mine = false, float muzzleOffset = 0f)
         {
             return new CardData
             {
@@ -34,7 +38,7 @@ namespace PirateRoyale.Core
                 Hp = hp, Dmg = dmg, Range = range, Speed = speed, AtkCd = cd, Count = count, Proj = proj,
                 Splash = splash, Slow = slow, HealAura = healAura, LifeT = lifeT, DeathSpawn = deathSpawn,
                 DualShot = dualShot, ShellArmor = shellArmor, VisualScale = visualScale,
-                TargetsKingGunboats = kingGunboatsOnly, Mine = mine
+                TargetsKingGunboats = kingGunboatsOnly, Mine = mine, MuzzleOffset = muzzleOffset
             };
         }
 
@@ -73,13 +77,16 @@ namespace PirateRoyale.Core
         public float IslandDeployRx = 105f, IslandDeployRz = 58f, IslandDeployRadius = 1.05f;
         // Middle-island collision ellipse (centre + radii, HTML units),
         // manually selectable: set here/BalanceConfig, or override in the
-        // scene with ArenaView.islandCollideArea (applied at match start).
-        // Troop steering deflects inside radii + margin; units are pushed
-        // out of the collide ellipse (kept inside the beacon capture ring
-        // by default so Beacon Siege units can still crowd the island edge);
-        // non-island troops cannot be placed inside it.
-        public float IslandCollideCx = 0f, IslandCollideCz = 0f;
-        public float IslandCollideRx = 121f, IslandCollideRz = 67f;
+        // scene with the ArenaView island-collider inspector sliders
+        // (applied at match start, refreshed live while a match runs).
+        // Defaults are fitted to the visible IslandGroup/Island mesh
+        // footprint at the waterline (menu Fit Island Collider To Island
+        // Mesh): centre (0.15, -0.07) m, radii 2.22 x 1.30 m.
+        // Steering deflects inside radii + margin + body radius; units are
+        // pushed out of the body-expanded ellipse; non-island troops
+        // cannot be placed inside it (group members included).
+        public float IslandCollideCx = 15f, IslandCollideCz = 7f;
+        public float IslandCollideRx = 222f, IslandCollideRz = 130f;
         public float IslandAvoidMargin = 18f;
         public float DeployBoundX = 400f, DeployBoundZ = 480f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
         public float FirstAttackDelay = 0.35f, LevelScalePerLevel = 0.1f;
@@ -179,8 +186,8 @@ namespace PirateRoyale.Core
             CardData.Spawn("skelly_crew","Skeleton Crew","SK",2,Terrain.Water,UnitRole.Swarm,110,38,36,76,0.95f,count:3),
             CardData.Spawn("buccaneer","Buccaneer","BU",3,Terrain.Water,UnitRole.Ranged,310,76,165,62,1.1f,proj:ProjKind.Bullet),
             CardData.Spawn("musketeer","Musketeer","MU",4,Terrain.Water,UnitRole.Ranged,340,118,215,54,1.3f,proj:ProjKind.Bullet,dualShot:true),
-            CardData.Spawn("pirate_archer","Pirate Archer","PA",4,Terrain.Water,UnitRole.Ranged,300,130,235,54,1.4f,proj:ProjKind.Arrow),
-            CardData.Spawn("duck_musketeer","Duck Musketeer","DM",4,Terrain.Water,UnitRole.Ranged,330,120,215,56,1.25f,proj:ProjKind.Bullet),
+            CardData.Spawn("pirate_archer","Pirate Archer","PA",4,Terrain.Water,UnitRole.Ranged,300,130,235,54,1.4f,proj:ProjKind.Arrow,muzzleOffset:40f),
+            CardData.Spawn("duck_musketeer","Duck Musketeer","DM",4,Terrain.Water,UnitRole.Ranged,330,120,215,56,1.25f,proj:ProjKind.Bullet,muzzleOffset:48f),
             CardData.Spawn("sea_witch","Sea Witch","SW",5,Terrain.Water,UnitRole.Ranged,420,92,190,50,1.45f,proj:ProjKind.Orb,splash:55),
             CardData.Spawn("parrot_bomb","Parrot Bomber","PB",2,Terrain.Air,UnitRole.Air,160,145,48,98,1.1f,splash:65),
             CardData.Spawn("bomber_parrots","Bomber Parrots","BMB",4,Terrain.Air,UnitRole.Air,300,175,58,106,1.8f,count:3,splash:65,visualScale:0.85f,kingGunboatsOnly:true),
@@ -262,7 +269,7 @@ namespace PirateRoyale.Core
                 Terrain = d.terrain, Role = d.role, Hp = d.hp, Dmg = d.dmg, Range = d.range, Speed = d.speed, AtkCd = d.atkCd,
                 Proj = d.proj, Splash = d.splash, Slow = d.slow, Burn = d.burn, Stun = d.stun, Kb = d.kb, Radius = d.radius,
                 Tentacles = d.tentacles, Pull = d.pull, DualShot = d.dualShot, ShellArmor = d.shellArmor,
-                TargetsKingGunboats = d.targetsKingGunboats, Mine = d.mine,
+                TargetsKingGunboats = d.targetsKingGunboats, Mine = d.mine, MuzzleOffset = d.muzzleOffset,
                 HealAura = d.healAura, LifeT = d.lifeT, DeathSpawn = d.deathSpawn, VisualScale = d.visualScale
             };
         }

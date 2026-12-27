@@ -861,6 +861,10 @@ namespace PirateRoyale.View
 
             HandleKeyboard();
 
+            // Live island-collider tweaks: inspector slider edits in the
+            // editor apply to the running match immediately.
+            Arena?.ApplyIslandColliderSliders(Sim.Bal);
+
             if (!Paused && !Sim.Over)
             {
                 _acc += Time.deltaTime * Speed;
@@ -1046,7 +1050,13 @@ namespace PirateRoyale.View
                 bal.IslandCollideRz = BalanceConfigAsset.islandCollideRz;
             }
 
-            if (Arena != null && Arena.islandCollideArea != null)
+            // Inspector sliders win (live-adjustable in the editor); the
+            // legacy scene-object override only applies when they are off.
+            if (Arena != null && Arena.useIslandColliderSliders)
+            {
+                Arena.ApplyIslandColliderSliders(bal);
+            }
+            else if (Arena != null && Arena.islandCollideArea != null)
             {
                 var t = Arena.islandCollideArea;
                 bal.IslandCollideRx = Mathf.Abs(t.lossyScale.x) * 50f;

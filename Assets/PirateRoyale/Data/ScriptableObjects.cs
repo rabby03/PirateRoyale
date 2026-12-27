@@ -42,6 +42,7 @@ namespace PirateRoyale.Data
         public bool targetsKingGunboats;
         [Tooltip("Sea Mines: stationary proximity mine — detonates when an enemy comes within range (trigger radius); blast radius = splash, blast damage = dmg.")]
         public bool mine;
+        public float muzzleOffset; // projectile spawn offset toward target (HTML units)
         public float healAura;
         public float lifeT;         // 0 = no lifetime limit
         public string deathSpawn;
@@ -96,9 +97,9 @@ namespace PirateRoyale.Data
         public float islandDeployRz = 58f;
         public float islandDeployRadius = 1.05f;
         [Header("Middle Island Collision (manually selectable)")]
-        [Tooltip("Collision ellipse centre (HTML units, island at 0,0) and radii. Overridden at match start by ArenaView.islandCollideArea when assigned in the scene (its scale = diameter in metres, position = centre).")]
-        public float islandCollideCx = 0f, islandCollideCz = 0f;
-        public float islandCollideRx = 121f, islandCollideRz = 67f;
+        [Tooltip("Collision ellipse centre (HTML units) and radii, fitted to the IslandGroup island mesh waterline footprint (centre ~(15,0), radii ~(220,142)). Overridden by the ArenaView island-collider inspector sliders when enabled there (live in Play Mode).")]
+        public float islandCollideCx = 15f, islandCollideCz = 7f;
+        public float islandCollideRx = 222f, islandCollideRz = 130f;
         [Tooltip("Troops steer around the island inside collide-radii + this margin.")]
         public float islandAvoidMargin = 18f;
         public float deployBoundX = 400f;

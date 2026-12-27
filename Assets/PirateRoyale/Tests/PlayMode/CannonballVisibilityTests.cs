@@ -47,7 +47,7 @@ namespace PirateRoyale.PlayTests
             // --- tower (enemy gunboat) shot visual ---
             var gunboat = bc.Sim.Entities.First(e => e.IsShip && e.Side == Side.Enemy &&
                                                      e.Role == UnitRole.Flank && e.X > 0f);
-            Assert.That(bc.Sim.TryDeploy(Side.Player, "trained_shark", gunboat.X, 100f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Player, "trained_shark", gunboat.X, 220f, -1, out _), Is.True);
             var bait = bc.Sim.Entities.LastOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Player);
             Assert.That(bait, Is.Not.Null);
             bait.X = gunboat.X;
@@ -70,13 +70,13 @@ namespace PirateRoyale.PlayTests
                 $"cannonball is large/readable (scale {maxScale:F1} x 0.12 m prefab)");
 
             // --- deployed ship card cannon projectile scale ---
-            Assert.That(bc.Sim.TryDeploy(Side.Player, "pirate_ship", -100f, 100f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Player, "pirate_ship", -100f, 220f, -1, out _), Is.True);
             var ship = bc.Sim.Entities.LastOrDefault(e => e.CardId == "pirate_ship" && e.Side == Side.Player);
             Assert.That(ship, Is.Not.Null);
             var prey = bc.Sim.Entities.LastOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Player);
             // Use the enemy king's waters as the target zone instead: teleport
             // an enemy shark in front of the player ship within cannon range.
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", ship.X, -100f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", ship.X, -220f, -1, out _), Is.True);
             var enemyPrey = bc.Sim.Entities.LastOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
             Assert.That(enemyPrey, Is.Not.Null);
             enemyPrey.X = ship.X;

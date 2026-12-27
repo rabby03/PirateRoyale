@@ -165,6 +165,10 @@ namespace PirateRoyale.View
         private Vector3 _sinkStartPosition;
         private Quaternion _sinkStartRotation;
         private ArenaView _arena;
+        // Cached island surface height sample (island troops only): the
+        // island mesh rises ~0.6 m, so standing at y=0 buries them in it.
+        private float _islandY;
+        private float _islandSampleX = float.NaN, _islandSampleZ = float.NaN;
         private float _sinkSize = 1f;
         private int _sinkSplashStage;
 
@@ -1000,6 +1004,9 @@ namespace PirateRoyale.View
                     _animator.Play(FlyStateHash, 0, 0f);
             }
             _hasPrev = false;
+            _islandY = 0f;
+            _islandSampleX = float.NaN;
+            _islandSampleZ = float.NaN;
             _hasDesiredYaw = false;
             _floatBody.Reset();
             OnWaterNow = false;
@@ -1246,6 +1253,24 @@ namespace PirateRoyale.View
 
             position.y =
                 (entity.IsShip ? 0.05f : 0f) + bob;
+
+            // Island troops stand ON the island mesh surface (raycast
+            // against the IslandGroup colliders, re-sampled only when the
+            // unit moved >5 cm) instead of being covered by the mesh.
+            if (!entity.IsShip && entity.TerrainType == Terrain.Island)
+            {
+                // _arena is resolved in Bind; no per-frame scene search here.
+                if (_arena != null &&
+                    (float.IsNaN(_islandSampleX) ||
+                     Mathf.Abs(position.x - _islandSampleX) > 0.05f ||
+                     Mathf.Abs(position.z - _islandSampleZ) > 0.05f))
+                {
+                    _islandSampleX = position.x;
+                    _islandSampleZ = position.z;
+                    _islandY = _arena.TryGetIslandHeight(position.x, position.z, out var h) ? h : 0f;
+                }
+                position.y = _islandY;
+            }
 
             transform.position = position;
 

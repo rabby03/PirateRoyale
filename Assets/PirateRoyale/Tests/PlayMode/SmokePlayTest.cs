@@ -58,7 +58,7 @@ namespace PirateRoyale.PlayTests
             var enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
             if (enemyUnit == null)
             {
-                bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
+                bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "trained_shark", 0f, -220f, -1, out _);
                 enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
             }
             Assert.That(enemyUnit, Is.Not.Null, "enemy unit to test cannon fire");
@@ -102,7 +102,7 @@ namespace PirateRoyale.PlayTests
             Assert.That(boat, Is.Not.Null);
 
             // Enemy only in this sideboat's range, outside the king's range.
-            bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "trained_shark", 0f, -100f, -1, out _);
+            bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "trained_shark", 0f, -220f, -1, out _);
             var enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
             Assert.That(enemyUnit, Is.Not.Null);
             enemyUnit.Speed = 0f;

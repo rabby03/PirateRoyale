@@ -171,6 +171,7 @@ namespace PirateRoyale.PlayTests
             var areaGo = new GameObject("IslandCollideArea");
             areaGo.transform.position = new Vector3(1f, 0f, -0.5f);
             areaGo.transform.localScale = new Vector3(4f, 1f, 2f);
+            bc.Arena.useIslandColliderSliders = false;
             bc.Arena.islandCollideArea = areaGo.transform;
 
             gm.StartBattle(MatchMode.Standard);
@@ -183,6 +184,83 @@ namespace PirateRoyale.PlayTests
 
             bc.ExitToHub();
             Object.DestroyImmediate(areaGo);
+        }
+
+        /// <summary>The ArenaView island-collider sliders are the live
+        /// adjustable bar: changing them in the editor (Play Mode) updates
+        /// the running match's balance ellipse and the visible disc.</summary>
+        [UnityTest]
+        public IEnumerator IslandColliderSliders_LiveOverrideInPlay()
+        {
+            yield return SceneManager.LoadSceneAsync("Main");
+            yield return null; yield return null;
+
+            var gm = Object.FindObjectOfType<GameManager>();
+            Assert.That(gm, Is.Not.Null);
+            var bc = gm.Controller;
+
+            gm.StartBattle(MatchMode.Standard);
+            yield return null; yield return null;
+
+            Assert.That(bc.Arena.useIslandColliderSliders, Is.True, "sliders enabled by default");
+            Assert.That(bc.Sim.Bal.IslandCollideRx, Is.EqualTo(bc.Arena.islandColliderRadiusX * 100f).Within(0.01f),
+                "match-start balance takes the slider radii");
+
+            bc.Arena.islandColliderRadiusX = 3.0f;
+            bc.Arena.islandColliderRadiusZ = 1.8f;
+            bc.Arena.islandColliderCentre = new Vector2(0.5f, -0.25f);
+            yield return null; yield return null; yield return null;
+
+            Assert.That(bc.Sim.Bal.IslandCollideRx, Is.EqualTo(300f).Within(0.01f), "live slider rx applied without restart");
+            Assert.That(bc.Sim.Bal.IslandCollideRz, Is.EqualTo(180f).Within(0.01f), "live slider rz applied");
+            Assert.That(bc.Sim.Bal.IslandCollideCx, Is.EqualTo(50f).Within(0.01f), "live centre x applied");
+            Assert.That(bc.Sim.Bal.IslandCollideCz, Is.EqualTo(25f).Within(0.01f), "centre z is world z flipped to html");
+
+            var visual = bc.Arena.transform.Find("IslandCollideArea");
+            Assert.That(visual, Is.Not.Null, "visible collider disc exists under Arena");
+            Assert.That(visual.localScale.x, Is.EqualTo(6f).Within(0.01f), "disc diameter follows slider rx");
+
+            bc.ExitToHub();
+        }
+
+        /// <summary>Island troops stand ON the island mesh surface instead
+        /// of being buried in it (mesh rises ~0.6 m at the centre; the old
+        /// view placed island units at y=0, inside the mesh).</summary>
+        [UnityTest]
+        public IEnumerator IslandTroop_StandsOnIslandMeshSurface()
+        {
+            yield return SceneManager.LoadSceneAsync("Main");
+            yield return null; yield return null;
+
+            var gm = Object.FindObjectOfType<GameManager>();
+            Assert.That(gm, Is.Not.Null);
+            var bc = gm.Controller;
+            gm.StartBattle(MatchMode.Standard);
+            yield return null; yield return null;
+
+            Assert.That(bc.Arena.TryGetIslandHeight(0.15f, 0f, out var surfaceY), Is.True,
+                "island mesh raycast hits at the island centre");
+            Assert.That(surfaceY, Is.GreaterThan(0.35f), "island surface is well above the water plane");
+
+            bc.Sim.PlayerElixir = 10f;
+            Assert.That(bc.Sim.TryDeploy(Side.Player, "cannon_post", 15f, 0f, -1, out var fail), Is.True,
+                $"island building deploys on the island ({fail})");
+            for (int i = 0; i < 30; i++) yield return null;
+
+            var entity = bc.Sim.Entities.Find(e => e.CardId == "cannon_post" && e.Side == Side.Player);
+            Assert.That(entity, Is.Not.Null);
+            UnitView view = null;
+            foreach (var v in Object.FindObjectsOfType<UnitView>())
+            {
+                if (v.EntityId == entity.Id) { view = v; break; }
+            }
+            Assert.That(view, Is.Not.Null, "cannon post view spawned");
+            Assert.That(view.transform.position.y, Is.GreaterThan(0.3f),
+                "island troop root sits on the mesh surface, not buried at y=0");
+            Assert.That(view.transform.position.y, Is.EqualTo(surfaceY).Within(0.2f),
+                "troop height matches the raycast island surface");
+
+            bc.ExitToHub();
         }
 
         /// <summary>Invalid (locked pocket) deploy shows the "Deploy on

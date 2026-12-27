@@ -54,6 +54,7 @@ namespace PirateRoyale.Core
         /// <summary>Sea mine: stationary, detonates on enemy proximity
         /// (FuseT counts down from MineFuseDelay; -1 = armed/idle).</summary>
         public bool Mine;
+        public float MuzzleOffset;
         public float FuseT = -1f;
         public bool Exploded;
         public float HealAura, LifeT, SlowT, BurnT, StunT;
@@ -258,25 +259,17 @@ namespace PirateRoyale.Core
             if (side == Side.Player && z < Bal.PlayerDeployMinZ && !DeployUnlocked(x, z, side)) return false;
             if (side == Side.Enemy && z > Bal.EnemyDeployMaxZ && !DeployUnlocked(x, z, side)) return false;
 
-            // No (non-island) troops on the middle island: only island
-            // buildings may be placed there; water/air units must deploy
-            // in the water/air around it (inside the island collide ellipse).
-            if (def.Terrain != Terrain.Island)
-            {
-                float ivx = (x - Bal.IslandCollideCx) / Bal.IslandCollideRx;
-                float ivz = (z - Bal.IslandCollideCz) / Bal.IslandCollideRz;
-                if (ivx * ivx + ivz * ivz <= 1f) return false;
-            }
-
             if (def.Terrain == Terrain.Island)
             {
                 float v = (x / Bal.IslandDeployRx) * (x / Bal.IslandDeployRx) + (z / Bal.IslandDeployRz) * (z / Bal.IslandDeployRz);
                 if (Math.Sqrt(v) > Bal.IslandDeployRadius) return false;
             }
 
-            // No deployment over existing troops/ships: every unit this card
-            // would spawn (centre + group offsets, clamped as in SpawnUnits)
-            // must be clear of every living entity's body radius.
+            // Every unit this card would spawn (centre + group offsets,
+            // clamped as in SpawnUnits). Non-island troops may not spawn
+            // inside the body-expanded island collide ellipse — the whole
+            // hull/body must stay clear of the island mesh, not just the
+            // deployment centre (group members included).
             int count = Math.Max(1, def.Count);
             float candR = PlacementRadius(def);
             for (int i = 0; i < count; i++)
@@ -285,6 +278,8 @@ namespace PirateRoyale.Core
                 float oz = count > 1 ? (i % 2 == 0 ? -Bal.GroupOffsetAltZ : Bal.GroupOffsetAltZ) : 0f;
                 float cx = Clamp(x + ox, -Bal.DeployBoundX, Bal.DeployBoundX);
                 float cz = Clamp(z + oz, -Bal.DeployBoundZ, Bal.DeployBoundZ);
+                if (def.Terrain != Terrain.Island && InsideIslandEllipse(cx, cz, candR))
+                    return false;
                 foreach (var e in Entities)
                 {
                     if (e.Hp <= 0f) continue;
@@ -363,7 +358,7 @@ namespace PirateRoyale.Core
                     Hp = (float)Math.Round(def.Hp * scale), MaxHp = (float)Math.Round(def.Hp * scale),
                     Dmg = (float)Math.Round(def.Dmg * scale), Range = def.Range, Speed = def.Speed,
                     AtkCd = def.AtkCd, Cd = Bal.FirstAttackDelay, Proj = def.Proj, Splash = def.Splash,
-                    Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, TargetsKingGunboats = def.TargetsKingGunboats, Mine = def.Mine, HealAura = def.HealAura,
+                    Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, TargetsKingGunboats = def.TargetsKingGunboats, Mine = def.Mine, MuzzleOffset = def.MuzzleOffset, HealAura = def.HealAura,
                     LifeT = def.LifeT > 0f ? def.LifeT : 9999f, DeathSpawn = def.DeathSpawn
                 };
 
@@ -549,6 +544,7 @@ namespace PirateRoyale.Core
 
             UpdateEntities(dt);
             SeparateUnits();
+            EnforceIslandCollision(dt);
             HandleDeaths();
             if (Over) return;
             UpdateProjectiles(dt);
@@ -602,6 +598,88 @@ namespace PirateRoyale.Core
             if (e.TerrainType == Terrain.Air || e.TerrainType == Terrain.Island) return false;
             if (target != null && target.TerrainType == Terrain.Island) return false;
             return true;
+        }
+
+        /// <summary>True when point (x,z) lies inside the island collide
+        /// ellipse expanded by extraR on both radii. Passing a unit's body
+        /// radius keeps the whole hull/body clear of the island mesh —
+        /// testing only the centre let large troops overlap the mesh while
+        /// their centre sat outside the ellipse.</summary>
+        private bool InsideIslandEllipse(float x, float z, float extraR)
+        {
+            float rx = Bal.IslandCollideRx + extraR, rz = Bal.IslandCollideRz + extraR;
+            if (rx <= 0f || rz <= 0f) return false;
+            float ex = (x - Bal.IslandCollideCx) / rx;
+            float ez = (z - Bal.IslandCollideCz) / rz;
+            return ex * ex + ez * ez < 1f;
+        }
+
+        /// <summary>Nearest living enemy island-terrain entity (a building
+        /// deployed on the island), or null.</summary>
+        private Entity NearestIslandEnemy(Entity e)
+        {
+            Entity bestEnt = null; float best = float.MaxValue;
+            foreach (var o in Entities)
+            {
+                if (o.Side == e.Side || o.Hp <= 0f || o.TerrainType != Terrain.Island) continue;
+                float d = Dist(o.X, o.Z, e.X, e.Z);
+                if (d < best) { best = d; bestEnt = o; }
+            }
+            return bestEnt;
+        }
+
+        /// <summary>Final island guarantee, run after movement AND unit
+        /// separation (knockback, kraken pull and separation pushes can all
+        /// shove a unit into the mesh between movement steps). Any
+        /// water/ground unit inside the body-expanded collide ellipse is
+        /// put back on its boundary — unless it spawned on the island
+        /// (InsideIsland) or it can already reach an island building from
+        /// here (it shoots over the mesh edge instead of sailing through
+        /// it). Chasing a far-side island building slides the unit along
+        /// the boundary toward the building's side.</summary>
+        private void EnforceIslandCollision(float dt)
+        {
+            foreach (var e in Entities)
+            {
+                if (e.Hp <= 0f || e.IsShip) continue;
+                if (e.TerrainType == Terrain.Air || e.TerrainType == Terrain.Island) continue;
+                if (e.InsideIsland) continue;
+
+                float bodyR = BodyRadius(e);
+                if (!InsideIslandEllipse(e.X, e.Z, bodyR)) continue;
+
+                var islandTarget = NearestIslandEnemy(e);
+                if (islandTarget != null &&
+                    Dist(islandTarget.X, islandTarget.Z, e.X, e.Z) <= e.Range)
+                    continue; // in range: fire over the mesh edge
+
+                float rx = Bal.IslandCollideRx + bodyR, rz = Bal.IslandCollideRz + bodyR;
+                float relX = e.X - Bal.IslandCollideCx, relZ = e.Z - Bal.IslandCollideCz;
+                float ex = relX / rx, ez = relZ / rz;
+                float v = ex * ex + ez * ez;
+                if (v < 0.000001f) { relX = rx; relZ = 0f; v = 1f; }
+                float f = 1f / (float)Math.Sqrt(v);
+                e.X = Bal.IslandCollideCx + relX * f;
+                e.Z = Bal.IslandCollideCz + relZ * f;
+
+                // Slide along the boundary toward a far-side island target
+                // so the unit orbits the mesh instead of deadlocking head-on.
+                if (islandTarget != null && e.Speed > 0f && dt > 0f)
+                {
+                    float tx = -(e.Z - Bal.IslandCollideCz) / rz;
+                    float tz = (e.X - Bal.IslandCollideCx) / rx;
+                    float tl = (float)Math.Sqrt(tx * tx + tz * tz);
+                    if (tl > 0.000001f)
+                    {
+                        tx /= tl; tz /= tl;
+                        float toTx = islandTarget.X - e.X, toTz = islandTarget.Z - e.Z;
+                        if (tx * toTx + tz * toTz < 0f) { tx = -tx; tz = -tz; }
+                        float step = e.Speed * (e.SlowT > 0f ? Bal.SlowSpeedFactor : 1f) * dt;
+                        float nx = e.X + tx * step, nz = e.Z + tz * step;
+                        if (!InsideIslandEllipse(nx, nz, bodyR)) { e.X = nx; e.Z = nz; }
+                    }
+                }
+            }
         }
 
         private void UpdateEntities(float dt)
@@ -670,8 +748,11 @@ namespace PirateRoyale.Core
                     // flip-flop, which made obstructed ships flicker).
                     if (AvoidsIsland(e, target))
                     {
-                        float avx = Bal.IslandCollideRx + Bal.IslandAvoidMargin;
-                        float avz = Bal.IslandCollideRz + Bal.IslandAvoidMargin;
+                        // Steering ellipse grows by this unit's body radius:
+                        // a ship's hull must clear the mesh, not just its centre.
+                        float bodyR = BodyRadius(e);
+                        float avx = Bal.IslandCollideRx + Bal.IslandAvoidMargin + bodyR;
+                        float avz = Bal.IslandCollideRz + Bal.IslandAvoidMargin + bodyR;
                         float relX = e.X - Bal.IslandCollideCx, relZ = e.Z - Bal.IslandCollideCz;
                         float ex = relX / avx, ez = relZ / avz;
                         if (ex * ex + ez * ez < 1f)
@@ -685,7 +766,7 @@ namespace PirateRoyale.Core
                                 e.IslandSide = tx * mx + tz * mz < 0f ? (sbyte)-1 : (sbyte)1;
                             tx *= e.IslandSide; tz *= e.IslandSide;
 
-                            float hvx = relX / Bal.IslandCollideRx, hvz = relZ / Bal.IslandCollideRz;
+                            float hvx = relX / (Bal.IslandCollideRx + bodyR), hvz = relZ / (Bal.IslandCollideRz + bodyR);
                             float vh = hvx * hvx + hvz * hvz;
                             float w = Math.Max(0f, Math.Min(1f, (1.25f - vh) / 0.45f));
                             w = w * w * (3f - 2f * w); // smoothstep
@@ -719,7 +800,8 @@ namespace PirateRoyale.Core
                 if (!e.IsShip && AvoidsIsland(e, target))
                 {
                     float relX = e.X - Bal.IslandCollideCx, relZ = e.Z - Bal.IslandCollideCz;
-                    float ex = relX / Bal.IslandCollideRx, ez = relZ / Bal.IslandCollideRz;
+                    float bodyR = BodyRadius(e);
+                    float ex = relX / (Bal.IslandCollideRx + bodyR), ez = relZ / (Bal.IslandCollideRz + bodyR);
                     float v = ex * ex + ez * ez;
                     if (v < 1f && !e.InsideIsland && v > 0.000001f)
                     {
@@ -728,7 +810,11 @@ namespace PirateRoyale.Core
                         e.Z = Bal.IslandCollideCz + relZ * f;
                         v = 1f;
                     }
-                    e.InsideIsland = v < 1f;
+                    // InsideIsland tracks the bare mesh ellipse (spawned-on
+                    // units keep fighting there); the push-out boundary above
+                    // is body-expanded so hulls never overlap the mesh.
+                    float ux = relX / Bal.IslandCollideRx, uz = relZ / Bal.IslandCollideRz;
+                    e.InsideIsland = ux * ux + uz * uz < 1f;
                     if (v >= 1.2f) e.IslandSide = 0; // well clear: forget pass side
                 }
                 else
@@ -999,17 +1085,14 @@ namespace PirateRoyale.Core
         {
             float nx = e.X + pushX, nz = e.Z + pushZ;
 
-            // Don't let separation shove a unit into the island from outside.
-            if (e.TerrainType != Terrain.Island)
+            // Don't let separation shove a unit into the island from outside
+            // (body-expanded ellipse: the hull, not just the centre, must
+            // stay clear of the mesh).
+            if (e.TerrainType != Terrain.Island && e.TerrainType != Terrain.Air)
             {
-                float ox = (e.X - Bal.IslandCollideCx) / Bal.IslandCollideRx;
-                float oz = (e.Z - Bal.IslandCollideCz) / Bal.IslandCollideRz;
-                if (ox * ox + oz * oz >= 1f)
-                {
-                    float ex = (nx - Bal.IslandCollideCx) / Bal.IslandCollideRx;
-                    float ez = (nz - Bal.IslandCollideCz) / Bal.IslandCollideRz;
-                    if (ex * ex + ez * ez < 1f) return;
-                }
+                float bodyR = BodyRadius(e);
+                if (!InsideIslandEllipse(e.X, e.Z, bodyR) && InsideIslandEllipse(nx, nz, bodyR))
+                    return;
             }
 
             e.X = nx; e.Z = nz;

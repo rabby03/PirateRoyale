@@ -37,9 +37,225 @@ namespace PirateRoyale.View
         [Tooltip("Optional manually-selected middle-island collision area: assign any scene object (e.g. the IslandCollideArea empty from PirateRoyale > Build Island Collide Area). Its world position = ellipse centre, its world scale = ellipse diameter in metres. When assigned, troops steer/stay out of it and cannot be placed on it (overrides BalanceConfig islandCollide* at match start). Leave empty to use the BalanceConfig values.")]
         public Transform islandCollideArea;
 
+        [Header("Middle Island Collider — adjustable bar (live in editor + Play Mode)")]
+        [Tooltip("Use the sliders below as the middle-island collision ellipse. Applied at match start AND refreshed every frame during a match, so tweaking while the game runs in the editor takes effect immediately. When OFF, BattleController falls back to islandCollideArea (if assigned) then BalanceConfig.")]
+        public bool useIslandColliderSliders = true;
+        [Range(0.5f, 4f)]
+        [Tooltip("Island collider radius along world X, in metres. Default 2.22 fitted to the IslandGroup island mesh waterline footprint; use menu PirateRoyale > Fit Island Collider To Island Mesh after moving/rescaling the mesh.")]
+        public float islandColliderRadiusX = 2.22f;
+        [Range(0.3f, 3f)]
+        [Tooltip("Island collider radius along world Z, in metres (default 1.30, fitted to the island mesh).")]
+        public float islandColliderRadiusZ = 1.30f;
+        [Tooltip("Island collider centre in world metres (x, z). Default (0.15, 0) = island mesh footprint centre.")]
+        public Vector2 islandColliderCentre = new Vector2(0.15f, -0.07f);
+        [Range(0f, 1f)]
+        [Tooltip("Extra steering margin (metres) outside the collider radii where troops start deflecting around the island.")]
+        public float islandAvoidMarginM = 0.18f;
+        [Tooltip("Show the translucent ellipse disc + gizmo (overrides the gizmo/collider visual only, collision always applies).")]
+        public bool showIslandCollider = true;
+
+        /// <summary>Effective collider ellipse centre/radii in HTML units
+        /// from the inspector sliders.</summary>
+        public float IslandColliderCxHtml => islandColliderCentre.x * 100f;
+        public float IslandColliderCzHtml => -islandColliderCentre.y * 100f;
+        public float IslandColliderRxHtml => islandColliderRadiusX * 100f;
+        public float IslandColliderRzHtml => islandColliderRadiusZ * 100f;
+
+        /// <summary>Writes the slider ellipse into a balance (no-op when
+        /// the sliders are disabled). Called at match start and every
+        /// frame in Play Mode so editor tweaks apply live.</summary>
+        public void ApplyIslandColliderSliders(BalanceData bal)
+        {
+            if (bal == null || !useIslandColliderSliders) return;
+            bal.IslandCollideCx = IslandColliderCxHtml;
+            bal.IslandCollideCz = IslandColliderCzHtml;
+            bal.IslandCollideRx = IslandColliderRxHtml;
+            bal.IslandCollideRz = IslandColliderRzHtml;
+            bal.IslandAvoidMargin = islandAvoidMarginM * 100f;
+            SetIslandCollideForGizmo(bal);
+        }
+
         // Effective collide ellipse (HTML units) for the editor gizmo,
-        // refreshed from the active balance at match start.
-        private float _gizmoCx, _gizmoCz, _gizmoRx = 121f, _gizmoRz = 67f, _gizmoMargin = 18f;
+        // refreshed from the active balance at match start / slider edits.
+        private float _gizmoCx = 15f, _gizmoCz = 7f, _gizmoRx = 222f, _gizmoRz = 130f, _gizmoMargin = 18f;
+
+        // Visual child (ellipse disc + prism MeshCollider) synced from the
+        // sliders, plus the last-applied slider tuple for live-change checks.
+        private Transform _islandColliderVisual;
+        private float _appliedRx = -1f, _appliedRz = -1f, _appliedCx, _appliedCz, _appliedMargin = -1f;
+        private bool _appliedShow = true;
+        private static Mesh s_islandPrismMesh;
+
+        private void OnValidate()
+        {
+            islandColliderRadiusX = Mathf.Clamp(islandColliderRadiusX, 0.1f, 10f);
+            islandColliderRadiusZ = Mathf.Clamp(islandColliderRadiusZ, 0.1f, 10f);
+            islandAvoidMarginM = Mathf.Clamp01(islandAvoidMarginM);
+            _gizmoCx = IslandColliderCxHtml;
+            _gizmoCz = IslandColliderCzHtml;
+            _gizmoRx = IslandColliderRxHtml;
+            _gizmoRz = IslandColliderRzHtml;
+            _gizmoMargin = islandAvoidMarginM * 100f;
+            // Sync an existing visual only: creating objects inside
+            // OnValidate is unsafe on scene load (Awake / the editor menu
+            // create it; the gizmo above always tracks the sliders).
+            if (_islandColliderVisual == null)
+                _islandColliderVisual = transform.Find("IslandCollideArea");
+            if (_islandColliderVisual != null)
+                SyncIslandColliderVisual();
+        }
+
+        /// <summary>Creates/updates the visible ellipse disc (with a real
+        /// Unity MeshCollider prism matching the footprint) from the
+        /// slider values. Safe to call in the editor and at runtime.</summary>
+        public void SyncIslandColliderVisual()
+        {
+            if (_islandColliderVisual == null)
+            {
+                var existing = transform.Find("IslandCollideArea");
+                if (existing != null) _islandColliderVisual = existing;
+            }
+            if (_islandColliderVisual == null)
+            {
+                var go = new GameObject("IslandCollideArea");
+                go.transform.SetParent(transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = IslandPrismMesh();
+                var rend = go.AddComponent<MeshRenderer>();
+                rend.sharedMaterial = IslandColliderMat();
+                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rend.receiveShadows = false;
+                var mc = go.AddComponent<MeshCollider>();
+                mc.sharedMesh = IslandPrismMesh();
+                _islandColliderVisual = go.transform;
+            }
+
+            _islandColliderVisual.position = new Vector3(
+                islandColliderCentre.x, 0.02f, islandColliderCentre.y);
+            _islandColliderVisual.rotation = Quaternion.identity;
+            _islandColliderVisual.localScale = new Vector3(
+                Mathf.Max(0.01f, islandColliderRadiusX * 2f), 1f,
+                Mathf.Max(0.01f, islandColliderRadiusZ * 2f));
+            _islandColliderVisual.gameObject.SetActive(showIslandCollider);
+
+            _appliedRx = islandColliderRadiusX;
+            _appliedRz = islandColliderRadiusZ;
+            _appliedCx = islandColliderCentre.x;
+            _appliedCz = islandColliderCentre.y;
+            _appliedMargin = islandAvoidMarginM;
+            _appliedShow = showIslandCollider;
+        }
+
+        private bool IslandColliderSlidersChanged =>
+            !Mathf.Approximately(_appliedRx, islandColliderRadiusX) ||
+            !Mathf.Approximately(_appliedRz, islandColliderRadiusZ) ||
+            !Mathf.Approximately(_appliedCx, islandColliderCentre.x) ||
+            !Mathf.Approximately(_appliedCz, islandColliderCentre.y) ||
+            !Mathf.Approximately(_appliedMargin, islandAvoidMarginM) ||
+            _appliedShow != showIslandCollider;
+
+        private static Material s_islandColliderMat;
+
+        private static Material IslandColliderMat()
+        {
+            if (s_islandColliderMat != null) return s_islandColliderMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_islandColliderMat = new Material(sh);
+            var c = new Color(0f, 0.85f, 1f, 0.16f);
+            if (s_islandColliderMat.HasProperty("_BaseColor")) s_islandColliderMat.SetColor("_BaseColor", c);
+            if (s_islandColliderMat.HasProperty("_Color")) s_islandColliderMat.SetColor("_Color", c);
+            if (s_islandColliderMat.HasProperty("_Surface")) s_islandColliderMat.SetFloat("_Surface", 1f);
+            if (s_islandColliderMat.HasProperty("_ZWrite")) s_islandColliderMat.SetFloat("_ZWrite", 0);
+            if (s_islandColliderMat.HasProperty("_Cull")) s_islandColliderMat.SetInt("_Cull", 0);
+            s_islandColliderMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            s_islandColliderMat.renderQueue = 3001;
+            return s_islandColliderMat;
+        }
+
+        /// <summary>Unit ellipse prism (radius 1 in XZ, height 1) scaled to
+        /// the collider radii — gives the island a real Unity collider
+        /// matching the sim ellipse footprint.</summary>
+        private static Mesh IslandPrismMesh()
+        {
+            if (s_islandPrismMesh != null) return s_islandPrismMesh;
+            const int seg = 40;
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            // centre top/bottom fans + side quad strip
+            int topC = 0, botC = 1;
+            verts.Add(new Vector3(0f, 1f, 0f));
+            verts.Add(new Vector3(0f, 0f, 0f));
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = i / (float)seg * Mathf.PI * 2f;
+                verts.Add(new Vector3(Mathf.Cos(a), 1f, Mathf.Sin(a))); // 2.. top ring
+            }
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = i / (float)seg * Mathf.PI * 2f;
+                verts.Add(new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a))); // bottom ring
+            }
+            int top0 = 2, bot0 = 2 + seg + 1;
+            for (int i = 0; i < seg; i++)
+            {
+                tris.Add(topC); tris.Add(top0 + i); tris.Add(top0 + i + 1);
+                tris.Add(botC); tris.Add(bot0 + i + 1); tris.Add(bot0 + i);
+                tris.Add(top0 + i); tris.Add(bot0 + i); tris.Add(bot0 + i + 1);
+                tris.Add(top0 + i); tris.Add(bot0 + i + 1); tris.Add(top0 + i + 1);
+            }
+            s_islandPrismMesh = new Mesh { name = "IslandColliderPrism" };
+            s_islandPrismMesh.vertices = verts.ToArray();
+            s_islandPrismMesh.triangles = tris.ToArray();
+            s_islandPrismMesh.RecalculateNormals();
+            s_islandPrismMesh.RecalculateBounds();
+            return s_islandPrismMesh;
+        }
+
+        private readonly List<MeshCollider> _islandColliders = new List<MeshCollider>();
+        private bool _islandCollidersResolved;
+
+        /// <summary>Ensures the IslandGroup island meshes have MeshColliders
+        /// (added at runtime if the scene lacks them) and caches them for
+        /// surface-height raycasts.</summary>
+        public void EnsureIslandMeshColliders()
+        {
+            if (_islandCollidersResolved) return;
+            _islandCollidersResolved = true;
+            foreach (var mf in FindObjectsByType<MeshFilter>(
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var t = mf.transform;
+                if (t.name != "Island" || t.parent == null || t.parent.name != "IslandGroup")
+                    continue;
+                var mc = t.GetComponent<MeshCollider>();
+                if (mc == null)
+                {
+                    mc = t.gameObject.AddComponent<MeshCollider>();
+                    mc.sharedMesh = mf.sharedMesh;
+                }
+                _islandColliders.Add(mc);
+            }
+        }
+
+        /// <summary>Island mesh surface height (Unity Y) at a world XZ point
+        /// via downward raycast against the IslandGroup island colliders.
+        /// Returns false off-island / when no island collider exists.</summary>
+        public bool TryGetIslandHeight(float unityX, float unityZ, out float y)
+        {
+            EnsureIslandMeshColliders();
+            y = 0f;
+            var ray = new Ray(new Vector3(unityX, 10f, unityZ), Vector3.down);
+            bool found = false;
+            foreach (var mc in _islandColliders)
+            {
+                if (mc == null) continue;
+                if (mc.Raycast(ray, out var hit, 20f) && (!found || hit.point.y > y))
+                {
+                    y = hit.point.y;
+                    found = true;
+                }
+            }
+            return found;
+        }
 
         public void SetIslandCollideForGizmo(BalanceData bal)
         {
@@ -637,6 +853,8 @@ namespace PirateRoyale.View
 
             SoftenDeployLines();
             InitIslandFoam();
+            EnsureIslandMeshColliders();
+            SyncIslandColliderVisual();
 
             if (beaconCrystalRenderer != null)
                 _beaconMat = beaconCrystalRenderer.material;
@@ -774,6 +992,19 @@ namespace PirateRoyale.View
         public void UpdateArena(float dt)
         {
             _waveTime += dt;
+
+            // Live editor tweaks: slider edits during Play Mode re-sync
+            // the collider visual/gizmo immediately (OnValidate does not
+            // reliably fire for Play Mode inspector edits).
+            if (IslandColliderSlidersChanged)
+            {
+                _gizmoCx = IslandColliderCxHtml;
+                _gizmoCz = IslandColliderCzHtml;
+                _gizmoRx = IslandColliderRxHtml;
+                _gizmoRz = IslandColliderRzHtml;
+                _gizmoMargin = islandAvoidMarginM * 100f;
+                SyncIslandColliderVisual();
+            }
 
             float sway = Mathf.Sin(_waveTime * 2.4f) * 3f;
 
@@ -1870,7 +2101,11 @@ namespace PirateRoyale.View
             placementRing.SetActive(true);
 
             Vector3 pos = ToUnity(htmlX, htmlZ);
-            pos.y = 0.04f;
+            // Island deployments sit ON the island mesh surface (the mesh
+            // rises ~0.6 m at the centre) instead of sinking into it.
+            pos.y = TryGetIslandHeight(pos.x, pos.z, out var islandY)
+                ? islandY + 0.04f
+                : 0.04f;
 
             float d = Mathf.Max(0.4f, radiusHtml * 0.01f * 2f);
 

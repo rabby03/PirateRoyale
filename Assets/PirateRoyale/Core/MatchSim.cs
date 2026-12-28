@@ -1030,7 +1030,12 @@ namespace PirateRoyale.Core
             {
                 if (o.Side == m.Side || o.Hp <= 0f) continue;
                 if (o.TerrainType == Terrain.Air) continue;
-                if (Dist(o.X, o.Z, m.X, m.Z) > m.Splash) continue;
+                // Blast reach is measured from the unit's body edge, not
+                // its centre: hull units touch the mine at 110 (Dolphin) /
+                // 160 (Megalodon) centre distance, beyond the 95 splash —
+                // centre-based checks made them completely mine-immune
+                // even when their nose/snout was on the mine.
+                if (Dist(o.X, o.Z, m.X, m.Z) - CollisionRadius(o) > m.Splash) continue;
                 if (o.Mine)
                 {
                     if (!o.Exploded && (o.FuseT < 0f || o.FuseT > Bal.MineChainDelay))

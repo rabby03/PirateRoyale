@@ -1305,6 +1305,7 @@ namespace PirateRoyale.Tests
             mine.X = -260f; mine.Z = 60f;
             for (int i = 1; i < mines.Count; i++) { mines[i].X = 350f; mines[i].Z = -450f; }
 
+            float dolHp0 = dolphin.Hp;
             bool exploded = false;
             float minDist = float.MaxValue;
             for (int i = 0; i < 60 * 20 && !exploded; i++)
@@ -1318,6 +1319,37 @@ namespace PirateRoyale.Tests
             // Touching distance = dolphin nose reach (82) + mine mesh radius (28).
             Assert.That(minDist, Is.LessThanOrEqualTo(sim.Bal.DolphinCollisionRadius + 28f + 3f),
                 $"dolphin closes to touching distance on the mine (minDist={minDist:F1})");
+            // Blast reach is body-edge based: at touching distance the
+            // dolphin's nose is on the mine, so it must take blast damage
+            // (centre-to-centre splash 95 < touching 110 made it immune).
+            Assert.That(dolphin.Hp, Is.LessThan(dolHp0), "mine blast damages the dolphin at touching distance");
+        }
+
+        [Test] public void Megalodon_TakesMineDamageWhenTouching()
+        {
+            // Same centre-vs-edge blast bug, larger hull: separation holds
+            // the Megalodon 160 from the mine centre (> 95 splash), but its
+            // snout is on the mine — the blast must hurt it.
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_mines"));
+            sim.EnemyAiCd = 999f;
+            Assert.That(sim.TryDeploy(Side.Player, "megalodon", -260f, 180f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Enemy, "sea_mines", -260f, -200f, -1, out _), Is.True);
+            var mega = Find(sim, "megalodon", Side.Player);
+            var mines = sim.Entities.Where(e => e.CardId == "sea_mines" && e.Side == Side.Enemy).ToList();
+            var mine = mines[0];
+            mega.X = -260f; mega.Z = 180f;
+            mine.X = -260f; mine.Z = 60f;
+            for (int i = 1; i < mines.Count; i++) { mines[i].X = 350f; mines[i].Z = -450f; }
+
+            float megaHp0 = mega.Hp;
+            bool exploded = false;
+            for (int i = 0; i < 60 * 20 && !exploded; i++)
+            {
+                sim.Tick();
+                if (sim.Events.Any(ev => ev.Type == SimEventType.Explosion)) exploded = true;
+            }
+            Assert.That(exploded, Is.True, "megalodon touching the mine sets it off");
+            Assert.That(mega.Hp, Is.LessThan(megaHp0), "mine blast damages the megalodon at touching distance");
         }
 
         [Test] public void EnemyAiBroadside_AimsAtPlayerTroopCluster()

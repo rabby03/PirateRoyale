@@ -320,6 +320,12 @@ namespace PirateRoyale.EditorTools
                 // normalized rig with MouthTip bone, Swim loop + fire-breath
                 // Attack clips, coarse root CapsuleCollider (no child overlap).
             }
+            else if (def.Id == "giant_turtle" && TryAddGiantTurtleModel(root))
+            {
+                // Skeletal Giant Turtle FBX (Assets/Models/GiantTurtle.fbx):
+                // Idle/Walk/Attack clips; TargetsKingGunboats in sim, so it
+                // walks straight past intermediary troops to the gunboats/King.
+            }
             else if (def.Id == "dolphin_rider" && TryAddDolphinRiderModel(root))
             {
                 // Skeletal dolphin-rider FBX (Assets/Models/DolphinRider.fbx,
@@ -2304,6 +2310,303 @@ namespace PirateRoyale.EditorTools
                 bool inLibrary = idx >= 0 && library.prefabs != null && idx < library.prefabs.Length && library.prefabs[idx] != null;
                 if (prefab != null && inLibrary) return;
                 BuildDragonTurtleCard();
+            };
+        }
+
+        public const string GiantTurtleFbxPath = "Assets/Models/GiantTurtle.fbx";
+        // Yaw applied to the FBX model child so the turtle faces +Z (UnitView
+        // forward). Rechecked against the bounds log / PlayMode heading assert.
+        private const float GiantTurtleModelYaw = 0f;
+        private const float GiantTurtleLength = 1.7f;
+
+        private static bool TryAddGiantTurtleModel(GameObject root)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>(GiantTurtleFbxPath);
+            if (source == null)
+            {
+                Debug.LogError($"[PirateRoyale] Could not load Giant Turtle FBX at '{GiantTurtleFbxPath}'.");
+                return false;
+            }
+            var inst = Object.Instantiate(source);
+            inst.name = "BodyPart_GiantTurtle";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+
+            var bounds = default(Bounds);
+            bool found = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!found) { bounds = r.bounds; found = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            float rawLen = found ? Mathf.Max(0.01f, Mathf.Max(bounds.size.x, bounds.size.z)) : 1f;
+            float scale = GiantTurtleLength / rawLen;
+            inst.transform.localScale = Vector3.one * scale;
+            inst.transform.localRotation = Quaternion.Euler(0f, GiantTurtleModelYaw, 0f);
+            Vector3 c = found ? bounds.center : Vector3.zero;
+            float minY = found ? bounds.min.y : 0f;
+            float sizeY = found ? bounds.size.y : 1f;
+            Quaternion yawRot = Quaternion.Euler(0f, GiantTurtleModelYaw, 0f);
+            Vector3 rc = yawRot * (c * scale);
+            // Legs/belly submerged: lowest ~30% of the model sits below the
+            // waterline root (buoyancy owns fine Y in View).
+            inst.transform.localPosition = new Vector3(-rc.x, -minY * scale - sizeY * scale * 0.30f, -rc.z);
+
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(col);
+
+            ApplyGiantTurtleTextures(inst);
+
+            var hull = root.GetComponent<CapsuleCollider>();
+            if (hull == null) hull = root.AddComponent<CapsuleCollider>();
+            hull.direction = 2;
+            hull.isTrigger = false;
+            hull.radius = found ? Mathf.Clamp(Mathf.Min(bounds.size.x, bounds.size.z) * scale * 0.44f, 0.35f, 0.90f) : 0.72f;
+            hull.height = found ? Mathf.Max(hull.radius * 2f, rawLen * scale * 0.96f) : GiantTurtleLength;
+            hull.center = new Vector3(0f, sizeY * scale * 0.42f, 0f);
+
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                smr.updateWhenOffscreen = true;
+
+            var animator = inst.GetComponentInChildren<Animator>(true);
+            if (animator == null)
+            {
+                animator = inst.AddComponent<Animator>();
+                foreach (var sub in AssetDatabase.LoadAllAssetsAtPath(GiantTurtleFbxPath))
+                    if (sub is Avatar avatar) { animator.avatar = avatar; break; }
+            }
+            if (animator != null)
+            {
+                var controller = LoadOrCreateGiantTurtleController();
+                if (controller != null) animator.runtimeAnimatorController = controller;
+            }
+            Debug.Log($"[PirateRoyale] GiantTurtle fitted: rawLen={rawLen:F2} boundsSize={bounds.size} center={bounds.center} scale={scale:F4} yaw={GiantTurtleModelYaw} source={GiantTurtleFbxPath}");
+            return true;
+        }
+
+        private static void ApplyGiantTurtleTextures(GameObject inst)
+        {
+            string matDir = "Assets/PirateRoyale/Materials/GiantTurtle";
+            if (!AssetDatabase.IsValidFolder(matDir))
+                AssetDatabase.CreateFolder("Assets/PirateRoyale/Materials", "GiantTurtle");
+            var bodyTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/GiantTurtle_Body.png");
+            var shellTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/GiantTurtle_Shell.png");
+            foreach (var rend in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null) continue;
+                    string matPath = $"{matDir}/{src.name}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(src) { name = src.name };
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    var tex = src.name.ToLowerInvariant().Contains("shell") ? shellTex : bodyTex;
+                    bool dirty = false;
+                    if (tex != null && mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != tex)
+                    { mat.SetTexture("_BaseMap", tex); dirty = true; }
+                    if (mat.HasProperty("_BaseColor") && mat.GetColor("_BaseColor") != Color.white)
+                    { mat.SetColor("_BaseColor", Color.white); dirty = true; }
+                    if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") != 0f)
+                    { mat.SetFloat("_Metallic", 0f); dirty = true; }
+                    if (mat.HasProperty("_Smoothness") && Mathf.Abs(mat.GetFloat("_Smoothness") - 0.45f) > 0.01f)
+                    { mat.SetFloat("_Smoothness", 0.45f); dirty = true; }
+                    if (dirty) EditorUtility.SetDirty(mat);
+                    if (mats[i] != mat) { mats[i] = mat; changed = true; }
+                }
+                if (changed) rend.sharedMaterials = mats;
+            }
+        }
+
+        private static AnimationClip FindGiantTurtleClip(string want)
+        {
+            AnimationClip fallback = null;
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(GiantTurtleFbxPath))
+            {
+                if (!(asset is AnimationClip clip) || clip.name.Contains("__preview__")) continue;
+                string n = clip.name;
+                string shortName = n.Contains("|") ? n.Substring(n.LastIndexOf('|') + 1) : n;
+                if (string.Equals(shortName, want, System.StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(n, want, System.StringComparison.OrdinalIgnoreCase)) return clip;
+                if (fallback == null && shortName.EndsWith(want, System.StringComparison.OrdinalIgnoreCase) &&
+                    !shortName.ToLowerInvariant().Contains("01"))
+                    fallback = clip;
+            }
+            if (fallback != null) return fallback;
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(GiantTurtleFbxPath))
+            {
+                if (!(asset is AnimationClip clip) || clip.name.Contains("__preview__")) continue;
+                string n = clip.name;
+                string shortName = n.Contains("|") ? n.Substring(n.LastIndexOf('|') + 1) : n;
+                if (shortName.EndsWith(want, System.StringComparison.OrdinalIgnoreCase)) return clip;
+            }
+            return null;
+        }
+
+        private static AnimatorController LoadOrCreateGiantTurtleController()
+        {
+            string path = $"{PrefabDir}/Units/giant_turtle.controller";
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (existing != null && existing.layers.Length > 0)
+            {
+                bool locomotionOk = false;
+                foreach (var state in existing.layers[0].stateMachine.states)
+                {
+                    if ((state.state.name == "Idle" || state.state.name == "Walk") && state.state.motion != null &&
+                        AssetDatabase.GetAssetPath(state.state.motion) == GiantTurtleFbxPath)
+                        locomotionOk = true;
+                }
+                if (locomotionOk) return existing;
+                AssetDatabase.DeleteAsset(path);
+            }
+            var idle = FindGiantTurtleClip("Idle");
+            var walk = FindGiantTurtleClip("Walk");
+            var attack = FindGiantTurtleClip("Attack");
+            if (idle == null && walk == null) return null;
+            if (idle != null) { idle.wrapMode = WrapMode.Loop; EditorUtility.SetDirty(idle); }
+            if (walk != null) { walk.wrapMode = WrapMode.Loop; EditorUtility.SetDirty(walk); }
+            if (attack != null) { attack.wrapMode = WrapMode.Default; EditorUtility.SetDirty(attack); }
+
+            var controller = AnimatorController.CreateAnimatorControllerAtPath(path);
+            controller.AddParameter("Moving", AnimatorControllerParameterType.Bool);
+            controller.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+            var sm = controller.layers[0].stateMachine;
+            var idleState = sm.AddState("Idle");
+            idleState.motion = idle != null ? idle : walk;
+            sm.defaultState = idleState;
+            AnimatorState walkState = idleState;
+            if (walk != null && walk != idle)
+            {
+                walkState = sm.AddState("Walk");
+                walkState.motion = walk;
+                var toWalk = idleState.AddTransition(walkState);
+                toWalk.AddCondition(AnimatorConditionMode.If, 0f, "Moving");
+                toWalk.hasExitTime = false; toWalk.duration = 0.12f;
+                var toIdle = walkState.AddTransition(idleState);
+                toIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "Moving");
+                toIdle.hasExitTime = false; toIdle.duration = 0.12f;
+            }
+            if (attack != null)
+            {
+                var attackState = sm.AddState("Attack");
+                attackState.motion = attack;
+                attackState.speed = 1.6f;
+                foreach (var from in new[] { idleState, walkState })
+                {
+                    if (from == attackState) continue;
+                    var toAtk = from.AddTransition(attackState);
+                    toAtk.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                    toAtk.hasExitTime = false; toAtk.duration = 0.05f;
+                }
+                var toIdle2 = attackState.AddTransition(idleState);
+                toIdle2.hasExitTime = true; toIdle2.exitTime = 0.92f; toIdle2.duration = 0.12f;
+            }
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssets();
+            return controller;
+        }
+
+        /// <summary>Imports Assets/Models/GiantTurtle.fbx (fantasy turtle pack:
+        /// Idle/Walk/Attack clips, Body/Shell diffuse textures), creates the
+        /// textured prefab, controller, coarse hull collider, CardDefinition
+        /// asset, and UnitPrefabLibrary entry. Sim targeting is
+        /// TargetsKingGunboats (like Bomber Parrots): gunboats, then King.</summary>
+        [MenuItem("PirateRoyale/Build Giant Turtle Card")]
+        public static void BuildGiantTurtleCard()
+        {
+            AssetDatabase.ImportAsset(GiantTurtleFbxPath, ImportAssetOptions.ForceSynchronousImport);
+            var importer = AssetImporter.GetAtPath(GiantTurtleFbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                var src = importer.clipAnimations != null && importer.clipAnimations.Length > 0
+                    ? importer.clipAnimations : importer.defaultClipAnimations;
+                if (src != null && src.Length > 0)
+                {
+                    var clips = new List<ModelImporterClipAnimation>(src);
+                    bool changed = importer.clipAnimations == null || importer.clipAnimations.Length == 0;
+                    for (int i = 0; i < clips.Count; i++)
+                    {
+                        var clip = clips[i];
+                        string n = clip.name ?? "";
+                        if ((n.EndsWith("Walk", System.StringComparison.OrdinalIgnoreCase) ||
+                             n.EndsWith("Idle", System.StringComparison.OrdinalIgnoreCase)) && !clip.loopTime)
+                        { clip.loopTime = true; clips[i] = clip; changed = true; }
+                        if (n.EndsWith("Attack", System.StringComparison.OrdinalIgnoreCase) && clip.loopTime)
+                        { clip.loopTime = false; clips[i] = clip; changed = true; }
+                    }
+                    if (changed) { importer.clipAnimations = clips.ToArray(); importer.SaveAndReimport(); }
+                }
+            }
+
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+
+            var def = CardDatabase.Get("giant_turtle");
+            if (def == null) { Debug.LogError("[PirateRoyale] Missing giant_turtle CardData."); return; }
+            string prefabPath = BuildUnitPrefab(def, ring, font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            string cardPath = "Assets/PirateRoyale/Data/Cards/giant_turtle.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed; asset.atkCd = def.AtkCd;
+            asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow; asset.burn = def.Burn;
+            asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius; asset.tentacles = def.Tentacles;
+            asset.pull = def.Pull; asset.dualShot = def.DualShot; asset.shellArmor = def.ShellArmor;
+            asset.targetsKingGunboats = def.TargetsKingGunboats; asset.mine = def.Mine; asset.muzzleOffset = def.MuzzleOffset;
+            asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn; asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.20f, 0.38f, 0.30f);
+            EditorUtility.SetDirty(asset);
+
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>("Assets/PirateRoyale/Data/UnitPrefabLibrary.asset");
+            if (library != null && prefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int index = keys.IndexOf(def.Id);
+                if (index < 0) { keys.Add(def.Id); prefabs.Add(prefab); }
+                else if (index < prefabs.Count) prefabs[index] = prefab;
+                else prefabs.Add(prefab);
+                library.keys = keys.ToArray(); library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Giant Turtle card built: prefab={prefabPath}, source={GiantTurtleFbxPath}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        [InitializeOnLoadMethod]
+        private static void AutoBuildGiantTurtleIfMissing()
+        {
+            if (Application.isBatchMode) return;
+            EditorApplication.delayCall += () =>
+            {
+                if (EditorApplication.isCompiling || EditorApplication.isUpdating || Application.isPlaying) return;
+                if (!System.IO.File.Exists(GiantTurtleFbxPath)) return;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Units/giant_turtle.prefab");
+                var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>("Assets/PirateRoyale/Data/UnitPrefabLibrary.asset");
+                int idx = (library != null && library.keys != null) ? System.Array.IndexOf(library.keys, "giant_turtle") : -1;
+                bool inLibrary = idx >= 0 && library.prefabs != null && idx < library.prefabs.Length && library.prefabs[idx] != null;
+                if (prefab != null && inLibrary) return;
+                BuildGiantTurtleCard();
             };
         }
 

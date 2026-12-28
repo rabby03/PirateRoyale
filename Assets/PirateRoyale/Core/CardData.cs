@@ -205,6 +205,7 @@ namespace PirateRoyale.Core
             CardData.Spawn("dolphin_rider","Dolphin Rider","DR",4,Terrain.Water,UnitRole.Melee,680,125,52,96,1.05f),
             CardData.Spawn("shark_dragon","Shark Dragon","SD",5,Terrain.Water,UnitRole.Tank,1200,155,54,78,1.15f,splash:60,muzzleOffset:50f),
             CardData.Spawn("dragon_turtle","Dragon Turtle","DT",5,Terrain.Water,UnitRole.Tank,1350,135,145,52,1.25f,proj:ProjKind.FireBreath,splash:65f,burn:1.5f,muzzleOffset:53f),
+            CardData.Spawn("giant_turtle","Giant Turtle","GT",5,Terrain.Water,UnitRole.Tank,1450,190,62,44,1.6f,splash:70,visualScale:1f,kingGunboatsOnly:true),
             CardData.Spawn("megalodon","Megalodon","MEG",6,Terrain.Water,UnitRole.Tank,1750,210,68,58,1.35f,splash:82,visualScale:1.15f),
             CardData.Spawn("sea_mines","Sea Mines","SM",3,Terrain.Water,UnitRole.Swarm,130,240,60,0,1.0f,count:3,splash:95,mine:true),
             CardData.Spell("tidal_wave","Tidal Wave","TW",3,155,130,kb:65,slow:0.45f),
@@ -236,7 +237,7 @@ namespace PirateRoyale.Core
         {
             ("balanced", "Balanced", DefaultDeck),
             ("rush", "Rush", new[] { "bomber_parrots", "dolphin_rider", "duck_musketeer", "pirate_archer", "sea_mines", "megalodon", "tidal_wave", "iron_anchor" }),
-            ("siege", "Siege", new[] { "megalodon", "dragon_turtle", "shark_dragon", "pirate_archer", "sea_mines", "broadside_battery", "iron_anchor", "duck_musketeer" }),
+            ("siege", "Siege", new[] { "megalodon", "dragon_turtle", "giant_turtle", "shark_dragon", "pirate_archer", "sea_mines", "broadside_battery", "iron_anchor" }),
             ("kraken", "Kraken", new[] { "shark_dragon", "dragon_turtle", "megalodon", "dolphin_rider", "broadside_battery", "tidal_wave", "iron_anchor", "sea_mines" }),
         };
 

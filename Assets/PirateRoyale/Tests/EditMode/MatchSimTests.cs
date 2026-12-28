@@ -763,9 +763,9 @@ namespace PirateRoyale.Tests
 
         [Test] public void Roster_CountComputed()
         {
-            // Kept roster only: 8 manually-added troops + 3 spells.
-            Assert.That(CardDatabase.All.Count, Is.EqualTo(11));
-            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(11));
+            // Kept roster only: 9 manually-added troops + 3 spells.
+            Assert.That(CardDatabase.All.Count, Is.EqualTo(12));
+            Assert.That(CardDatabase.TotalCardCount, Is.EqualTo(12));
             Assert.That(CardDatabase.All.All(c => CardDatabase.Has(c.Id)), Is.True);
         }
 
@@ -936,6 +936,49 @@ namespace PirateRoyale.Tests
             bird2.X = 40f; bird2.Z = king.Z + 40f;
             for (int i = 0; i < 360 && king.Hp >= kingHp; i++) sim.Tick();
             Assert.That(king.Hp, Is.LessThan(kingHp), "bomber drops its bomb on the King once gunboats are down");
+        }
+
+        [Test] public void GiantTurtle_IgnoresTroopsAndBitesGunboatThenKing()
+        {
+            var def = CardDatabase.Get("giant_turtle");
+            Assert.That(def.Terrain, Is.EqualTo(Terrain.Water));
+            Assert.That(def.Role, Is.EqualTo(UnitRole.Tank));
+            Assert.That(def.TargetsKingGunboats, Is.True);
+
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_mines"));
+            // Intermediary enemy troop parked on the turtle's lane (harmless).
+            Assert.That(sim.TryDeploy(Side.Enemy, "dolphin_rider", 350f, -100f, -1, out _), Is.True);
+            var dolphin = Find(sim, "dolphin_rider", Side.Enemy);
+            dolphin.Speed = 0f; dolphin.Dmg = 0f;
+            Assert.That(sim.TryDeploy(Side.Player, "giant_turtle", 350f, 150f, -1, out _), Is.True);
+            var turtle = Find(sim, "giant_turtle", Side.Player);
+            Assert.That(turtle, Is.Not.Null);
+
+            // Walks straight past the dolphin toward the enemy gunboats without
+            // ever engaging/damaging it (like Bomber Parrots).
+            for (int i = 0; i < 1200 && turtle.Z > dolphin.Z - 10f; i++)
+            {
+                dolphin.X = 350f; dolphin.Z = -100f; // separation may shove it; keep it parked on the lane
+                sim.Tick();
+            }
+            Assert.That(turtle.Z, Is.LessThan(dolphin.Z - 10f), "giant turtle walks past intermediary troops toward the ship line");
+            Assert.That(dolphin.Hp, Is.EqualTo(dolphin.MaxHp), "intermediary troop takes no damage from the giant turtle");
+
+            // Bites the gunboat it reaches, then the King once both are down.
+            var gunboat = sim.Entities.First(e => e.IsShip && e.Side == Side.Enemy && e.Role == UnitRole.Flank && e.X > 0f);
+            sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy).Dmg = 0f;
+            turtle.X = gunboat.X - 40f; turtle.Z = gunboat.Z + 40f; turtle.Cd = 0f;
+            float gunboatHp = gunboat.Hp;
+            for (int i = 0; i < 360 && gunboat.Hp >= gunboatHp; i++) sim.Tick();
+            Assert.That(gunboat.Hp, Is.LessThan(gunboatHp), "giant turtle bites the gunboat");
+
+            foreach (var g in sim.Entities.Where(e => e.IsShip && e.Side == Side.Enemy && e.Role == UnitRole.Flank)) g.Hp = 0f;
+            sim.Tick();
+            var king = sim.Entities.First(e => e.Role == UnitRole.King && e.Side == Side.Enemy);
+            float kingHp = king.Hp;
+            turtle.X = 40f; turtle.Z = king.Z + 40f; turtle.Cd = 0f;
+            for (int i = 0; i < 360 && king.Hp >= kingHp; i++) sim.Tick();
+            Assert.That(king.Hp, Is.LessThan(kingHp), "giant turtle bites the King once gunboats are down");
         }
 
         [Test] public void SharkDragon_IsWaterTankThatSwimsAndBites()

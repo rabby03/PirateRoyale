@@ -28,7 +28,7 @@ namespace PirateRoyale.PlayTests
                 .Select(t => t.text)
                 .Where(t => !string.IsNullOrEmpty(t))
                 .ToList();
-            Assert.That(texts.Any(t => t.Contains("PLAYABLE FLEET (11)")), Is.True,
+            Assert.That(texts.Any(t => t.Contains("PLAYABLE FLEET (12)")), Is.True,
                 "collection header shows the current playable count");
             Assert.That(texts.Any(t => t.Contains("Broadside")), Is.True,
                 "Broadside Battery card tile renders in the collection");

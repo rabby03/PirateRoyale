@@ -24,6 +24,7 @@ MonoBehaviour:
   - dolphin_rider
   - megalodon
   - dragon_turtle
+  - giant_turtle
   prefabs:
   - {fileID: 2049347389126382025, guid: d8e122e369ed321a2939d7518be4fded, type: 3}
   - {fileID: 831882201608797921, guid: dcc5b183c935ec2dc86c59287112c1b6, type: 3}
@@ -36,6 +37,7 @@ MonoBehaviour:
   - {fileID: 7917229593645692564, guid: 66292688cee665854b5b3c5413c04baf, type: 3}
   - {fileID: 2821118662727402529, guid: 01fa567ebb932c7bfbd79d06ddbae555, type: 3}
   - {fileID: 5633312901910339677, guid: 6f867527ed25a8717bfe38e3a07d7d82, type: 3}
+  - {fileID: 9098950522789723462, guid: 504336ea4f7d12bb186f7a666219a038, type: 3}
   projectilePrefab: {fileID: 2126154956588515752, guid: 44d56ebb59b4186468e9765eab1a2947, type: 3}
   wavePrefab: {fileID: 8814625580678348898, guid: ef325b6fb9103c06f84d3b14a0b1987c, type: 3}
   ringFxPrefab: {fileID: 871951516389189317, guid: 5e8bf7ba0c7e4ee5693133601a5600b7, type: 3}

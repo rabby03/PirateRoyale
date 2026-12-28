@@ -843,7 +843,7 @@ namespace PirateRoyale.Core
                 {
                     if (other.Side == e.Side || other.Hp <= 0f) continue;
                     if (e.Role == UnitRole.Ship && other.TerrainType == Terrain.Air && !e.DualShot) continue;
-                    // Bomber Parrots: no intermediary targets — only the enemy
+                    // Bomber Parrots / Giant Turtle: no intermediary targets — only the enemy
                     // King and its gunboats (arena Flank ships) are valid prey.
                     if (e.TargetsKingGunboats && !(other.IsShip && (other.Role == UnitRole.King || other.Role == UnitRole.Flank))) continue;
                     // Dolphin Rider: water-surface striker — does not attack
@@ -887,7 +887,7 @@ namespace PirateRoyale.Core
                     // Shark Dragon engaging a (midway) enemy: swim straight at
                     // it — target position, not (target.X, far goalZ), which
                     // sails past the blocker instead of clearing it.
-                    if ((e.CardId == "shark_dragon" || e.CardId == "dragon_turtle" || e.CardId == "dolphin_rider" || e.CardId == "megalodon") && target != null &&
+                    if ((e.CardId == "shark_dragon" || e.CardId == "dragon_turtle" || e.CardId == "giant_turtle" || e.CardId == "dolphin_rider" || e.CardId == "megalodon") && target != null &&
                         target.TerrainType != Terrain.Island)
                     {
                         // Face-ram units must close on the actual intermediary
@@ -1207,11 +1207,13 @@ namespace PirateRoyale.Core
         private float CollisionRadius(Entity e) =>
             e.CardId == "dolphin_rider" ? Math.Max(BodyRadius(e), Bal.DolphinCollisionRadius) :
             e.CardId == "dragon_turtle" ? Math.Max(BodyRadius(e), Bal.DragonTurtleCollisionRadius) :
+            e.CardId == "giant_turtle" ? Math.Max(BodyRadius(e), 80f) :
             e.CardId == "megalodon" ? Math.Max(BodyRadius(e), Bal.MegalodonCollisionRadius) : BodyRadius(e);
 
         private float VisualHalfRadius(Entity e) =>
             e.CardId == "megalodon" ? Math.Max(BodyRadius(e), Bal.MegalodonCollisionRadius) :
             e.CardId == "dragon_turtle" ? Math.Max(BodyRadius(e), Bal.DragonTurtleCollisionRadius) :
+            e.CardId == "giant_turtle" ? Math.Max(BodyRadius(e), 80f) :
             e.CardId == "dolphin_rider" ? Math.Max(BodyRadius(e), Bal.DolphinCollisionRadius) :
             e.CardId == "shark_dragon" ? 88f :
             e.IsShip ? (e.Role == UnitRole.King ? 58f : 44f) :

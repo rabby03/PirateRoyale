@@ -1175,7 +1175,7 @@ namespace PirateRoyale.View
                 entity.Role == UnitRole.King ? ShipFloatClass.King :
                 entity.CardId == "sideboat" ? ShipFloatClass.Skiff :
                 entity.IsShip ? ShipFloatClass.Ship :
-                entity.Role == UnitRole.Ship || entity.CardId == "dragon_turtle" ? ShipFloatClass.SmallShip :
+                entity.Role == UnitRole.Ship || entity.CardId == "dragon_turtle" || entity.CardId == "giant_turtle" ? ShipFloatClass.SmallShip :
                 ShipFloatClass.Skiff);
             _floatParamsChosen = true;
 

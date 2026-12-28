@@ -71,6 +71,7 @@ namespace PirateRoyale.View
         private static Material s_barFgMat;
 
         private Transform _muzzle;
+        private Transform _headBone;
         private bool _duckMuzzlePending;
         private int _duckSyncFrames;
         // Skeletal-model units (e.g. Bomber Parrots FBX): Fly loops while
@@ -762,30 +763,49 @@ namespace PirateRoyale.View
             return false;
         }
 
+        /// <summary>Returns the live animated mouth world position and
+        /// facing direction (synchronized with the head bone & root yaw).</summary>
+        public bool TryGetMouthWorld(out Vector3 position, out Vector3 forward)
+        {
+            if (_isSinking)
+            {
+                position = transform.position;
+                forward = transform.forward;
+                return false;
+            }
+            if (_muzzle != null)
+            {
+                position = _muzzle.position;
+                if (_headBone != null)
+                {
+                    Vector3 d = _muzzle.position - _headBone.position;
+                    d.y = 0f;
+                    if (d.sqrMagnitude > 0.0001f)
+                    {
+                        forward = d.normalized;
+                        return true;
+                    }
+                }
+                forward = transform.forward;
+                return true;
+            }
+            position = transform.position + transform.forward * 0.85f + Vector3.up * 0.42f;
+            forward = transform.forward;
+            return false;
+        }
+
         private void FindMuzzle()
         {
             if (_muzzle != null)
                 return;
 
-            // Duck Musketeer: its muzzle is a skinned mesh (no usable node
-            // or bounds), so the tip is resolved a few frames into Sync
-            // (ResolveDuckMuzzle) once the pooled view has a valid matrix
-            // and posed animator - baking at Bind explodes (degenerate
-            // pooled matrices).
-            foreach (var child in GetComponentsInChildren<Transform>(true))
-            {
-                if (child.name == "Musket")
-                {
-                    _duckMuzzlePending = true;
-                    _duckSyncFrames = 0;
-                    return;
-                }
-            }
-
             // King FBX nodes are muzzle_blue/muzzle_red; gunboat nodes are
             // blue_muzzle/red_muzzle — match both orders, then any "muzzle".
+            // Duck Musketeer carries a live MuzzleTip under Chest; fall back to
+            // ResolveDuckMuzzle only if a legacy prefab lacks MuzzleTip.
             string[] priority =
             {
+                "MouthTip",
                 "MuzzleTip",
                 "muzzle_blue",
                 "muzzle_red",
@@ -796,6 +816,11 @@ namespace PirateRoyale.View
 
             Transform[] all =
                 GetComponentsInChildren<Transform>(true);
+
+            foreach (Transform child in all)
+            {
+                if (child.name == "Bone02") { _headBone = child; break; }
+            }
 
             Transform gun = null;
 
@@ -824,7 +849,18 @@ namespace PirateRoyale.View
             }
 
             if (gun == null)
+            {
+                foreach (var child in all)
+                {
+                    if (child.name == "Musket")
+                    {
+                        _duckMuzzlePending = true;
+                        _duckSyncFrames = 0;
+                        return;
+                    }
+                }
                 return;
+            }
 
             GameObject marker =
                 new GameObject("FrontCannonMuzzle");
@@ -1123,7 +1159,11 @@ namespace PirateRoyale.View
             _duckMuzzlePending = false;
             _duckSyncFrames = 0;
             _hasDesiredYaw = false;
-            _snapAttackYaw = entity.CardId == "dolphin_rider" || entity.CardId == "megalodon";
+            // Megalodon is NOT in the snap list: it turns smoothly toward its
+            // target through the rate-limited desired-yaw branch in Sync,
+            // like every other troop, instead of teleporting its heading
+            // the instant a Shot fires.
+            _snapAttackYaw = entity.CardId == "dolphin_rider" || entity.CardId == "dragon_turtle" || entity.CardId == "duck_musketeer";
             _floatBody.Reset();
             OnWaterNow = false;
             _velSmooth = Vector3.zero;
@@ -1135,7 +1175,7 @@ namespace PirateRoyale.View
                 entity.Role == UnitRole.King ? ShipFloatClass.King :
                 entity.CardId == "sideboat" ? ShipFloatClass.Skiff :
                 entity.IsShip ? ShipFloatClass.Ship :
-                entity.Role == UnitRole.Ship ? ShipFloatClass.SmallShip :
+                entity.Role == UnitRole.Ship || entity.CardId == "dragon_turtle" ? ShipFloatClass.SmallShip :
                 ShipFloatClass.Skiff);
             _floatParamsChosen = true;
 
@@ -1201,10 +1241,12 @@ namespace PirateRoyale.View
                         FindFirstObjectByType<WaterSurfaceController>();
                 }
             }
-            else if (entity.CardId == "pirate_archer" || entity.CardId == "duck_musketeer")
+            else if (entity.CardId == "pirate_archer" || entity.CardId == "duck_musketeer" || entity.CardId == "dragon_turtle")
             {
-                // Shots spawn at the weapon muzzle node (FX there too).
+                // Shots spawn at the weapon/mouth muzzle node (FX there too).
                 FindMuzzle();
+                if (entity.CardId == "dragon_turtle" && entity.TerrainType == Terrain.Water && _water == null)
+                    _water = FindFirstObjectByType<WaterSurfaceController>();
             }
             else if (entity.TerrainType == Terrain.Water &&
                      _water == null)
@@ -1463,12 +1505,14 @@ namespace PirateRoyale.View
                 {
                     float halfLen =
                         entity.Role == UnitRole.King ? 0.8f :
-                        entity.IsShip ? 0.6f : 0.45f;
+                        entity.IsShip ? 0.6f :
+                        entity.CardId == "dragon_turtle" ? 0.48f : 0.45f;
 
                     float sizeScale =
                         entity.Role == UnitRole.King ? 1.35f :
                         entity.IsShip ? 1.1f :
-                        _isShipLike ? 0.9f : 0.55f;
+                        _isShipLike ? 0.9f :
+                        entity.CardId == "dragon_turtle" ? 0.85f : 0.55f;
 
                     // Shore/island lap line: pressed against the centre-island
                     // sand ellipse or the side shores, water laps the hull on
@@ -1573,8 +1617,9 @@ namespace PirateRoyale.View
             if (_hasDesiredYaw &&
                 (_isShipLike ||
                  (entity.CardId == "pirate_archer" && _velSmooth.magnitude < 0.08f) ||
-                 (entity.CardId == "duck_musketeer" && _velSmooth.magnitude < 0.35f) ||
+                 (entity.CardId == "duck_musketeer" && (_velSmooth.magnitude < 0.35f || entity.Cd > 0f)) ||
                  (entity.CardId == "shark_dragon" && _velSmooth.magnitude < 0.35f) ||
+                 (entity.CardId == "dragon_turtle" && (_velSmooth.magnitude < 0.35f || entity.Cd > 0f)) ||
                  // Separation can move large melee water units backward from the
                  // target immediately after an attack. Keep their attack heading
                  // during the cooldown instead of treating that correction as a
@@ -1671,7 +1716,7 @@ namespace PirateRoyale.View
                 if (!_floatParamsChosen)
                 {
                     _floatParams = ShipFloatParams.ForClass(
-                        _isShipLike ? ShipFloatClass.SmallShip : ShipFloatClass.Skiff);
+                        _isShipLike || entity.CardId == "dragon_turtle" ? ShipFloatClass.SmallShip : ShipFloatClass.Skiff);
                     _floatParamsChosen = true;
                 }
 
@@ -1685,12 +1730,14 @@ namespace PirateRoyale.View
                 float halfLen =
                     entity.Role == UnitRole.King ? 0.8f :
                     entity.IsShip ? 0.6f :
-                    _isShipLike ? 0.45f : 0.3f;
+                    _isShipLike ? 0.45f :
+                    entity.CardId == "dragon_turtle" ? 0.48f : 0.3f;
 
                 float halfW =
                     entity.Role == UnitRole.King ? 0.5f :
                     entity.IsShip ? 0.42f :
-                    _isShipLike ? 0.35f : 0.22f;
+                    _isShipLike ? 0.35f :
+                    entity.CardId == "dragon_turtle" ? 0.36f : 0.22f;
 
                 float yawDeg = transform.eulerAngles.y;
                 float yawRad = yawDeg * Mathf.Deg2Rad;

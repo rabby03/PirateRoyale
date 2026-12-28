@@ -41,7 +41,7 @@ namespace PirateRoyale.PlayTests
             Assert.That(bc.SelectedSlot, Is.EqualTo(0));
             int before = bc.Sim.Entities.Count;
             bool ok = bc.TryDeploySelected(0f, 300f);
-            // slot 0 is parrot_bomb (air) in default deck: 1 unit expected
+            // slot 0 is dolphin_rider in default deck: 1 unit expected
             Assert.That(ok, Is.True);
             Assert.That(bc.Sim.Entities.Count, Is.GreaterThan(before));
 
@@ -58,7 +58,7 @@ namespace PirateRoyale.PlayTests
             var enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
             if (enemyUnit == null)
             {
-                bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "trained_shark", 0f, -220f, -1, out _);
+                bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "dolphin_rider", 0f, -220f, -1, out _);
                 enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
             }
             Assert.That(enemyUnit, Is.Not.Null, "enemy unit to test cannon fire");
@@ -102,7 +102,7 @@ namespace PirateRoyale.PlayTests
             Assert.That(boat, Is.Not.Null);
 
             // Enemy only in this sideboat's range, outside the king's range.
-            bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "trained_shark", 0f, -220f, -1, out _);
+            bc.Sim.TryDeploy(PirateRoyale.Data.Side.Enemy, "dolphin_rider", 0f, -220f, -1, out _);
             var enemyUnit = bc.Sim.Entities.Find(e => !e.IsShip && e.Side == PirateRoyale.Data.Side.Enemy);
             Assert.That(enemyUnit, Is.Not.Null);
             enemyUnit.Speed = 0f;

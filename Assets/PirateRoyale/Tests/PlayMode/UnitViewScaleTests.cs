@@ -29,7 +29,7 @@ namespace PirateRoyale.PlayTests
 
         private static Entity Troop() => new Entity
         {
-            Id = 2, CardId = "trained_shark", Side = Side.Player, Role = UnitRole.Melee,
+            Id = 2, CardId = "dolphin_rider", Side = Side.Player, Role = UnitRole.Melee,
             TerrainType = Terrain.Water, IsShip = false, Hp = 100f, MaxHp = 100f, Z = 420f,
         };
 
@@ -70,7 +70,7 @@ namespace PirateRoyale.PlayTests
                     "rebinding a ship recovers the same base scale");
 
                 // Reuse for a troop: no ship factor.
-                view.Bind(Troop(), CardDatabase.Get("trained_shark"), "trained_shark");
+                view.Bind(Troop(), CardDatabase.Get("dolphin_rider"), "dolphin_rider");
                 Assert.That(view.BaseScale.x, Is.EqualTo(2f).Within(1e-4f),
                     "troop base scale is the raw prefab scale");
             }
@@ -242,19 +242,24 @@ namespace PirateRoyale.PlayTests
                 "island mesh raycast hits at the island centre");
             Assert.That(surfaceY, Is.GreaterThan(0.35f), "island surface is well above the water plane");
 
-            bc.Sim.PlayerElixir = 10f;
-            Assert.That(bc.Sim.TryDeploy(Side.Player, "cannon_post", 15f, 0f, -1, out var fail), Is.True,
-                $"island building deploys on the island ({fail})");
+            // No island-terrain cards remain in the roster; inject a manual
+            // island-terrain entity (sea_mines prefab key) to exercise the
+            // UnitView island-surface sampling path.
+            var entity = new Entity
+            {
+                Id = 91001, CardId = "sea_mines", Side = Side.Player, Role = UnitRole.Building,
+                TerrainType = Terrain.Island, X = 15f, Z = 0f,
+                Hp = 100f, MaxHp = 100f, Dmg = 0f, Range = 0f, Speed = 0f, AtkCd = 1f, LifeT = 9999f
+            };
+            bc.Sim.Entities.Add(entity);
             for (int i = 0; i < 30; i++) yield return null;
 
-            var entity = bc.Sim.Entities.Find(e => e.CardId == "cannon_post" && e.Side == Side.Player);
-            Assert.That(entity, Is.Not.Null);
             UnitView view = null;
             foreach (var v in Object.FindObjectsOfType<UnitView>())
             {
                 if (v.EntityId == entity.Id) { view = v; break; }
             }
-            Assert.That(view, Is.Not.Null, "cannon post view spawned");
+            Assert.That(view, Is.Not.Null, "island fixture view spawned");
             Assert.That(view.transform.position.y, Is.GreaterThan(0.3f),
                 "island troop root sits on the mesh surface, not buried at y=0");
             Assert.That(view.transform.position.y, Is.EqualTo(surfaceY).Within(0.2f),

@@ -92,6 +92,20 @@ namespace PirateRoyale.Services
                         p.ShipsSunkTotal = dto.shipsSunkTotal;
                         p.LastDailyChestUnix = dto.lastDailyChestUnix; p.QuestResetUnix = dto.questResetUnix;
                         if (dto.deck != null && dto.deck.Length == 8) p.Deck = new List<string>(dto.deck);
+                        // Roster removal migration: drop unknown/duplicate
+                        // ids from a saved deck and refill from the default
+                        // deck so old saves never carry dead hand cards.
+                        {
+                            var clean = new List<string>();
+                            foreach (var id in p.Deck)
+                                if (CardDatabase.Has(id) && !clean.Contains(id)) clean.Add(id);
+                            foreach (var id in CardDatabase.DefaultDeck)
+                            {
+                                if (clean.Count >= 8) break;
+                                if (!clean.Contains(id)) clean.Add(id);
+                            }
+                            p.Deck = clean;
+                        }
                         if (dto.chests != null && dto.chests.Length == 4) p.Chests = new List<string>(dto.chests);
                         if (dto.levelIds != null && dto.levelValues != null)
                             for (int i = 0; i < Math.Min(dto.levelIds.Length, dto.levelValues.Length); i++)

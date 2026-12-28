@@ -29,14 +29,14 @@ namespace PirateRoyale.Core
 
         public static CardData Spawn(string id, string name, string label, int cost, Terrain t, UnitRole r,
             float hp, float dmg, float range, float speed, float cd, int count = 1, ProjKind proj = ProjKind.None,
-            float splash = 0f, float slow = 0f, float healAura = 0f, float lifeT = 0f, string deathSpawn = null,
+            float splash = 0f, float slow = 0f, float burn = 0f, float healAura = 0f, float lifeT = 0f, string deathSpawn = null,
             bool dualShot = false, bool shellArmor = false, float visualScale = 1f, bool kingGunboatsOnly = false, bool mine = false, float muzzleOffset = 0f)
         {
             return new CardData
             {
                 Id = id, Name = name, ShortLabel = label, Cost = cost, Terrain = t, Role = r,
                 Hp = hp, Dmg = dmg, Range = range, Speed = speed, AtkCd = cd, Count = count, Proj = proj,
-                Splash = splash, Slow = slow, HealAura = healAura, LifeT = lifeT, DeathSpawn = deathSpawn,
+                Splash = splash, Slow = slow, Burn = burn, HealAura = healAura, LifeT = lifeT, DeathSpawn = deathSpawn,
                 DualShot = dualShot, ShellArmor = shellArmor, VisualScale = visualScale,
                 TargetsKingGunboats = kingGunboatsOnly, Mine = mine, MuzzleOffset = muzzleOffset
             };
@@ -94,6 +94,8 @@ namespace PirateRoyale.Core
         public float DolphinCollisionRadius = 82f;
         // Megalodon visual hull clearance (exact snout tip at peak bite lunge), in HTML units.
         public float MegalodonCollisionRadius = 132f;
+        // Dragon Turtle visual hull clearance (shell + head envelope), in HTML units.
+        public float DragonTurtleCollisionRadius = 55f;
         public float DeployBoundX = 400f, DeployBoundZ = 480f, GroupOffsetX = 34f, GroupOffsetAltZ = 12f;
         public float FirstAttackDelay = 0.35f, LevelScalePerLevel = 0.1f;
         public float ProjectileSpeed = 460f, ProjectileHitSlack = 14f, DefaultProjectileSplash = 32f;
@@ -153,6 +155,7 @@ namespace PirateRoyale.Core
             b.IslandAvoidMargin = c.islandAvoidMargin;
             b.DolphinCollisionRadius = c.dolphinCollisionRadius;
             b.MegalodonCollisionRadius = c.megalodonCollisionRadius;
+            b.DragonTurtleCollisionRadius = c.dragonTurtleCollisionRadius;
             b.DeployBoundX = c.deployBoundX; b.DeployBoundZ = c.deployBoundZ; b.GroupOffsetX = c.groupOffsetX; b.GroupOffsetAltZ = c.groupOffsetAltZ;
             b.FirstAttackDelay = c.firstAttackDelay; b.LevelScalePerLevel = c.levelScalePerLevel;
             b.ProjectileSpeed = c.projectileSpeed; b.ProjectileHitSlack = c.projectileHitSlack; b.DefaultProjectileSplash = c.defaultProjectileSplash;
@@ -189,43 +192,24 @@ namespace PirateRoyale.Core
 
     public static class CardDatabase
     {
+        // Kept roster: only the troops/spells added manually after the
+        // original port (real models, dedicated PrefabFactory builders),
+        // plus Tidal Wave and Iron Anchor. All white primitive placeholder
+        // troops/spells from the original HTML port were removed along
+        // with their card assets, prefabs and library entries.
         public static readonly IReadOnlyList<CardData> All = new List<CardData>
         {
-            CardData.Spawn("skelly_crew","Skeleton Crew","SK",2,Terrain.Water,UnitRole.Swarm,110,38,36,76,0.95f,count:3),
-            CardData.Spawn("buccaneer","Buccaneer","BU",3,Terrain.Water,UnitRole.Ranged,310,76,165,62,1.1f,proj:ProjKind.Bullet),
-            CardData.Spawn("musketeer","Musketeer","MU",4,Terrain.Water,UnitRole.Ranged,340,118,215,54,1.3f,proj:ProjKind.Bullet,dualShot:true),
             CardData.Spawn("pirate_archer","Pirate Archer","PA",4,Terrain.Water,UnitRole.Ranged,300,130,235,54,1.4f,proj:ProjKind.Arrow,muzzleOffset:40f),
-            CardData.Spawn("duck_musketeer","Duck Musketeer","DM",4,Terrain.Water,UnitRole.Ranged,330,120,215,56,1.25f,proj:ProjKind.Bullet,muzzleOffset:30f),
-            CardData.Spawn("sea_witch","Sea Witch","SW",5,Terrain.Water,UnitRole.Ranged,420,92,190,50,1.45f,proj:ProjKind.Orb,splash:55),
-            CardData.Spawn("parrot_bomb","Parrot Bomber","PB",2,Terrain.Air,UnitRole.Air,160,145,48,98,1.1f,splash:65),
+            CardData.Spawn("duck_musketeer","Duck Musketeer","DM",4,Terrain.Water,UnitRole.Ranged,330,120,215,56,1.25f,proj:ProjKind.Bullet,muzzleOffset:28f),
             CardData.Spawn("bomber_parrots","Bomber Parrots","BMB",4,Terrain.Air,UnitRole.Air,300,175,58,106,1.8f,count:3,splash:65,visualScale:0.85f,kingGunboatsOnly:true),
-            CardData.Spawn("gull_gliders","Gull Gliders","GG",3,Terrain.Air,UnitRole.Swarm,95,44,52,105,0.9f,count:3),
-            CardData.Spawn("bat_corsairs","Bat Corsairs","BC",3,Terrain.Air,UnitRole.Swarm,105,52,42,96,0.85f,count:3),
-            CardData.Spawn("kite_sniper","Kite Sniper","KS",4,Terrain.Air,UnitRole.Ranged,250,102,220,64,1.25f,proj:ProjKind.Bullet),
-            CardData.Spawn("pelican_drop","Pelican Drop","PD",4,Terrain.Air,UnitRole.Tank,490,85,55,72,1.2f,deathSpawn:"skelly_crew",visualScale:1.2f),
-            CardData.Spawn("trained_shark","Trained Shark","TS",3,Terrain.Water,UnitRole.Melee,460,105,46,92,1.0f),
             CardData.Spawn("dolphin_rider","Dolphin Rider","DR",4,Terrain.Water,UnitRole.Melee,680,125,52,96,1.05f),
             CardData.Spawn("shark_dragon","Shark Dragon","SD",5,Terrain.Water,UnitRole.Tank,1200,155,54,78,1.15f,splash:60,muzzleOffset:50f),
+            CardData.Spawn("dragon_turtle","Dragon Turtle","DT",5,Terrain.Water,UnitRole.Tank,1350,135,145,52,1.25f,proj:ProjKind.FireBreath,splash:65f,burn:1.5f,muzzleOffset:53f),
             CardData.Spawn("megalodon","Megalodon","MEG",6,Terrain.Water,UnitRole.Tank,1750,210,68,58,1.35f,splash:82,visualScale:1.15f),
-            CardData.Spawn("barrel_float","Barrel Floaters","BF",2,Terrain.Water,UnitRole.Swarm,135,48,40,78,1.0f,count:3),
-            CardData.Spawn("croc_raider","Croc Raider","CR",4,Terrain.Water,UnitRole.Tank,740,112,48,60,1.2f,visualScale:1.25f),
-            CardData.Spawn("surf_goblin","Surf Goblin","SG",2,Terrain.Water,UnitRole.Melee,175,165,36,120,0.8f,splash:50),
-            CardData.Spawn("triton_merc","Triton Merc","TM",4,Terrain.Water,UnitRole.Ranged,430,84,175,65,1.25f,proj:ProjKind.Orb,slow:0.35f),
-            CardData.Spawn("turtle_shield","Turtle Shield","TU",3,Terrain.Water,UnitRole.Tank,690,68,130,46,1.4f,proj:ProjKind.Cannon,shellArmor:true,visualScale:1.2f),
-            CardData.Spawn("reef_giant","Reef Giant","RG",6,Terrain.Water,UnitRole.Tank,1650,165,52,40,1.5f,splash:70,visualScale:1.55f),
-            CardData.Spawn("cannon_post","Cannon Post","CP",3,Terrain.Island,UnitRole.Building,620,115,210,0,1.15f,proj:ProjKind.Cannon,splash:45,lifeT:26),
-            CardData.Spawn("harpoon_ballista","Harpoon Post","HP",3,Terrain.Island,UnitRole.Building,560,96,245,0,1.0f,proj:ProjKind.Bullet,lifeT:28),
-            CardData.Spawn("pirate_mortar","Island Mortar","IM",4,Terrain.Island,UnitRole.Building,680,185,290,0,2.2f,proj:ProjKind.Cannon,splash:85,lifeT:30),
-            CardData.Spawn("wooden_dock","Repair Dock","RD",2,Terrain.Island,UnitRole.Building,520,0,0,0,2.0f,healAura:28,lifeT:24),
-            CardData.Spawn("pirate_ship","Pirate Sloop","PS",4,Terrain.Water,UnitRole.Ship,920,115,195,52,1.35f,proj:ProjKind.Cannon,splash:48,visualScale:1.15f),
-            CardData.Spawn("powder_barge","Powder Barge","PB2",3,Terrain.Water,UnitRole.Ship,410,320,44,88,1.0f,splash:105),
             CardData.Spawn("sea_mines","Sea Mines","SM",3,Terrain.Water,UnitRole.Swarm,130,240,60,0,1.0f,count:3,splash:95,mine:true),
-            CardData.Spawn("armored_galleon","War Galleon","WG",6,Terrain.Water,UnitRole.Ship,1580,150,215,39,1.45f,proj:ProjKind.Cannon,splash:65,dualShot:true,visualScale:1.35f),
             CardData.Spell("tidal_wave","Tidal Wave","TW",3,155,130,kb:65,slow:0.45f),
-            CardData.Spell("powder_barrel","Powder Keg","PK",2,225,95,burn:2.5f),
             CardData.Spell("iron_anchor","Iron Anchor","IA",3,265,90,stun:1.4f),
             CardData.Spell("broadside_battery","Broadside Battery","BB",4,360,110,kb:25f),
-            CardData.Spell("sea_kraken","Sea Kraken","SK2",6,360,155,stun:1.7f,pull:45,tentacles:5),
         };
 
         private static readonly Dictionary<string, CardData> ById = BuildIndex();
@@ -246,29 +230,19 @@ namespace PirateRoyale.Core
             return n == 0 ? 0f : s / n;
         }
 
-        public static readonly string[] DefaultDeck = { "parrot_bomb", "trained_shark", "reef_giant", "pirate_ship", "cannon_post", "iron_anchor", "tidal_wave", "skelly_crew" };
+        public static readonly string[] DefaultDeck = { "dolphin_rider", "shark_dragon", "pirate_archer", "duck_musketeer", "bomber_parrots", "sea_mines", "tidal_wave", "broadside_battery" };
 
         public static readonly (string Id, string Name, string[] Cards)[] Presets =
         {
             ("balanced", "Balanced", DefaultDeck),
-            ("rush", "Rush", new[] { "skelly_crew", "bomber_parrots", "gull_gliders", "surf_goblin", "barrel_float", "powder_barge", "bat_corsairs", "tidal_wave" }),
-            ("siege", "Siege", new[] { "reef_giant", "armored_galleon", "pirate_mortar", "cannon_post", "pirate_archer", "wooden_dock", "broadside_battery", "musketeer" }),
-            ("kraken", "Kraken", new[] { "sea_kraken", "sea_witch", "triton_merc", "tidal_wave", "iron_anchor", "powder_barrel", "turtle_shield", "shark_dragon" }),
+            ("rush", "Rush", new[] { "bomber_parrots", "dolphin_rider", "duck_musketeer", "pirate_archer", "sea_mines", "megalodon", "tidal_wave", "iron_anchor" }),
+            ("siege", "Siege", new[] { "megalodon", "dragon_turtle", "shark_dragon", "pirate_archer", "sea_mines", "broadside_battery", "iron_anchor", "duck_musketeer" }),
+            ("kraken", "Kraken", new[] { "shark_dragon", "dragon_turtle", "megalodon", "dolphin_rider", "broadside_battery", "tidal_wave", "iron_anchor", "sea_mines" }),
         };
 
-        /// <summary>Locked codex entries copied from CODEX_EXTRA in the HTML (60 names).</summary>
-        public static readonly string[] CodexExtra =
-        {
-            "Parrot Scout","Shark Baiter","Bombardier Monkey","Heavy Deckhand","Pegleg Grenadier","Siren Callers","Ghost Corsair","Watchtower","Treasure Skiff","Boarding Raft",
-            "Cutlass Duelist","Gunner Monkey","Quartermaster","Ghostly Deckhand","Rumbling Brute","Hammerhead Shark","Electric Eel Swarm","Giant Crab","Sea Turtle Bomber","Deep Sea Angler",
-            "Albatross Glider","Firefly Swarm","Hot Air Skiff","Flying Fish Raiders","Batwing Scout","Swivel Gun","Torpedo Launcher","Fire Ship","Smuggler Sloop","Command Flagship",
-            "Tornado Vortex","Depth Charge","Barnacle Curse","Gold Rush","Maelstrom","Deck Swabber","Boarding Pirate","Lookout Sniper","Voodoo Shaman","Cannoneer Brigade",
-            "Tentacle Swarm","Narwhal Piercer","Chum Chugger","Sea Serpent","Mud Skipper","Storm Eagle","Parrot Squadron","Pegasus Seahorse","Barrel Balloon","Ghost Bat",
-            "Treasure Vault","Net Launcher","Ramming Galley","Mortar Raft","Ghost Ship","Fog Bank","Lightning Strike","Rum Rush","Whirlpool Trap","Mutiny"
-        };
-
-        /// <summary>Fix 2: total card count computed from data (HTML wrongly hard-coded 75).</summary>
-        public static int TotalCardCount => All.Count + CodexExtra.Length;
+        /// <summary>Total card count computed from data (the 60 locked
+        /// codex placeholder entries were removed with the white roster).</summary>
+        public static int TotalCardCount => All.Count;
 
         public static CardData FromDefinition(CardDefinition d)
         {

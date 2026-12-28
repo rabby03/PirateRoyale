@@ -8,8 +8,8 @@ namespace PirateRoyale.Data
     public enum UnitRole { Swarm, Ranged, Air, Melee, Tank, Building, Ship, Spell, King, Flank }
     // Keep existing values stable: Shot events and saved diagnostic output use
     // these integer values. WaterJelly is appended for the Shark Dragon's
-    // anti-air attack and is intentionally not a card-table default projectile.
-    public enum ProjKind { None, Bullet, Orb, Cannon, Arrow, WaterJelly }
+    // anti-air attack and FireBreath for the Dragon Turtle's fire attack.
+    public enum ProjKind { None, Bullet, Orb, Cannon, Arrow, WaterJelly, FireBreath }
     public enum MatchMode { Standard, BeaconSiege }
     public enum AiTierId { Sailor, Corsair, Admiral }
 
@@ -106,6 +106,8 @@ namespace PirateRoyale.Data
         public float dolphinCollisionRadius = 82f;
         [Tooltip("Megalodon's visual hull clearance in HTML units (exact snout tip at peak bite lunge). Used by troop/ship separation, attack distance, and island avoidance.")]
         public float megalodonCollisionRadius = 132f;
+        [Tooltip("Dragon Turtle's visual hull clearance in HTML units (shell + head envelope). Used by troop/ship separation, island clearance, and attack distance so hulls never overlap.")]
+        public float dragonTurtleCollisionRadius = 55f;
         public float deployBoundX = 400f;
         public float deployBoundZ = 480f;
         public float groupOffsetX = 34f;

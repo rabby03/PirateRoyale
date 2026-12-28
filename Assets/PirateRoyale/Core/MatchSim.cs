@@ -48,7 +48,7 @@ namespace PirateRoyale.Core
         public float X, Z;
         public float Hp, MaxHp, Dmg, Range, Speed, AtkCd, Cd;
         public ProjKind Proj;
-        public float Splash, Slow;   // Slow = slow amount carried by this unit's hits
+        public float Splash, Slow, Burn;   // Slow/Burn = status amounts carried by this unit's hits
         public bool DualShot, ShellArmor;
         public bool TargetsKingGunboats;
         /// <summary>Sea mine: stationary, detonates on enemy proximity
@@ -358,7 +358,7 @@ namespace PirateRoyale.Core
                     Hp = (float)Math.Round(def.Hp * scale), MaxHp = (float)Math.Round(def.Hp * scale),
                     Dmg = (float)Math.Round(def.Dmg * scale), Range = def.Range, Speed = def.Speed,
                     AtkCd = def.AtkCd, Cd = Bal.FirstAttackDelay, Proj = def.Proj, Splash = def.Splash,
-                    Slow = def.Slow, DualShot = def.DualShot, ShellArmor = def.ShellArmor, TargetsKingGunboats = def.TargetsKingGunboats, Mine = def.Mine, MuzzleOffset = def.MuzzleOffset, HealAura = def.HealAura,
+                    Slow = def.Slow, Burn = def.Burn, DualShot = def.DualShot, ShellArmor = def.ShellArmor, TargetsKingGunboats = def.TargetsKingGunboats, Mine = def.Mine, MuzzleOffset = def.MuzzleOffset, HealAura = def.HealAura,
                     LifeT = def.LifeT > 0f ? def.LifeT : 9999f, DeathSpawn = def.DeathSpawn
                 };
 
@@ -376,7 +376,7 @@ namespace PirateRoyale.Core
         private void CastSpell(CardData def, float x, float z, Side side, float scale)
         {
             float dmg = (float)Math.Round(def.Dmg * scale);
-            Emit(SimEventType.SpellCast, side, 0, def.Id, x, z, dmg, null, def.Id == "sea_kraken" || def.Id == "iron_anchor");
+            Emit(SimEventType.SpellCast, side, 0, def.Id, x, z, dmg, null, def.Id == "iron_anchor");
             if (def.Id == "tidal_wave")
             {
                 Waves.Add(new WaveSpell
@@ -385,23 +385,6 @@ namespace PirateRoyale.Core
                     Dmg = dmg, Kb = def.Kb > 0f ? def.Kb : 65f, Slow = def.Slow > 0f ? def.Slow : 0.45f,
                     Speed = Bal.TidalSpeed, Life = Bal.FixTidalWaveFullArena ? Bal.TidalLifeFullArena : Bal.TidalLifeOriginal
                 });
-            }
-            else if (def.Id == "sea_kraken")
-            {
-                int count = Math.Max(1, def.Tentacles);
-                for (int t = 0; t < count; t++)
-                {
-                    double ang = (double)t / count * Math.PI * 2.0;
-                    float txp = x + (float)Math.Cos(ang) * (def.Radius * Bal.KrakenRingFactor);
-                    float tzp = z + (float)Math.Sin(ang) * (def.Radius * Bal.KrakenRingFactor);
-                    Projectiles.Add(new Projectile
-                    {
-                        Side = side, SpellKind = SpellProjKind.KrakenTentacle, Kind = ProjKind.Orb,
-                        Tx = txp, Tz = tzp, X = txp, Z = tzp, Y = 180f + t * 25f, Spd = Bal.KrakenProjectileSpeed,
-                        Dmg = (float)Math.Round(dmg / count * Bal.KrakenDamageFactor), Radius = Bal.KrakenHitRadius,
-                        Stun = def.Stun > 0f ? def.Stun : 1.7f, Pull = def.Pull, ColorKey = "kraken", Cx = x, Cz = z
-                    });
-                }
             }
             else if (def.Id == "broadside_battery")
             {
@@ -442,16 +425,64 @@ namespace PirateRoyale.Core
             }
             else
             {
-                bool anchor = def.Id == "iron_anchor";
+                // Iron Anchor (the only falling-object spell left).
                 Projectiles.Add(new Projectile
                 {
-                    Side = side, SpellKind = anchor ? SpellProjKind.Anchor : SpellProjKind.Keg,
+                    Side = side, SpellKind = SpellProjKind.Anchor,
                     Kind = ProjKind.Cannon, X = x, Z = z, Tx = x, Tz = z, Y = 210f, Spd = 540f, Dmg = dmg,
                     Radius = def.Radius > 0f ? def.Radius : 95f, Stun = def.Stun, Burn = def.Burn,
                     FallT = Bal.FixSpellFallDelay ? Bal.SpellFallDelay : 0f,
-                    ColorKey = anchor ? "anchor" : "keg"
+                    ColorKey = "anchor"
                 });
             }
+        }
+
+        /// <summary>Aim point for an AI-cast Broadside Battery: the densest
+        /// opposing cluster (ships and troops both count — every shell
+        /// splashes over the card radius at the aim point), tie-broken to
+        /// the cluster nearest the caster's King, with the aim led by the
+        /// target's travel during shell flight so moving troops are hit
+        /// where they will be, not where they were. The old fixed lane
+        /// point (AiSpellZ) routinely missed both: it sits ~185 units
+        /// short of the player gunboats and only crosses moving troops
+        /// by chance.</summary>
+        private bool PickAiBroadsideAim(Side caster, out float ax, out float az)
+        {
+            ax = 0f; az = 0f;
+            float radius = CardDatabase.Get("broadside_battery").Radius;
+            Side foe = caster == Side.Player ? Side.Enemy : Side.Player;
+            Entity king = null;
+            foreach (var e in Entities)
+                if (e.IsShip && e.Role == UnitRole.King && e.Side == caster && e.Hp > 0f) { king = e; break; }
+
+            Entity best = null; int bestScore = -1; float bestKingDist = float.MaxValue;
+            foreach (var cand in Entities)
+            {
+                if (cand.Side != foe || cand.Hp <= 0f) continue;
+                int score = 0;
+                foreach (var o in Entities)
+                {
+                    if (o.Side != foe || o.Hp <= 0f) continue;
+                    if (Dist(o.X, o.Z, cand.X, cand.Z) <= radius) score++;
+                }
+                float kingDist = king != null ? Dist(king.X, king.Z, cand.X, cand.Z) : cand.Z;
+                if (score > bestScore || (score == bestScore && kingDist < bestKingDist))
+                {
+                    bestScore = score; bestKingDist = kingDist; best = cand;
+                }
+            }
+            if (best == null) return false;
+
+            ax = best.X; az = best.Z;
+            // Lead the target: shells fly from the caster's King at 1.35x
+            // projectile speed; troops advance along z toward the caster.
+            if (king != null && !best.IsShip && best.Speed > 0f)
+            {
+                float travel = Dist(king.X, king.Z, best.X, best.Z) / (Bal.ProjectileSpeed * 1.35f);
+                float dirZ = best.Side == Side.Player ? -1f : 1f;
+                az = Clamp(best.Z + dirZ * best.Speed * travel, -Bal.DeployBoundZ - 120f, Bal.DeployBoundZ + 120f);
+            }
+            return true;
         }
 
         /// <summary>One AI decision for the enemy side (HTML behaviour).</summary>
@@ -461,6 +492,10 @@ namespace PirateRoyale.Core
             string cid = EnemyDeck[Rng.NextInt(EnemyDeck.Count)];
             var def = CardDatabase.Get(cid);
             if (EnemyElixir < def.Cost) return false;
+            // Broadside Battery is aimed like a player's tap: at a real
+            // ship/troop cluster, led for shell travel — not a fixed lane.
+            if (cid == "broadside_battery" && PickAiBroadsideAim(Side.Enemy, out float bx, out float bz))
+                return TryDeploy(Side.Enemy, cid, bx, bz, -1, out _);
             float laneX = Rng.NextDouble() < 0.5 ? -Bal.LaneX : Bal.LaneX;
             float z = def.Terrain == Terrain.Island ? Bal.AiIslandZ : (def.Terrain == Terrain.Spell ? Bal.AiSpellZ : Bal.AiDeployZ);
             float x = def.Terrain == Terrain.Island ? Rng.Range(-Bal.AiLaneJitter, Bal.AiLaneJitter) : laneX + Rng.Range(-Bal.AiLaneJitter, Bal.AiLaneJitter);
@@ -474,6 +509,8 @@ namespace PirateRoyale.Core
             int slot = Rng.NextInt(Hand.Count);
             var def = CardDatabase.Get(Hand[slot]);
             if (PlayerElixir < def.Cost) return false;
+            if (Hand[slot] == "broadside_battery" && PickAiBroadsideAim(Side.Player, out float bx, out float bz))
+                return TryPlayHandSlot(slot, bx, bz, out _);
             float laneX = Rng.NextDouble() < 0.5 ? -Bal.LaneX : Bal.LaneX;
             float z = def.Terrain == Terrain.Island ? Bal.AiIslandZ : (def.Terrain == Terrain.Spell ? -Bal.AiSpellZ : -Bal.AiDeployZ);
             float x = def.Terrain == Terrain.Island ? Rng.Range(-Bal.AiLaneJitter, Bal.AiLaneJitter) : laneX + Rng.Range(-Bal.AiLaneJitter, Bal.AiLaneJitter);
@@ -612,20 +649,58 @@ namespace PirateRoyale.Core
         /// bite range of anything on the island.</summary>
         private float EffectiveAttackRange(Entity e, Entity target)
         {
-            // The dolphin attacks with its nose. Its visual collision envelope
-            // must therefore also be reachable, otherwise separation would
-            // hold it outside its own melee range and the nose could overlap
-            // the target mesh.
-            if (e.CardId == "dolphin_rider" && target != null)
-                return Math.Max(e.Range, Bal.DolphinCollisionRadius + BodyRadius(target));
-            if (e.CardId == "megalodon" && target != null)
-                return Math.Max(e.Range, Bal.MegalodonCollisionRadius + VisualHalfRadius(target) + 2f);
-            if (e.CardId == "shark_dragon" && target != null &&
-                target.TerrainType == Terrain.Island)
+            if (target == null) return e.Range;
+
+            // Island-boundary exceptions: island push-out holds water units
+            // at the body-expanded collide boundary, far outside card range
+            // of anything standing on the island, so jelly/fire-breath range
+            // against island targets extends to exactly that boundary
+            // distance (derived from the active island ellipse).
+            if (target.TerrainType == Terrain.Island &&
+                (e.CardId == "dragon_turtle" || e.CardId == "shark_dragon"))
             {
-                return Math.Max(e.Range, Bal.IslandCollideRx + BodyRadius(e));
+                float islandRange = e.CardId == "dragon_turtle"
+                    ? Bal.IslandCollideRx + CollisionRadius(e)
+                    : Bal.IslandCollideRx + BodyRadius(e);
+                return Math.Max(e.Range, islandRange);
             }
+
+            // Separation-aware reach, symmetric for attacker and defender:
+            // separation holds a pair at SeparationDistance centres apart
+            // (touching, never overlapping), so a card range shorter than
+            // that distance could NEVER land a hit — melee troops bounced
+            // off the Megalodon/Dolphin/Dragon Turtle hulls forever without
+            // attacking them, while those units' own bites had hand-tuned
+            // extensions. Every unit may therefore attack at least at the
+            // touching distance (+2 slack so a separation-held pair is
+            // reliably in range).
+            float sep = SeparationDistance(e, target);
+            if (sep > 0f)
+                return Math.Max(e.Range, sep + 2f);
+
             return e.Range;
+        }
+
+        /// <summary>Large-bodied units whose rendered hull/nose envelope (not
+        /// the shared troop body circle) defines touching distance against
+        /// anything: Megalodon snout, Dragon Turtle shell+head, Dolphin
+        /// nose-to-tail. Pairs involving one use visual half-extent sums in
+        /// separation, including against arena ships.</summary>
+        private static bool IsHullUnit(Entity e) =>
+            e.CardId == "megalodon" || e.CardId == "dragon_turtle" || e.CardId == "dolphin_rider";
+
+        /// <summary>Centre distance at which two units touch (meshes just
+        /// meet, no overlap, no gap) under separation, or 0 when the pair
+        /// has no separation (air vs surface units, arena-ship pairs with
+        /// no hull unit). Mirrors <see cref="SeparateUnits"/> exactly so
+        /// attack reach and mine fuses can key off the same distance.</summary>
+        private float SeparationDistance(Entity a, Entity b)
+        {
+            if ((a.TerrainType == Terrain.Air) != (b.TerrainType == Terrain.Air)) return 0f;
+            if (IsHullUnit(a) || IsHullUnit(b))
+                return VisualHalfRadius(a) + VisualHalfRadius(b);
+            if (a.IsShip || b.IsShip) return 0f;
+            return CollisionRadius(a) + CollisionRadius(b);
         }
 
         /// <summary>Nearest living enemy (other than <paramref name="exclude"/>)
@@ -700,7 +775,7 @@ namespace PirateRoyale.Core
                 if (e.TerrainType == Terrain.Air || e.TerrainType == Terrain.Island) continue;
                 if (e.InsideIsland) continue;
 
-                float bodyR = BodyRadius(e);
+                float bodyR = e.CardId == "dragon_turtle" ? CollisionRadius(e) : BodyRadius(e);
                 if (!InsideIslandEllipse(e.X, e.Z, bodyR)) continue;
 
                 var islandTarget = NearestIslandEnemy(e);
@@ -779,11 +854,11 @@ namespace PirateRoyale.Core
                     if (d < best) { best = d; target = other; }
                 }
 
-                // Shark Dragon: an enemy found in its midway (on the segment
-                // to its current target, or on its forward path to the goal)
-                // is cleared FIRST — engaged as the target until dead — and
-                // only then does the dragon resume to its original target.
-                if (e.CardId == "shark_dragon" && target != null)
+                // Shark Dragon / Dragon Turtle: an enemy found in its midway (on
+                // the segment to its current target, or on its forward path to
+                // the goal) is cleared FIRST — engaged as the target until dead —
+                // and only then does it resume to its original target.
+                if ((e.CardId == "shark_dragon" || e.CardId == "dragon_turtle") && target != null)
                 {
                     float fwdX = e.X < 0f ? -Bal.LaneX : Bal.LaneX;
                     float fwdZ = e.Side == Side.Player ? Bal.GoalZPlayer : Bal.GoalZEnemy;
@@ -812,7 +887,7 @@ namespace PirateRoyale.Core
                     // Shark Dragon engaging a (midway) enemy: swim straight at
                     // it — target position, not (target.X, far goalZ), which
                     // sails past the blocker instead of clearing it.
-                    if ((e.CardId == "shark_dragon" || e.CardId == "dolphin_rider" || e.CardId == "megalodon") && target != null &&
+                    if ((e.CardId == "shark_dragon" || e.CardId == "dragon_turtle" || e.CardId == "dolphin_rider" || e.CardId == "megalodon") && target != null &&
                         target.TerrainType != Terrain.Island)
                     {
                         // Face-ram units must close on the actual intermediary
@@ -914,7 +989,12 @@ namespace PirateRoyale.Core
 
         /// <summary>Proximity fuse: an enemy (non-air) inside Range lights
         /// the fuse; after MineFuseDelay the mine detonates. Enemy-only
-        /// blast (defensive card) — friendly units are never harmed.</summary>
+        /// blast (defensive card) — friendly units are never harmed.
+        /// Large hull units (Megalodon, Dolphin Rider, Dragon Turtle) are
+        /// held at their touching distance by separation, which is beyond
+        /// the card Range — for them the fuse also lights on contact
+        /// (separation distance), so a dolphin nose actually touching the
+        /// mine sets it off instead of staying forever out of reach.</summary>
         private void UpdateMine(Entity e, float dt)
         {
             if (e.Exploded) return;
@@ -928,7 +1008,8 @@ namespace PirateRoyale.Core
             {
                 if (o.Side == e.Side || o.Hp <= 0f) continue;
                 if (o.TerrainType == Terrain.Air) continue;
-                if (Dist(o.X, o.Z, e.X, e.Z) <= e.Range)
+                float trigger = Math.Max(e.Range, SeparationDistance(e, o) + 2f);
+                if (Dist(o.X, o.Z, e.X, e.Z) <= trigger)
                 {
                     e.FuseT = Bal.MineFuseDelay;
                     break;
@@ -965,7 +1046,6 @@ namespace PirateRoyale.Core
             bool dual = Bal.DualShotEnabled && e.DualShot;
             int shots = dual ? 2 : 1;
             float dmgMul = dual ? Bal.DualShotDamageFactor : 1f;
-            bool firstAttack = !e.HasAttacked;
             e.HasAttacked = true;
             // Combined attack: the dragon keeps its close-range bite against
             // water troops in open water, and spits a pressurised water
@@ -999,10 +1079,11 @@ namespace PirateRoyale.Core
                     {
                         Side = e.Side, SpellKind = SpellProjKind.Unit, Kind = attackKind,
                         X = sx, Z = sz, Tx = target.X, Tz = target.Z,
-                        Y = e.TerrainType == Terrain.Air ? 42f : 24f, Spd = Bal.ProjectileSpeed,
-                        Dmg = e.Dmg * dmgMul, Radius = e.Splash, Slow = e.Slow,
+                        Y = e.CardId == "duck_musketeer" ? 37f : (e.TerrainType == Terrain.Air ? 42f : 24f), Spd = attackKind == ProjKind.FireBreath ? Bal.ProjectileSpeed * 1.15f : Bal.ProjectileSpeed,
+                        Dmg = e.Dmg * dmgMul, Radius = e.Splash, Slow = e.Slow, Burn = e.Burn,
                         ColorKey = attackKind == ProjKind.WaterJelly ? "water_jelly" :
-                            (attackKind == ProjKind.Orb ? "orb" : (attackKind == ProjKind.Cannon ? "cannon" : (attackKind == ProjKind.Arrow ? "arrow" : "bullet")))
+                            (attackKind == ProjKind.FireBreath ? "firebreath" :
+                            (attackKind == ProjKind.Orb ? "orb" : (attackKind == ProjKind.Cannon ? "cannon" : (attackKind == ProjKind.Arrow ? "arrow" : "bullet"))))
                     });
                 }
             }
@@ -1014,16 +1095,14 @@ namespace PirateRoyale.Core
                     foreach (var o in Entities)
                     {
                         if (o.Side != e.Side && o.Hp > 0f && o.Id != target.Id && Dist(o.X, o.Z, target.X, target.Z) <= e.Splash)
+                        {
+                            // A surface melee splash (bite wave, tail wash)
+                            // does not splash fliers overhead.
+                            if (o.TerrainType == Terrain.Air && e.TerrainType != Terrain.Air) continue;
                             ApplyDamage(e.Side, o, (float)Math.Round(e.Dmg * dmgMul * Bal.MeleeSplashFactor), 0f, 0f, e.Slow, 0f);
+                        }
                     }
                 }
-            }
-
-            // Finished feature: bomb units explode on their first attack and die.
-            if (firstAttack && Bal.ExplodeOnFirstAttackEnabled && (e.CardId == "powder_barge" || e.CardId == "parrot_bomb"))
-            {
-                e.Hp = 0f;
-                Emit(SimEventType.Hit, e.Side, e.Id, e.CardId, e.X, e.Z, 0f, "explode", true);
             }
         }
 
@@ -1122,25 +1201,28 @@ namespace PirateRoyale.Core
 
         private float CollisionRadius(Entity e) =>
             e.CardId == "dolphin_rider" ? Math.Max(BodyRadius(e), Bal.DolphinCollisionRadius) :
+            e.CardId == "dragon_turtle" ? Math.Max(BodyRadius(e), Bal.DragonTurtleCollisionRadius) :
             e.CardId == "megalodon" ? Math.Max(BodyRadius(e), Bal.MegalodonCollisionRadius) : BodyRadius(e);
 
         private float VisualHalfRadius(Entity e) =>
             e.CardId == "megalodon" ? Math.Max(BodyRadius(e), Bal.MegalodonCollisionRadius) :
+            e.CardId == "dragon_turtle" ? Math.Max(BodyRadius(e), Bal.DragonTurtleCollisionRadius) :
             e.CardId == "dolphin_rider" ? Math.Max(BodyRadius(e), Bal.DolphinCollisionRadius) :
             e.CardId == "shark_dragon" ? 88f :
             e.IsShip ? (e.Role == UnitRole.King ? 58f : 44f) :
-            e.Role == UnitRole.Ship ? (e.CardId == "armored_galleon" ? 68f : e.CardId == "pirate_ship" ? 58f : 44f) :
+            e.Role == UnitRole.Ship ? 44f :
             e.Role == UnitRole.Building ? 20f :
-            e.CardId == "reef_giant" ? 30f :
-            e.CardId == "croc_raider" ? 28f :
+            e.CardId == "sea_mines" ? 28f : // measured spiky-ball mesh radius (±0.28 m)
             BodyRadius(e);
 
         private static float PlacementRadius(CardData def) =>
+            def.Id == "dragon_turtle" ? 22f :
             def.Role == UnitRole.Ship ? 22f :
             def.Role == UnitRole.Building ? 20f : 14f;
 
         private static float EntityPlaceRadius(Entity e) =>
-            e.IsShip ? (e.Role == UnitRole.King ? 60f : 45f) : BodyRadius(e);
+            e.IsShip ? (e.Role == UnitRole.King ? 60f : 45f) :
+            e.CardId == "dragon_turtle" ? 22f : BodyRadius(e);
 
         private static float BodyMass(Entity e) =>
             e.IsShip || e.Mine || e.Role == UnitRole.Building ? float.PositiveInfinity :
@@ -1149,9 +1231,11 @@ namespace PirateRoyale.Core
         /// <summary>Physics-style positional separation: overlapping units
         /// (troops and deployed ships alike) are pushed apart along their
         /// connecting axis by mass share, so nothing passes through another
-        /// unit. Air units only collide with air units. Megalodon uses full
-        /// visual hull clearance against all non-air units and immovable arena
-        /// ships so its snout never clips through meshes. A separation step
+        /// unit. Air units only collide with air units. Hull units
+        /// (Megalodon, Dragon Turtle, Dolphin Rider) use full visual hull
+        /// clearance against all non-air units and immovable arena ships so
+        /// snout/nose never clips through meshes — touching distance only,
+        /// never overlap. A separation step
         /// that would push a unit into the island from outside is cancelled
         /// for that unit (island push-out owns that boundary).</summary>
         private void SeparateUnits()
@@ -1162,20 +1246,17 @@ namespace PirateRoyale.Core
                 var a = ents[i];
                 if (a.Hp <= 0f) continue;
                 bool aAir = a.TerrainType == Terrain.Air;
-                bool aMega = a.CardId == "megalodon";
 
                 for (int j = i + 1; j < ents.Count; j++)
                 {
                     var b = ents[j];
                     if (b.Hp <= 0f) continue;
-                    bool bMega = b.CardId == "megalodon";
-                    if ((a.IsShip || b.IsShip) && !aMega && !bMega) continue;
+                    if ((a.IsShip || b.IsShip) && !IsHullUnit(a) && !IsHullUnit(b)) continue;
                     if (aAir != (b.TerrainType == Terrain.Air)) continue;
 
                     float dx = b.X - a.X, dz = b.Z - a.Z;
-                    float rr = (aMega || bMega)
-                        ? VisualHalfRadius(a) + VisualHalfRadius(b)
-                        : CollisionRadius(a) + CollisionRadius(b);
+                    float rr = SeparationDistance(a, b);
+                    if (rr <= 0f) continue;
                     float d2 = dx * dx + dz * dz;
                     if (d2 >= rr * rr) continue;
 

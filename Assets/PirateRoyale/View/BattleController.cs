@@ -594,11 +594,6 @@ namespace PirateRoyale.View
                     case SimEventType.SpellCast:
                         if (ev.CardId == "tidal_wave")
                             Audio?.Splash();
-                        else if (ev.CardId == "sea_kraken")
-                        {
-                            Audio?.Kraken();
-                            CameraRigComp?.AddShake(0.5f);
-                        }
                         else if (ev.CardId == "iron_anchor")
                             Audio?.Anchor();
                         else
@@ -610,9 +605,7 @@ namespace PirateRoyale.View
                         Arena?.SpawnRingFx(
                             ev.X,
                             ev.Z,
-                            ev.CardId == "sea_kraken"
-                                ? new Color(0.75f, 0.52f, 0.99f)
-                                : Color.white,
+                            Color.white,
                             90f,
                             0.5f
                         );
@@ -620,9 +613,7 @@ namespace PirateRoyale.View
                         // Spells that hit the surface throw real water up.
                         if (ev.CardId == "tidal_wave")
                             WaterSplash(ev.X, ev.Z, 1.1f, 2f);
-                        else if (ev.CardId == "sea_kraken")
-                            WaterSplash(ev.X, ev.Z, 0.9f, 1.8f);
-                        else if (ev.CardId == "iron_anchor" || ev.CardId == "powder_barrel")
+                        else if (ev.CardId == "iron_anchor")
                             WaterSplash(ev.X, ev.Z, 0.5f, 1.5f);
 
                         // Broadside Battery spell: the casting side's King turns its side
@@ -675,7 +666,7 @@ namespace PirateRoyale.View
                             0.28f
                         );
 
-                        if (isShipLike && ev.AttackerCardId != "bomber_parrots")
+                        if (isShipLike && ev.AttackerCardId != "bomber_parrots" && ev.AttackerCardId != "dragon_turtle")
                         {
                             Arena?.SpawnMuzzlePuff(
                                 hasMuzzle
@@ -683,6 +674,13 @@ namespace PirateRoyale.View
                                     : ArenaView.ToUnity(ev.X, ev.Z) +
                                       Vector3.up * 0.45f
                             );
+                        }
+
+                        if (ev.AttackerCardId == "dragon_turtle")
+                        {
+                            var targetWorld = ArenaView.ToUnity(ev.Tx, ev.Tz);
+                            Arena?.SpawnFireBreath(attackerView, targetWorld, ev.Tx, ev.Tz);
+                            Audio?.FireBreath();
                         }
 
                         // Bomber Parrots: a visible iron bomb drops from the
@@ -716,6 +714,8 @@ namespace PirateRoyale.View
                             Audio?.Cannon();
                         else if (ev.ProjKindInt == 1 || ev.ProjKindInt == 4)
                             Audio?.Musket(); // bullet crack / crossbow thwip
+                        else if (ev.ProjKindInt == 6 && ev.AttackerCardId != "dragon_turtle")
+                            Audio?.FireBreath();
 
                         break;
                     }
@@ -740,6 +740,12 @@ namespace PirateRoyale.View
                             var jellyPos = ArenaView.ToUnity(ev.X, ev.Z);
                             jellyPos.y = 0.72f;
                             Arena?.SpawnJellyBurst(jellyPos);
+                        }
+                        else if (ev.CardId == "firebreath")
+                        {
+                            var firePos = ArenaView.ToUnity(ev.X, ev.Z);
+                            firePos.y = 0.42f;
+                            Arena?.SpawnFireBreathImpact(firePos, Mathf.Max(0.4f, ev.Amount * 0.01f));
                         }
                         Arena?.SpawnRingFx(
                             ev.X,
@@ -835,6 +841,7 @@ namespace PirateRoyale.View
             "keg" => new Color(0.98f, 0.72f, 0.24f),
             "anchor" => new Color(0.58f, 0.64f, 0.72f),
             "kraken" => new Color(0.75f, 0.52f, 0.99f),
+            "firebreath" => new Color(1.0f, 0.48f, 0.08f),
             _ => new Color(0.99f, 0.88f, 0.28f)
         };
 

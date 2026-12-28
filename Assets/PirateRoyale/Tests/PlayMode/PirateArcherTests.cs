@@ -41,7 +41,7 @@ namespace PirateRoyale.PlayTests
             // Archer far from the enemy shark so she must glide toward it first;
             // the enemy then gets parked off to her side for the turn-to-target shot.
             Assert.That(bc.Sim.TryDeploy(Side.Player, "pirate_archer", -150f, 250f, -1, out _), Is.True);
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", 300f, -350f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "dolphin_rider", 300f, -350f, -1, out _), Is.True);
             for (int i = 0; i < 25; i++) yield return null;
 
             UnitView view = null;
@@ -118,7 +118,7 @@ namespace PirateRoyale.PlayTests
             // Shoot: park the enemy shark off to her right-rear side inside
             // bolt range. She must turn to face it, play Attack, spawn an
             // Arrow projectile from the muzzle, and damage it.
-            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
+            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "dolphin_rider" && e.Side == Side.Enemy);
             Assert.That(prey, Is.Not.Null);
             prey.X = entity.X + 150f;
             prey.Z = entity.Z + 60f;

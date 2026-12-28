@@ -24,7 +24,7 @@ namespace PirateRoyale.UI
 
         private TextMeshProUGUI _lvText, _trophiesText, _goldText, _gemsText, _avgText1, _avgText2, _clanSunkText, _freeChestText, _heroSubText;
         private GameObject _tabBattle, _tabDeck, _tabShop, _tabEvents, _tabClan;
-        private Transform _hubDeckGrid, _chestsGrid, _deckSlotsGrid, _collectionGrid, _codexGrid, _questsList, _clanRoster;
+        private Transform _hubDeckGrid, _chestsGrid, _deckSlotsGrid, _collectionGrid, _questsList, _clanRoster;
         private readonly Dictionary<string, Button> _navBtns = new Dictionary<string, Button>();
         private readonly Dictionary<string, Button> _tierBtns = new Dictionary<string, Button>();
         private readonly Dictionary<int, Button> _envBtns = new Dictionary<int, Button>();
@@ -140,8 +140,7 @@ namespace PirateRoyale.UI
 
             var title = UIFactory.Text(hero.transform, "PIRATE ROYALE", 64f, UIFactory.GoldLight);
             UIFactory.LayoutElem(title.gameObject, 84f, 84f);
-            int total = _gm != null && _gm.Balance != null && !_gm.Balance.FixCodexCountComputed ? 75 : CardDatabase.TotalCardCount;
-            _heroSubText = UIFactory.Text(hero.transform, $"2.5D Maritime Arena \u2022 {CardDatabase.All.Count} Playable Cards \u2022 {total}-Card Codex", 26f, UIFactory.Muted);
+            _heroSubText = UIFactory.Text(hero.transform, $"2.5D Maritime Arena \u2022 {CardDatabase.All.Count} Playable Cards", 26f, UIFactory.Muted);
             UIFactory.LayoutElem(_heroSubText.gameObject, 40f, 40f);
 
             var tierRow = UIFactory.Rect(hero.transform, "TierRow");
@@ -303,12 +302,6 @@ namespace PirateRoyale.UI
             UIFactory.Grid(colGo, 4, 235f, 245f, 10f);
             _collectionGrid = colGo.transform;
 
-            var codexLabel = UIFactory.Text(colPanel.transform, $"CODEX ARCHIVE ({CardDatabase.TotalCardCount} TOTAL)", 27f, UIFactory.Muted, TextAlignmentOptions.Left);
-            UIFactory.LayoutElem(codexLabel.gameObject, 42f, 42f);
-            var codexGo = UIFactory.Rect(colPanel.transform, "CodexGrid");
-            UIFactory.LayoutElem(codexGo, 2600f, 2600f);
-            UIFactory.Grid(codexGo, 5, 185f, 200f, 8f);
-            _codexGrid = codexGo.transform;
         }
 
         private void BuildShopTab()
@@ -560,7 +553,6 @@ namespace PirateRoyale.UI
             }
 
             RefreshCollection();
-            RefreshCodex();
             RefreshQuests();
             RefreshClan();
         }
@@ -616,21 +608,6 @@ namespace PirateRoyale.UI
                     Toast($"Tap a deck slot to equip {cname}");
                     Refresh();
                 });
-            }
-        }
-
-        private void RefreshCodex()
-        {
-            if (_codexGrid == null || _codexGrid.childCount > 0) return;
-            for (int i = 0; i < CardDatabase.CodexExtra.Length; i++)
-            {
-                var go = UIFactory.Rect(_codexGrid, "Codex" + i);
-                UIFactory.Image(go, new Color(0.075f, 0.23f, 0.337f, 0.85f));
-                var b = go.AddComponent<Button>(); b.targetGraphic = go.GetComponent<Image>();
-                var t = UIFactory.Text(go.transform, $"#{CardDatabase.All.Count + i + 1}\n{CardDatabase.CodexExtra[i]}", 20f, UIFactory.Ink);
-                UIFactory.Full(t.gameObject);
-                int n = CardDatabase.All.Count + i + 1; string nm = CardDatabase.CodexExtra[i];
-                b.onClick.AddListener(() => Toast($"#{n} {nm} - locked codex entry"));
             }
         }
 

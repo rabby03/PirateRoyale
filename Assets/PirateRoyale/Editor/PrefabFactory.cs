@@ -287,23 +287,13 @@ namespace PirateRoyale.EditorTools
                 AddSkullEmblem(t, 0f, 0.72f, 0.005f, 1f);
                 Part(t, "FixedPart_CannonL", PrimitiveType.Sphere, new Vector3(-0.28f, 0.22f, 0.1f), Vector3.one * 0.11f, Mat("iron"));
                 Part(t, "FixedPart_CannonR", PrimitiveType.Sphere, new Vector3(0.28f, 0.22f, 0.1f), Vector3.one * 0.11f, Mat("iron"));
-                if (def.Id == "powder_barge")
-                    Part(t, "BodyPart_Barrels", PrimitiveType.Cylinder, new Vector3(0, 0.38f, -0.2f), new Vector3(0.3f, 0.25f, 0.3f), Mat("gold"));
             }
             else if (def.Role == UnitRole.Building)
             {
                 Part(t, "BodyPart_Base", PrimitiveType.Cylinder, new Vector3(0, 0.22f, 0), new Vector3(0.55f, 0.45f, 0.55f), tint);
                 Part(t, "BodyPart_Top", PrimitiveType.Cylinder, new Vector3(0, 0.55f, 0), new Vector3(0.4f, 0.25f, 0.4f), tint);
-                if (def.Id == "wooden_dock")
-                {
-                    Part(t, "FixedPart_Planks", PrimitiveType.Cube, new Vector3(0, 0.72f, 0), new Vector3(0.6f, 0.06f, 0.6f), Mat("trunk"));
-                    Part(t, "FixedPart_Cross", PrimitiveType.Cube, new Vector3(0, 0.85f, 0), new Vector3(0.12f, 0.25f, 0.12f), Mat("leaf"), new Vector3(0, 0, 45f));
-                }
-                else
-                {
-                    Part(t, "BodyPart_Barrel", PrimitiveType.Cylinder, new Vector3(0, 0.62f, 0.3f), new Vector3(0.09f, 0.45f, 0.09f), tint, new Vector3(90f, 0, 0));
-                    Part(t, "BodyPart_Ammo", PrimitiveType.Sphere, new Vector3(0.22f, 0.5f, -0.15f), Vector3.one * 0.14f, tint);
-                }
+                Part(t, "BodyPart_Barrel", PrimitiveType.Cylinder, new Vector3(0, 0.62f, 0.3f), new Vector3(0.09f, 0.45f, 0.09f), tint, new Vector3(90f, 0, 0));
+                Part(t, "BodyPart_Ammo", PrimitiveType.Sphere, new Vector3(0.22f, 0.5f, -0.15f), Vector3.one * 0.14f, tint);
             }
             else if (def.Id == "bomber_parrots" && TryAddBomberParrotModel(root))
             {
@@ -323,6 +313,12 @@ namespace PirateRoyale.EditorTools
                 // Megalodon Blender source: imported armature with Swim and
                 // Attack clips. The root capsule is the coarse Unity physics
                 // hull; MatchSim supplies deterministic HTML-space separation.
+            }
+            else if (def.Id == "dragon_turtle" && TryAddDragonTurtleModel(root))
+            {
+                // Skeletal Dragon Turtle FBX (Assets/Models/DragonTurtle.fbx):
+                // normalized rig with MouthTip bone, Swim loop + fire-breath
+                // Attack clips, coarse root CapsuleCollider (no child overlap).
             }
             else if (def.Id == "dolphin_rider" && TryAddDolphinRiderModel(root))
             {
@@ -358,18 +354,12 @@ namespace PirateRoyale.EditorTools
                 Part(t, "BodyPart_WingL", PrimitiveType.Cube, new Vector3(-0.38f, 0.16f, -0.05f), new Vector3(0.55f, 0.04f, 0.22f), tint, new Vector3(0, 0, 18f));
                 Part(t, "BodyPart_WingR", PrimitiveType.Cube, new Vector3(0.38f, 0.16f, -0.05f), new Vector3(0.55f, 0.04f, 0.22f), tint, new Vector3(0, 0, -18f));
                 ConePart(t, "BodyPart_Beak", new Vector3(0, 0.12f, 0.34f), new Vector3(0.12f, 0.2f, 0.12f), Mat("gold"), new Vector3(90f, 0, 0));
-                if (def.Id == "parrot_bomb")
-                    Part(t, "BodyPart_Bomb", PrimitiveType.Sphere, new Vector3(0, -0.05f, 0.05f), Vector3.one * 0.22f, Mat("gold"));
-                if (def.Id == "pelican_drop")
-                    Part(t, "BodyPart_Pouch", PrimitiveType.Sphere, new Vector3(0, -0.02f, 0.3f), new Vector3(0.26f, 0.2f, 0.3f), tint);
             }
             else if (def.Role == UnitRole.Tank)
             {
                 Part(t, "BodyPart_Body", PrimitiveType.Capsule, new Vector3(0, 0.32f, 0), new Vector3(0.55f, 0.55f, 0.6f), tint);
                 Part(t, "BodyPart_Dome", PrimitiveType.Sphere, new Vector3(0, 0.62f, 0), new Vector3(0.45f, 0.35f, 0.45f), tint);
                 ConePart(t, "BodyPart_Spike", new Vector3(0, 0.88f, 0), new Vector3(0.18f, 0.3f, 0.18f), tint);
-                if (def.Id == "turtle_shield")
-                    Part(t, "FixedPart_Shell", PrimitiveType.Sphere, new Vector3(0, 0.45f, -0.22f), new Vector3(0.5f, 0.45f, 0.25f), Mat("leaf"));
             }
             else
             {
@@ -378,13 +368,6 @@ namespace PirateRoyale.EditorTools
                 Part(t, "BodyPart_Body", PrimitiveType.Capsule, new Vector3(0, 0.3f * s, 0), new Vector3(0.34f * s, 0.4f * s, 0.34f * s), tint);
                 Part(t, "BodyPart_Head", PrimitiveType.Sphere, new Vector3(0, 0.62f * s, 0), Vector3.one * 0.24f * s, tint);
                 Part(t, "FixedPart_Hat", PrimitiveType.Cylinder, new Vector3(0, 0.74f * s, 0), new Vector3(0.3f * s, 0.06f, 0.3f * s), Mat("trunk"));
-                if (def.Id == "trained_shark")
-                {
-                    ConePart(t, "BodyPart_Snout", new Vector3(0, 0.3f, 0.45f), new Vector3(0.3f, 0.5f, 0.3f), tint, new Vector3(90f, 0, 0));
-                    Part(t, "BodyPart_Fin", PrimitiveType.Cube, new Vector3(0, 0.62f, -0.1f), new Vector3(0.04f, 0.3f, 0.25f), tint);
-                }
-                if (def.Id == "surf_goblin")
-                    Part(t, "FixedPart_Board", PrimitiveType.Cube, new Vector3(0, 0.03f, 0.1f), new Vector3(0.2f, 0.03f, 0.55f), Mat("gold"));
                 if (def.Proj == ProjKind.Bullet)
                     Part(t, "BodyPart_Gun", PrimitiveType.Cylinder, new Vector3(0.16f, 0.42f, 0.3f), new Vector3(0.05f, 0.35f, 0.05f), tint, new Vector3(90f, 0, 0));
                 if (def.Proj == ProjKind.Orb)
@@ -1106,7 +1089,7 @@ namespace PirateRoyale.EditorTools
             asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
             asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
             asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
-            asset.mine = def.Mine;
+            asset.mine = def.Mine; asset.muzzleOffset = def.MuzzleOffset;
             asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
             asset.visualScale = def.VisualScale;
             asset.bodyColor = new Color(0.75f, 0.15f, 0.1f);
@@ -1153,7 +1136,7 @@ namespace PirateRoyale.EditorTools
             asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
             asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
             asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
-            asset.mine = def.Mine;
+            asset.mine = def.Mine; asset.muzzleOffset = def.MuzzleOffset;
             asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
             asset.visualScale = def.VisualScale;
             asset.bodyColor = new Color(0.45f, 0.3f, 0.15f);
@@ -1198,12 +1181,50 @@ namespace PirateRoyale.EditorTools
             foreach (var col in inst.GetComponentsInChildren<Collider>(true))
                 Object.DestroyImmediate(col);
             ApplyDuckMusketeerTextures(inst);
-            // Muzzle node is a spawn marker, not a visible prop.
+            // Muzzle node is a spawn marker, not a visible prop; snap MuzzleTip
+            // (parented under Chest) to the exact bind-pose barrel mouth so
+            // bullets and muzzle FX track the live animated gun barrel.
+            Transform chestNode = null, tipNode = null;
+            SkinnedMeshRenderer muskSmr = null;
             foreach (var t in inst.GetComponentsInChildren<Transform>(true))
             {
+                if (t.name == "Chest") chestNode = t;
+                if (t.name == "MuzzleTip") tipNode = t;
+                if (t.name == "Musket") muskSmr = t.GetComponentInChildren<SkinnedMeshRenderer>(true);
                 if (t.name != "muzzle") continue;
                 foreach (var r in t.GetComponentsInChildren<Renderer>(true))
                     r.enabled = false;
+            }
+            if (muskSmr != null && muskSmr.sharedMesh != null)
+            {
+                var verts = muskSmr.sharedMesh.vertices;
+                var l2w = muskSmr.transform.localToWorldMatrix;
+                Vector3 bestTip = default;
+                float bestScore = float.NegativeInfinity;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    Vector3 w = l2w.MultiplyPoint(verts[i]);
+                    float dist = Vector3.Distance(w, root.transform.position);
+                    if (dist < 0.15f || dist > 0.9f) continue;
+                    Vector3 loc = root.transform.InverseTransformPoint(w);
+                    float sc = loc.z - Mathf.Abs(loc.x) * 0.5f;
+                    if (sc > bestScore) { bestScore = sc; bestTip = w; }
+                }
+                if (bestScore > float.NegativeInfinity)
+                {
+                    if (tipNode == null && chestNode != null)
+                    {
+                        var goTip = new GameObject("MuzzleTip");
+                        goTip.transform.SetParent(chestNode, false);
+                        tipNode = goTip.transform;
+                    }
+                    if (tipNode != null)
+                    {
+                        if (chestNode != null && tipNode.parent != chestNode)
+                            tipNode.SetParent(chestNode, true);
+                        tipNode.position = bestTip;
+                    }
+                }
             }
             foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 smr.updateWhenOffscreen = true;
@@ -1288,29 +1309,88 @@ namespace PirateRoyale.EditorTools
             return fallback;
         }
 
+        private static void BuildDuckMusketeerClips(out AnimationClip idleOut, out AnimationClip atkOut)
+        {
+            idleOut = null;
+            atkOut = null;
+            var fbxIdle = FindDuckMusketeerClip("Idle");
+            var fbxAtk = FindDuckMusketeerClip("Attack");
+            if (fbxIdle == null) return;
+
+            string idlePath = $"{PrefabDir}/Units/duck_musketeer_idle.anim";
+            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(idlePath) != null)
+                AssetDatabase.DeleteAsset(idlePath);
+            idleOut = Object.Instantiate(fbxIdle);
+            idleOut.name = "duck_musketeer_idle";
+            idleOut.wrapMode = WrapMode.Loop;
+            var idleSettings = AnimationUtility.GetAnimationClipSettings(idleOut);
+            idleSettings.loopTime = true;
+            AnimationUtility.SetAnimationClipSettings(idleOut, idleSettings);
+            AssetDatabase.CreateAsset(idleOut, idlePath);
+
+            if (fbxAtk != null)
+            {
+                string atkPath = $"{PrefabDir}/Units/duck_musketeer_attack.anim";
+                if (AssetDatabase.LoadAssetAtPath<AnimationClip>(atkPath) != null)
+                    AssetDatabase.DeleteAsset(atkPath);
+                atkOut = new AnimationClip { name = "duck_musketeer_attack", frameRate = fbxAtk.frameRate, wrapMode = WrapMode.Default };
+                // Remove the pre-shot downward dip (0..0.28s in the FBX take) so the
+                // shot fires at t=0 from level aim, kicks immediately into peak recoil
+                // (fbx t=0.40s) at t=0.12s, and recovers smoothly to rest by t=0.89s.
+                const float recoilSrcT = 0.40f;
+                const float recoilDstT = 0.12f;
+                const float shift = recoilSrcT - recoilDstT;
+                foreach (var binding in AnimationUtility.GetCurveBindings(fbxAtk))
+                {
+                    var src = AnimationUtility.GetEditorCurve(fbxAtk, binding);
+                    if (src == null) continue;
+                    var keys = new List<Keyframe>();
+                    float v0 = src.Evaluate(0f);
+                    float vPeak = src.Evaluate(recoilSrcT);
+                    keys.Add(new Keyframe(0f, v0));
+                    keys.Add(new Keyframe(recoilDstT, vPeak));
+                    foreach (var kf in src.keys)
+                    {
+                        if (kf.time > recoilSrcT + 0.001f)
+                        {
+                            var nk = kf;
+                            nk.time = kf.time - shift;
+                            keys.Add(nk);
+                        }
+                    }
+                    var dst = new AnimationCurve(keys.ToArray());
+                    AnimationUtility.SetEditorCurve(atkOut, binding, dst);
+                }
+                atkOut.EnsureQuaternionContinuity();
+                var atkSettings = AnimationUtility.GetAnimationClipSettings(atkOut);
+                atkSettings.loopTime = false;
+                AnimationUtility.SetAnimationClipSettings(atkOut, atkSettings);
+                AssetDatabase.CreateAsset(atkOut, atkPath);
+            }
+        }
+
         private static AnimatorController LoadOrCreateDuckMusketeerController()
         {
             string path = $"{PrefabDir}/Units/duck_musketeer.controller";
+            string idleClipPath = $"{PrefabDir}/Units/duck_musketeer_idle.anim";
+            string atkClipPath = $"{PrefabDir}/Units/duck_musketeer_attack.anim";
             var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
             if (existing != null && existing.layers.Length > 0 &&
                 existing.layers[0].stateMachine.states.Length > 0)
             {
-                bool idleOk = false;
+                bool idleOk = false, atkOk = false;
                 foreach (var st in existing.layers[0].stateMachine.states)
-                    if (st.state.name == "Idle" && st.state.motion != null) idleOk = true;
-                if (idleOk) return existing;
+                {
+                    if (st.state.name == "Idle" && st.state.motion != null &&
+                        AssetDatabase.GetAssetPath(st.state.motion) == idleClipPath) idleOk = true;
+                    if (st.state.name == "Attack" && st.state.motion != null &&
+                        AssetDatabase.GetAssetPath(st.state.motion) == atkClipPath) atkOk = true;
+                }
+                if (idleOk && atkOk) return existing;
             }
             if (existing != null) AssetDatabase.DeleteAsset(path);
-            var idleClip = FindDuckMusketeerClip("Idle");
-            var atkClip = FindDuckMusketeerClip("Attack");
+            BuildDuckMusketeerClips(out var idleClip, out var atkClip);
             if (idleClip == null) return null;
-            idleClip.wrapMode = WrapMode.Loop;
-            EditorUtility.SetDirty(idleClip);
-            if (atkClip != null)
-            {
-                atkClip.wrapMode = WrapMode.Default;
-                EditorUtility.SetDirty(atkClip);
-            }
             var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
             var sm = ctrl.layers[0].stateMachine;
             var idleState = sm.AddState("Idle");
@@ -1320,12 +1400,12 @@ namespace PirateRoyale.EditorTools
             {
                 var atkState = sm.AddState("Attack");
                 atkState.motion = atkClip;
-                atkState.speed = 1.0f; // authored 36f @30fps = 1.2 s ~= attack cd
+                atkState.speed = 1.0f;
                 ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
                 var toAtk = idleState.AddTransition(atkState);
                 toAtk.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
                 toAtk.hasExitTime = false;
-                toAtk.duration = 0.05f;
+                toAtk.duration = 0.02f;
                 var toIdle = atkState.AddTransition(idleState);
                 toIdle.hasExitTime = true;
                 toIdle.exitTime = 0.92f;
@@ -1388,7 +1468,7 @@ namespace PirateRoyale.EditorTools
             asset.burn = def.Burn; asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius;
             asset.tentacles = def.Tentacles; asset.pull = def.Pull; asset.dualShot = def.DualShot;
             asset.shellArmor = def.ShellArmor; asset.targetsKingGunboats = def.TargetsKingGunboats;
-            asset.mine = def.Mine;
+            asset.mine = def.Mine; asset.muzzleOffset = def.MuzzleOffset;
             asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn;
             asset.visualScale = def.VisualScale;
             asset.bodyColor = new Color(0.3f, 0.65f, 0.35f);
@@ -1927,6 +2007,303 @@ namespace PirateRoyale.EditorTools
                 bool inLibrary = idx >= 0 && library.prefabs != null && idx < library.prefabs.Length && library.prefabs[idx] != null;
                 if (prefab != null && inLibrary) return;
                 BuildMegalodonCard();
+            };
+        }
+
+        public const string DragonTurtleFbxPath = "Assets/Models/DragonTurtle.fbx";
+        private const float DragonTurtleModelYaw = 0f;
+        private const float DragonTurtleLength = 1.11f; // 0.6x of 1.85m
+
+        private static bool TryAddDragonTurtleModel(GameObject root)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>(DragonTurtleFbxPath);
+            if (source == null)
+            {
+                Debug.LogError($"[PirateRoyale] Could not load Dragon Turtle FBX at '{DragonTurtleFbxPath}'.");
+                return false;
+            }
+
+            var inst = Object.Instantiate(source);
+            inst.name = "BodyPart_DragonTurtle";
+            inst.transform.SetParent(root.transform, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+
+            var bounds = default(Bounds);
+            bool found = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!found) { bounds = r.bounds; found = true; }
+                else bounds.Encapsulate(r.bounds);
+            }
+            float rawLen = found ? Mathf.Max(0.01f, Mathf.Max(bounds.size.x, bounds.size.z)) : 1f;
+            float scale = DragonTurtleLength / rawLen;
+            inst.transform.localScale = Vector3.one * scale;
+            inst.transform.localRotation = Quaternion.Euler(0f, DragonTurtleModelYaw, 0f);
+            Vector3 c = found ? bounds.center : Vector3.zero;
+            Quaternion yawRot = Quaternion.Euler(0f, DragonTurtleModelYaw, 0f);
+            Vector3 rc = yawRot * (c * scale);
+            // Seat the turtle so its legs paddle below the waterline and its
+            // belly/lower shell rides in the water (floating, not standing on top).
+            float sink = found ? bounds.min.y * scale + bounds.size.y * scale * 0.14f + 0.03f : rc.y;
+            inst.transform.localPosition = new Vector3(-rc.x, -sink, -rc.z);
+
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                Object.DestroyImmediate(col);
+
+            ApplyDragonTurtleTextures(inst);
+
+            // Coarse hull collider on root (matches visual shell/head without overlapping children).
+            var hull = root.GetComponent<CapsuleCollider>();
+            if (hull == null) hull = root.AddComponent<CapsuleCollider>();
+            hull.direction = 2;
+            hull.isTrigger = false;
+            hull.radius = found ? Mathf.Clamp(Mathf.Min(bounds.size.x, bounds.size.z) * scale * 0.44f, 0.35f, 0.90f) : 0.72f;
+            hull.height = found ? Mathf.Max(hull.radius * 2f, rawLen * scale * 0.96f) : DragonTurtleLength;
+            hull.center = new Vector3(0f, found ? bounds.size.y * scale * 0.42f : 0.48f, 0f);
+
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                smr.updateWhenOffscreen = true;
+
+            var animator = inst.GetComponentInChildren<Animator>(true);
+            if (animator == null)
+            {
+                animator = inst.AddComponent<Animator>();
+                foreach (var sub in AssetDatabase.LoadAllAssetsAtPath(DragonTurtleFbxPath))
+                    if (sub is Avatar avatar) { animator.avatar = avatar; break; }
+            }
+            if (animator != null)
+            {
+                var controller = LoadOrCreateDragonTurtleController();
+                if (controller != null) animator.runtimeAnimatorController = controller;
+            }
+            Debug.Log($"[PirateRoyale] DragonTurtle fitted: rawLen={rawLen:F2} scale={scale:F4} yaw={DragonTurtleModelYaw} source={DragonTurtleFbxPath}");
+            return true;
+        }
+
+        private static void ApplyDragonTurtleTextures(GameObject inst)
+        {
+            string matDir = "Assets/PirateRoyale/Materials/DragonTurtle";
+            if (!AssetDatabase.IsValidFolder(matDir))
+                AssetDatabase.CreateFolder("Assets/PirateRoyale/Materials", "DragonTurtle");
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Textures/DragonTurtle.png");
+
+            foreach (var rend in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = rend.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var src = mats[i];
+                    if (src == null) continue;
+                    string matPath = $"{matDir}/{src.name}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(src) { name = src.name };
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    bool dirty = false;
+                    if (tex != null && mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != tex)
+                    {
+                        mat.SetTexture("_BaseMap", tex);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_BaseColor") && mat.GetColor("_BaseColor") != Color.white)
+                    {
+                        mat.SetColor("_BaseColor", Color.white);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Metallic") && mat.GetFloat("_Metallic") != 0f)
+                    {
+                        mat.SetFloat("_Metallic", 0f);
+                        dirty = true;
+                    }
+                    if (mat.HasProperty("_Smoothness") && Mathf.Abs(mat.GetFloat("_Smoothness") - 0.42f) > 0.01f)
+                    {
+                        mat.SetFloat("_Smoothness", 0.42f);
+                        dirty = true;
+                    }
+                    if (dirty) EditorUtility.SetDirty(mat);
+                    if (mats[i] != mat) { mats[i] = mat; changed = true; }
+                }
+                if (changed) rend.sharedMaterials = mats;
+            }
+        }
+
+        private static AnimationClip FindDragonTurtleClip(string suffix, bool secondFallback = false)
+        {
+            var clips = new List<AnimationClip>();
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(DragonTurtleFbxPath))
+            {
+                if (!(asset is AnimationClip clip) || clip.name.Contains("__preview__")) continue;
+                if (clip.name.Equals(suffix, System.StringComparison.OrdinalIgnoreCase) ||
+                    clip.name.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase)) return clip;
+                clips.Add(clip);
+            }
+            if (clips.Count == 0) return null;
+            return clips[Mathf.Clamp(secondFallback ? 1 : 0, 0, clips.Count - 1)];
+        }
+
+        private static AnimatorController LoadOrCreateDragonTurtleController()
+        {
+            string path = $"{PrefabDir}/Units/dragon_turtle.controller";
+            var existing = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (existing != null && existing.layers.Length > 0)
+            {
+                bool hasValidSwim = false;
+                foreach (var state in existing.layers[0].stateMachine.states)
+                {
+                    if (state.state.name == "Swim" && state.state.motion != null &&
+                        AssetDatabase.GetAssetPath(state.state.motion) == DragonTurtleFbxPath)
+                        hasValidSwim = true;
+                }
+                if (hasValidSwim) return existing;
+                AssetDatabase.DeleteAsset(path);
+            }
+
+            var swim = FindDragonTurtleClip("Swim");
+            var attack = FindDragonTurtleClip("Attack", secondFallback: true);
+            if (swim == null) return null;
+            swim.wrapMode = WrapMode.Loop;
+            if (attack != null) attack.wrapMode = WrapMode.Default;
+
+            var controller = AnimatorController.CreateAnimatorControllerAtPath(path);
+            var sm = controller.layers[0].stateMachine;
+            var swimState = sm.AddState("Swim");
+            swimState.motion = swim;
+            sm.defaultState = swimState;
+            if (attack != null && attack != swim)
+            {
+                var attackState = sm.AddState("Attack");
+                attackState.motion = attack;
+                attackState.speed = 1.2f; // 1.5 s authored fire roar -> 1.25 s (= atkCd)
+                controller.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+                var toAttack = swimState.AddTransition(attackState);
+                toAttack.AddCondition(AnimatorConditionMode.If, 0f, "Attack");
+                toAttack.hasExitTime = false;
+                toAttack.duration = 0.05f;
+                var toSwim = attackState.AddTransition(swimState);
+                toSwim.hasExitTime = true;
+                toSwim.exitTime = 0.92f;
+                toSwim.duration = 0.12f;
+            }
+            EditorUtility.SetDirty(controller);
+            AssetDatabase.SaveAssets();
+            return controller;
+        }
+
+        /// <summary>Imports Assets/Models/DragonTurtle.fbx (normalized rig with
+        /// MouthTip bone, Swim loop + fire-breath Attack clips), creates the
+        /// textured prefab, controller, coarse hull collider, CardDefinition
+        /// asset, BalanceConfig radius, and UnitPrefabLibrary entry.</summary>
+        [MenuItem("PirateRoyale/Build Dragon Turtle Card")]
+        public static void BuildDragonTurtleCard()
+        {
+            AssetDatabase.ImportAsset(DragonTurtleFbxPath, ImportAssetOptions.ForceSynchronousImport);
+            var importer = AssetImporter.GetAtPath(DragonTurtleFbxPath) as ModelImporter;
+            if (importer != null)
+            {
+                var defaults = importer.defaultClipAnimations ?? System.Array.Empty<ModelImporterClipAnimation>();
+                var sourceClips = importer.clipAnimations != null && importer.clipAnimations.Length > 0
+                    ? importer.clipAnimations
+                    : defaults;
+                var clips = new List<ModelImporterClipAnimation>(sourceClips);
+                bool changed = importer.clipAnimations == null || importer.clipAnimations.Length == 0;
+                for (int i = 0; i < clips.Count; i++)
+                {
+                    var clip = clips[i];
+                    foreach (var defClip in defaults)
+                    {
+                        if (defClip.takeName == clip.takeName &&
+                            (Mathf.Abs(clip.firstFrame - defClip.firstFrame) > 0.01f ||
+                             Mathf.Abs(clip.lastFrame - defClip.lastFrame) > 0.01f))
+                        {
+                            clip.firstFrame = defClip.firstFrame;
+                            clip.lastFrame = defClip.lastFrame;
+                            clips[i] = clip;
+                            changed = true;
+                            break;
+                        }
+                    }
+                    if (clip.name.EndsWith("Swim", System.StringComparison.OrdinalIgnoreCase) && !clip.loopTime)
+                    { clip.loopTime = true; clips[i] = clip; changed = true; }
+                    if (clip.name.EndsWith("Attack", System.StringComparison.OrdinalIgnoreCase) && clip.loopTime)
+                    { clip.loopTime = false; clips[i] = clip; changed = true; }
+                }
+                if (changed && clips.Count > 0) { importer.clipAnimations = clips.ToArray(); importer.SaveAndReimport(); }
+            }
+
+            BuildMaterials();
+            var ring = AssetDatabase.LoadAssetAtPath<Mesh>($"{PrefabDir}/Fx/RingMesh.asset");
+            if (ring == null) ring = BuildRingMesh();
+            TMP_FontAsset font = null;
+            var fontGuids = AssetDatabase.FindAssets("t:TMP_FontAsset");
+            if (fontGuids.Length > 0)
+                font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(AssetDatabase.GUIDToAssetPath(fontGuids[0]));
+
+            var def = CardDatabase.Get("dragon_turtle");
+            if (def == null) { Debug.LogError("[PirateRoyale] Missing dragon_turtle CardData."); return; }
+            string prefabPath = BuildUnitPrefab(def, ring, font);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+
+            string cardPath = "Assets/PirateRoyale/Data/Cards/dragon_turtle.asset";
+            var asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(cardPath);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, cardPath);
+            }
+            asset.cardId = def.Id; asset.cardName = def.Name; asset.shortLabel = def.ShortLabel;
+            asset.cost = def.Cost; asset.terrain = def.Terrain; asset.role = def.Role; asset.count = def.Count;
+            asset.hp = def.Hp; asset.dmg = def.Dmg; asset.range = def.Range; asset.speed = def.Speed; asset.atkCd = def.AtkCd;
+            asset.proj = def.Proj; asset.splash = def.Splash; asset.slow = def.Slow; asset.burn = def.Burn;
+            asset.stun = def.Stun; asset.kb = def.Kb; asset.radius = def.Radius; asset.tentacles = def.Tentacles;
+            asset.pull = def.Pull; asset.dualShot = def.DualShot; asset.shellArmor = def.ShellArmor;
+            asset.targetsKingGunboats = def.TargetsKingGunboats; asset.mine = def.Mine; asset.muzzleOffset = def.MuzzleOffset;
+            asset.healAura = def.HealAura; asset.lifeT = def.LifeT; asset.deathSpawn = def.DeathSpawn; asset.visualScale = def.VisualScale;
+            asset.bodyColor = new Color(0.24f, 0.38f, 0.16f);
+            EditorUtility.SetDirty(asset);
+
+            var balance = AssetDatabase.LoadAssetAtPath<BalanceConfig>("Assets/PirateRoyale/Data/BalanceConfig.asset");
+            if (balance != null && Mathf.Abs(balance.dragonTurtleCollisionRadius - 55f) > 0.01f)
+            {
+                balance.dragonTurtleCollisionRadius = 55f;
+                EditorUtility.SetDirty(balance);
+            }
+
+            var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>("Assets/PirateRoyale/Data/UnitPrefabLibrary.asset");
+            if (library != null && prefab != null)
+            {
+                var keys = new List<string>(library.keys ?? System.Array.Empty<string>());
+                var prefabs = new List<GameObject>(library.prefabs ?? System.Array.Empty<GameObject>());
+                int index = keys.IndexOf(def.Id);
+                if (index < 0) { keys.Add(def.Id); prefabs.Add(prefab); }
+                else if (index < prefabs.Count) prefabs[index] = prefab;
+                else prefabs.Add(prefab);
+                library.keys = keys.ToArray(); library.prefabs = prefabs.ToArray();
+                EditorUtility.SetDirty(library);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[PirateRoyale] Dragon Turtle card built: prefab={prefabPath}, source={DragonTurtleFbxPath}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        [InitializeOnLoadMethod]
+        private static void AutoBuildDragonTurtleIfMissing()
+        {
+            if (Application.isBatchMode) return;
+            EditorApplication.delayCall += () =>
+            {
+                if (EditorApplication.isCompiling || EditorApplication.isUpdating || Application.isPlaying) return;
+                if (!System.IO.File.Exists(DragonTurtleFbxPath)) return;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/Units/dragon_turtle.prefab");
+                var library = AssetDatabase.LoadAssetAtPath<UnitPrefabLibrary>("Assets/PirateRoyale/Data/UnitPrefabLibrary.asset");
+                int idx = (library != null && library.keys != null) ? System.Array.IndexOf(library.keys, "dragon_turtle") : -1;
+                bool inLibrary = idx >= 0 && library.prefabs != null && idx < library.prefabs.Length && library.prefabs[idx] != null;
+                if (prefab != null && inLibrary) return;
+                BuildDragonTurtleCard();
             };
         }
 

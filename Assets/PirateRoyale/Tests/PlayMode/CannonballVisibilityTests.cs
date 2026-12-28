@@ -47,12 +47,13 @@ namespace PirateRoyale.PlayTests
             // --- tower (enemy gunboat) shot visual ---
             var gunboat = bc.Sim.Entities.First(e => e.IsShip && e.Side == Side.Enemy &&
                                                      e.Role == UnitRole.Flank && e.X > 0f);
-            Assert.That(bc.Sim.TryDeploy(Side.Player, "trained_shark", gunboat.X, 220f, -1, out _), Is.True);
-            var bait = bc.Sim.Entities.LastOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Player);
+            Assert.That(bc.Sim.TryDeploy(Side.Player, "dolphin_rider", gunboat.X, 220f, -1, out _), Is.True);
+            var bait = bc.Sim.Entities.LastOrDefault(e => e.CardId == "dolphin_rider" && e.Side == Side.Player);
             Assert.That(bait, Is.Not.Null);
             bait.X = gunboat.X;
             bait.Z = gunboat.Z + 150f; // inside gunboat range (200)
             bait.Dmg = 0f;
+            bait.Speed = 0f;
 
             float maxScale = 0f;
             bool sawBall = false;
@@ -69,19 +70,18 @@ namespace PirateRoyale.PlayTests
             Assert.That(maxScale, Is.GreaterThanOrEqualTo(2.0f),
                 $"cannonball is large/readable (scale {maxScale:F1} x 0.12 m prefab)");
 
-            // --- deployed ship card cannon projectile scale ---
-            Assert.That(bc.Sim.TryDeploy(Side.Player, "pirate_ship", -100f, 220f, -1, out _), Is.True);
-            var ship = bc.Sim.Entities.LastOrDefault(e => e.CardId == "pirate_ship" && e.Side == Side.Player);
-            Assert.That(ship, Is.Not.Null);
-            var prey = bc.Sim.Entities.LastOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Player);
-            // Use the enemy king's waters as the target zone instead: teleport
-            // an enemy shark in front of the player ship within cannon range.
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", ship.X, -220f, -1, out _), Is.True);
-            var enemyPrey = bc.Sim.Entities.LastOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
+            // --- broadside shell (cannon projectile) scale ---
+            // No deployed ship cards remain in the roster; the King's
+            // Broadside Battery shells are the player cannon projectiles.
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "dolphin_rider", -100f, -220f, -1, out _), Is.True);
+            var enemyPrey = bc.Sim.Entities.LastOrDefault(e => e.CardId == "dolphin_rider" && e.Side == Side.Enemy);
             Assert.That(enemyPrey, Is.Not.Null);
-            enemyPrey.X = ship.X;
-            enemyPrey.Z = ship.Z - 150f; // HTML ahead for the player side, in range 195
+            enemyPrey.X = -100f;
+            enemyPrey.Z = 70f; // aim point for the broadside cast
             enemyPrey.Dmg = 0f;
+            enemyPrey.Speed = 0f;
+            bc.Sim.PlayerElixir = 10f;
+            Assert.That(bc.Sim.TryDeploy(Side.Player, "broadside_battery", enemyPrey.X, enemyPrey.Z, -1, out _), Is.True);
 
             bool sawCannonProj = false;
             for (int i = 0; i < 6000 && !sawCannonProj; i++)
@@ -90,7 +90,7 @@ namespace PirateRoyale.PlayTests
                 if (bc.Sim.Projectiles.Any(p => p.Kind == ProjKind.Cannon && p.Side == Side.Player))
                     sawCannonProj = true;
             }
-            Assert.That(sawCannonProj, Is.True, "pirate ship fires cannon projectiles");
+            Assert.That(sawCannonProj, Is.True, "broadside battery fires cannon projectiles");
 
             // The pooled projectile view for a cannonball must be big.
             var poolField = typeof(ArenaView).GetField("_projPool",
@@ -111,7 +111,7 @@ namespace PirateRoyale.PlayTests
                     // one frame of sync grace handled by the loop itself
                 }
             }
-            Assert.That(sawLarge, Is.True, "ship cannonball view is scaled large (2.04x)");
+            Assert.That(sawLarge, Is.True, "broadside cannonball view is scaled large (2.04x)");
         }
     }
 }

@@ -40,15 +40,15 @@ namespace PirateRoyale.PlayTests
 
             bc.Sim.PlayerElixir = 10f;
             bc.Sim.EnemyElixir = 0f;
-            Assert.That(bc.Sim.TryDeploy(Side.Player, "pirate_ship", 0f, 220f, -1, out _), Is.True);
-            var ship = bc.Sim.Entities.First(e => e.CardId == "pirate_ship" && e.Side == Side.Player);
+            Assert.That(bc.Sim.TryDeploy(Side.Player, "pirate_archer", 0f, 220f, -1, out _), Is.True);
+            var ship = bc.Sim.Entities.First(e => e.CardId == "pirate_archer" && e.Side == Side.Player);
             UnitView view = null;
             for (int i = 0; i < 180 && view == null; i++)
             {
                 yield return null;
-                view = FindView("pirate_ship");
+                view = FindView("pirate_archer");
             }
-            Assert.That(view, Is.Not.Null, "pirate ship view spawned");
+            Assert.That(view, Is.Not.Null, "pirate archer view spawned");
 
             float maxYawStep = 0f;
             float prevYaw = view.transform.eulerAngles.y;
@@ -83,10 +83,10 @@ namespace PirateRoyale.PlayTests
 
             bc.Sim.PlayerElixir = 10f;
             bc.Sim.EnemyElixir = 10f;
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "cannon_post", 15f, 0f, -1, out _), Is.True,
-                "enemy island post deployed");
-            Assert.That(bc.Sim.TryDeploy(Side.Player, "pirate_ship", 15f, 260f, -1, out _), Is.True,
-                "player ship deployed in post range south of the island");
+            // Broadside shells from the player King (0,420) aimed beyond
+            // the island cross the dome at its centre.
+            Assert.That(bc.Sim.TryDeploy(Side.Player, "broadside_battery", 15f, -150f, -1, out _), Is.True,
+                "player broadside cast over the island");
 
             var poolField = typeof(ArenaView).GetField("_projPool",
                 BindingFlags.NonPublic | BindingFlags.Instance);

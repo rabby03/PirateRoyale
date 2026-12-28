@@ -26,10 +26,11 @@ namespace PirateRoyale.PlayTests
 
             bc.Sim.PlayerElixir = 10f;
             bc.Sim.EnemyElixir = 10f;
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", 0f, -200f, -1, out _), Is.True);
-            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "dolphin_rider", 0f, -200f, -1, out _), Is.True);
+            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "dolphin_rider" && e.Side == Side.Enemy);
             Assert.That(prey != null, Is.True);
             prey.Dmg = 0f;
+            prey.Speed = 0f; // parked at the aim point for the shell flight
             float preyHp = prey.Hp;
 
             var king = bc.Sim.Entities.First(e => e.IsShip && e.Role == UnitRole.King && e.Side == Side.Player);

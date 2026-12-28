@@ -28,7 +28,7 @@ namespace PirateRoyale.PlayTests
             bc.Sim.PlayerElixir = 10f;
             bc.Sim.EnemyElixir = 10f;
             Assert.That(bc.Sim.TryDeploy(Side.Player, "sea_mines", -100f, 180f, -1, out _), Is.True);
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", 200f, -250f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "pirate_archer", 200f, -250f, -1, out _), Is.True);
             for (int i = 0; i < 30; i++) yield return null;
 
             var mineEntities = bc.Sim.Entities.Where(e => e.CardId == "sea_mines").ToList();
@@ -48,12 +48,12 @@ namespace PirateRoyale.PlayTests
 
             RenderProof(mineView);
 
-            // Park the enemy shark on the centre mine: fuse -> blast (+chain).
-            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
+            // Park the enemy archer on the centre mine: fuse -> blast (+chain).
+            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "pirate_archer" && e.Side == Side.Enemy);
             Assert.That(prey, Is.Not.Null);
             var centre = mineEntities[1];
             prey.X = centre.X; prey.Z = centre.Z - 40f;
-            prey.Dmg = 0f;
+            prey.Dmg = 0f; prey.Speed = 0f;
             float preyHp = prey.Hp;
 
             bool sawFx = false;

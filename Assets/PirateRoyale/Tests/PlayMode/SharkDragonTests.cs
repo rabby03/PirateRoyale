@@ -39,7 +39,7 @@ namespace PirateRoyale.PlayTests
             bc.Sim.PlayerElixir = 10f;
             bc.Sim.EnemyElixir = 10f;
             Assert.That(bc.Sim.TryDeploy(Side.Player, "shark_dragon", -100f, 200f, -1, out _), Is.True);
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", 100f, -200f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "dolphin_rider", 100f, -200f, -1, out _), Is.True);
             for (int i = 0; i < 30; i++) yield return null;
 
             UnitView view = null;
@@ -106,7 +106,7 @@ namespace PirateRoyale.PlayTests
 
             // Bite: park the enemy shark right in front of the dragon and
             // expect the Attack state on the animator (UnitView fire edge).
-            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
+            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "dolphin_rider" && e.Side == Side.Enemy);
             Assert.That(prey, Is.Not.Null);
             prey.X = entity.X;
             prey.Z = entity.Z - 45f;
@@ -166,10 +166,13 @@ namespace PirateRoyale.PlayTests
 
             bc.Sim.PlayerElixir = 10f;
             bc.Sim.EnemyElixir = 10f;
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "gull_gliders", 0f, -200f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "bomber_parrots", 0f, -200f, -1, out _), Is.True);
             Assert.That(bc.Sim.TryDeploy(Side.Player, "shark_dragon", 0f, 200f, -1, out _), Is.True);
-            var air = bc.Sim.Entities.First(e => e.CardId == "gull_gliders" && e.Side == Side.Enemy);
+            var air = bc.Sim.Entities.First(e => e.CardId == "bomber_parrots" && e.Side == Side.Enemy);
             var dragon = bc.Sim.Entities.First(e => e.CardId == "shark_dragon" && e.Side == Side.Player);
+            // Bombers ignore the dragon (they only hunt ships) and would
+            // outrun it — park them like the old gull prey (which chased it).
+            foreach (var b in bc.Sim.Entities.Where(e => e.CardId == "bomber_parrots")) { b.Speed = 0f; b.Dmg = 0f; }
             dragon.X = air.X;
             dragon.Z = air.Z + 45f; // in jelly range of the air troop
 

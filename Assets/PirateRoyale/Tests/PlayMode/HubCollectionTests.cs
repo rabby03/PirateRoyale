@@ -12,7 +12,7 @@ namespace PirateRoyale.PlayTests
     public class HubCollectionTests
     {
         [UnityTest]
-        public IEnumerator Collection_ContainsBarrelCard()
+        public IEnumerator Collection_ContainsKeptCards()
         {
             yield return SceneManager.LoadSceneAsync("Main");
             yield return null; yield return null;
@@ -28,7 +28,7 @@ namespace PirateRoyale.PlayTests
                 .Select(t => t.text)
                 .Where(t => !string.IsNullOrEmpty(t))
                 .ToList();
-            Assert.That(texts.Any(t => t.Contains("PLAYABLE FLEET (35)")), Is.True,
+            Assert.That(texts.Any(t => t.Contains("PLAYABLE FLEET (11)")), Is.True,
                 "collection header shows the current playable count");
             Assert.That(texts.Any(t => t.Contains("Broadside")), Is.True,
                 "Broadside Battery card tile renders in the collection");
@@ -36,6 +36,8 @@ namespace PirateRoyale.PlayTests
                 "Duck Musketeer card tile renders in the collection");
             Assert.That(texts.Any(t => t.Contains("Dolphin Rider")), Is.True,
                 "Dolphin Rider card tile renders in the collection");
+            Assert.That(texts.Any(t => t.Contains("Dragon Turtle")), Is.True,
+                "Dragon Turtle card tile renders in the collection");
         }
     }
 }

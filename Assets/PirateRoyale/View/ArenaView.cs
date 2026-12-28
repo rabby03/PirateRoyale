@@ -1033,6 +1033,7 @@ namespace PirateRoyale.View
             UpdateFallingBombs(dt);
             UpdateCannonballs(dt);
             UpdateSplashes(dt);
+            UpdateFireBreaths(dt);
             UpdateLockedBlink(dt);
         }
 
@@ -1087,7 +1088,7 @@ namespace PirateRoyale.View
         {
             get
             {
-                int n = _tracers.Count + _puffs.Count + _droplets.Count + _crowns.Count + _fallingBombs.Count + _cannonballs.Count;
+                int n = _tracers.Count + _puffs.Count + _droplets.Count + _crowns.Count + _fallingBombs.Count + _cannonballs.Count + _fireBreaths.Count;
 
                 foreach (var g in _projPool)
                 {
@@ -1106,6 +1107,7 @@ namespace PirateRoyale.View
 
             int idx = 0;
             int glowIdx = 0;
+            int fireTailIdx = 0;
             int jellyGlowIdx = 0;
             int jellyBellIdx = 0;
             int jellyTentIdx = 0;
@@ -1152,6 +1154,8 @@ namespace PirateRoyale.View
                     // Broadside shell: hot core ball + glowing fire head
                     // halo at the front + ember trail puffs.
                     pos.y = 0.45f;
+                    if (TryGetIslandHeight(pos.x, pos.z, out var fbIslH))
+                        pos.y = Mathf.Max(pos.y, fbIslH + 0.12f);
                     go.transform.localScale = Vector3.one * 2.04f;
                     float fdx = (p.Tx - p.X) / 100f;
                     float fdz = -(p.Tz - p.Z) / 100f;
@@ -1288,9 +1292,74 @@ namespace PirateRoyale.View
 
                     continue;
                 }
+                else if (p.Kind == ProjKind.FireBreath)
+                {
+                    // Dragon Turtle fire breath projectile: blazing hot core
+                    // spearhead + sculpted animated fire tail streaming along
+                    // -fwd + additive fire glow aura + backward ember/smoke trail.
+                    float bdx = (p.Tx - p.X) / 100f;
+                    float bdz = -(p.Tz - p.Z) / 100f;
+                    float blen = Mathf.Sqrt(bdx * bdx + bdz * bdz);
+                    Vector3 fwd = blen > 0.0001f
+                        ? new Vector3(bdx / blen, 0f, bdz / blen)
+                        : Vector3.forward;
+                    Vector3 side = new Vector3(-fwd.z, 0f, fwd.x);
+                    float yaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
+                    float pulse = 1f + 0.14f * Mathf.Sin(_waveTime * 22f + idx * 1.7f);
+
+                    pos.y = TryGetIslandHeight(pos.x, pos.z, out var fIslH)
+                        ? Mathf.Max(0.32f, fIslH + 0.28f)
+                        : 0.24f;
+
+                    EnsureFirePools();
+
+                    // Head core: sculpted flame fireball leading the flight.
+                    go.transform.position = pos;
+                    go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                    go.transform.localScale = new Vector3(2.2f * pulse, 2.0f * pulse, 3.0f * pulse);
+                    var headRend = go.GetComponentInChildren<Renderer>();
+                    if (headRend != null) headRend.sharedMaterial = FireBreathCoreMat();
+
+                    // Sculpted fire tail streaming behind along -fwd.
+                    var tail = Take(_fireTailPool, projectilePrefab, ref fireTailIdx);
+                    if (tail != null)
+                    {
+                        InitFirePart(tail, FireFlameOuterMat(), FireTailMesh());
+                        tail.transform.position = pos - fwd * 0.04f;
+                        tail.transform.rotation = Quaternion.Euler(0f, yaw, Mathf.Sin(_waveTime * 18f + idx) * 8f);
+                        tail.transform.localScale = new Vector3(3.4f * pulse, 3.1f * pulse, 6.4f * pulse);
+                    }
+
+                    // Additive glow halo enveloping head + leading tail.
+                    if (_fireGlowPool.Count == 0 && projectilePrefab != null)
+                        EnsurePool(_fireGlowPool, projectilePrefab, 16);
+                    var glow = Take(_fireGlowPool, projectilePrefab, ref glowIdx);
+                    if (glow != null)
+                    {
+                        var gr = glow.GetComponentInChildren<Renderer>();
+                        if (gr != null) gr.sharedMaterial = FireBreathGlowMat();
+                        glow.transform.position = pos - fwd * 0.08f;
+                        glow.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                        glow.transform.localScale = new Vector3(4.2f * pulse, 3.4f * pulse, 5.4f * pulse);
+                    }
+
+                    // Trailing sparks + dark smoke wisps behind along -fwd.
+                    if ((Time.frameCount + idx) % 2 == 0)
+                    {
+                        float sway = Mathf.Sin(_waveTime * 27f + idx * 2.1f) * 0.12f;
+                        SpawnBlastPuff(pos - fwd * 0.25f + side * sway, s_spark,
+                            life: 0.28f, startScale: 0.18f, grow: 0.12f, rise: 0.35f,
+                            drift: -fwd * 0.9f + side * (sway * 1.5f));
+                        if ((Time.frameCount + idx) % 4 == 0)
+                            SpawnBlastPuff(pos - fwd * 0.55f - side * sway, s_smokeDark,
+                                life: 0.45f, startScale: 0.22f, grow: 0.45f, rise: 0.65f,
+                                drift: -fwd * 0.4f);
+                    }
+                    continue;
+                }
                 else
                 {
-                    pos.y = p.Kind == ProjKind.Bullet ? 0.28f
+                    pos.y = p.Kind == ProjKind.Bullet ? (p.Y > 25f ? p.Y * 0.01f : 0.28f)
                           : p.Kind == ProjKind.Cannon ? 0.45f : 0.38f;
 
                     go.transform.localScale = Vector3.one *
@@ -1316,8 +1385,11 @@ namespace PirateRoyale.View
                 _projPool[i].SetActive(false);
 
             _fireGlowActive = glowIdx;
+            _fireTailActive = fireTailIdx;
             for (int i = glowIdx; i < _fireGlowPool.Count; i++)
                 _fireGlowPool[i].SetActive(false);
+            for (int i = fireTailIdx; i < _fireTailPool.Count; i++)
+                _fireTailPool[i].SetActive(false);
             for (int i = jellyGlowIdx; i < _jellyGlowPool.Count; i++)
                 _jellyGlowPool[i].SetActive(false);
             for (int i = jellyBellIdx; i < _jellyBellPool.Count; i++)
@@ -1373,9 +1445,446 @@ namespace PirateRoyale.View
             }
         }
         private int _fireGlowActive;
+        private int _fireTailActive;
 
-        /// <summary>Glowing fire heads currently on broadside shells.</summary>
+        /// <summary>Glowing fire heads currently on broadside shells or fire breath.</summary>
         public int ActiveFireGlowCount => _fireGlowActive;
+
+        /// <summary>Sculpted fire tails currently shown on FireBreath projectiles.</summary>
+        public int ActiveFireTailCount => _fireTailActive;
+
+        /// <summary>Mouth-anchored FireBreath flame jets currently roaring.</summary>
+        public int ActiveFireBreathCount => _fireBreaths.Count;
+
+        /// <summary>Returns the live world origin and forward direction of the
+        /// first active Dragon Turtle fire breath jet (for sync checks).</summary>
+        public bool TryGetActiveFireBreathTransform(out Vector3 origin, out Vector3 forward)
+        {
+            if (_fireBreaths.Count > 0)
+            {
+                origin = _fireBreaths[0].LastOrigin;
+                forward = _fireBreaths[0].LastForward;
+                return true;
+            }
+            origin = Vector3.zero;
+            forward = Vector3.forward;
+            return false;
+        }
+
+        // ----------------------------------------------------
+        // DRAGON TURTLE FIRE BREATH VFX (mouth-synchronized jet,
+        // procedural flame cone + tail meshes, glow + embers + smoke)
+        // ----------------------------------------------------
+
+        private readonly List<GameObject> _fireTailPool = new List<GameObject>();
+        private readonly List<GameObject> _fireBreathCorePool = new List<GameObject>();
+        private readonly List<GameObject> _fireBreathOuterPool = new List<GameObject>();
+        private readonly List<GameObject> _fireBreathMouthGlowPool = new List<GameObject>();
+        private readonly List<GameObject> _fireBreathGroundGlowPool = new List<GameObject>();
+        private readonly HashSet<GameObject> _fireInitDone = new HashSet<GameObject>();
+
+        private struct FireBreathJet
+        {
+            public UnitView Attacker;
+            public Vector3 FallbackTarget;
+            public float Age, Duration;
+            public GameObject CoreGo, OuterGo, MouthGlowGo, GroundGlowGo;
+            public Vector3 LastOrigin, LastForward;
+        }
+
+        private readonly List<FireBreathJet> _fireBreaths = new List<FireBreathJet>();
+
+        private static Material s_fireFlameCoreMat;
+        private static Material s_fireFlameOuterMat;
+        private static Material s_fireBreathCoreBallMat;
+        private static Material s_fireBreathGlowMat;
+        private static Material s_fireGroundGlowMat;
+        private static Mesh s_fireBreathConeMesh;
+        private static Mesh s_fireTailMesh;
+
+        private void EnsureFirePools()
+        {
+            if (projectilePrefab == null) return;
+            if (_fireTailPool.Count == 0) EnsurePool(_fireTailPool, projectilePrefab, 16);
+            if (_fireBreathCorePool.Count == 0) EnsurePool(_fireBreathCorePool, projectilePrefab, 12);
+            if (_fireBreathOuterPool.Count == 0) EnsurePool(_fireBreathOuterPool, projectilePrefab, 12);
+            if (_fireBreathMouthGlowPool.Count == 0) EnsurePool(_fireBreathMouthGlowPool, projectilePrefab, 12);
+            if (_fireBreathGroundGlowPool.Count == 0) EnsurePool(_fireBreathGroundGlowPool, projectilePrefab, 12);
+            if (_puffPool.Count == 0) EnsurePool(_puffPool, projectilePrefab, 48);
+        }
+
+        private void InitFirePart(GameObject go, Material mat, Mesh mesh = null)
+        {
+            if (go == null) return;
+            if (!_fireInitDone.Contains(go))
+            {
+                _fireInitDone.Add(go);
+                var mf = go.GetComponentInChildren<MeshFilter>();
+                if (mf != null && mesh != null) mf.sharedMesh = mesh;
+                var r = go.GetComponentInChildren<Renderer>();
+                if (r != null)
+                {
+                    r.sharedMaterial = mat;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
+            }
+            else
+            {
+                var r = go.GetComponentInChildren<Renderer>();
+                if (r != null && r.sharedMaterial != mat) r.sharedMaterial = mat;
+            }
+        }
+
+        private static Material CreateFireShaderMat(Color core, Color mid, Color tip, float speed, float noiseScale, float intensity, float wobble, float alphaBoost, bool additive)
+        {
+            var sh = Shader.Find("PirateRoyale/FireFlame") ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            var m = new Material(sh);
+            if (m.HasProperty("_CoreColor")) m.SetColor("_CoreColor", core);
+            if (m.HasProperty("_MidColor")) m.SetColor("_MidColor", mid);
+            if (m.HasProperty("_TipColor")) m.SetColor("_TipColor", tip);
+            if (m.HasProperty("_Speed")) m.SetFloat("_Speed", speed);
+            if (m.HasProperty("_NoiseScale")) m.SetFloat("_NoiseScale", noiseScale);
+            if (m.HasProperty("_Intensity")) m.SetFloat("_Intensity", intensity);
+            if (m.HasProperty("_Wobble")) m.SetFloat("_Wobble", wobble);
+            if (m.HasProperty("_AlphaBoost")) m.SetFloat("_AlphaBoost", alphaBoost);
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", mid);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", mid);
+            m.renderQueue = additive ? 3006 : 3005;
+            return m;
+        }
+
+        private static Material FireFlameCoreMat() =>
+            s_fireFlameCoreMat ??= CreateFireShaderMat(
+                new Color(1.0f, 0.98f, 0.78f, 0.95f),
+                new Color(1.0f, 0.62f, 0.10f, 0.92f),
+                new Color(0.95f, 0.25f, 0.03f, 0.85f),
+                speed: 7.5f, noiseScale: 4.0f, intensity: 2.35f, wobble: 0.045f, alphaBoost: 1.35f, additive: true);
+
+        private static Material FireFlameOuterMat() =>
+            s_fireFlameOuterMat ??= CreateFireShaderMat(
+                new Color(1.0f, 0.82f, 0.28f, 0.88f),
+                new Color(1.0f, 0.36f, 0.03f, 0.86f),
+                new Color(0.68f, 0.06f, 0.01f, 0.80f),
+                speed: 5.8f, noiseScale: 4.8f, intensity: 1.65f, wobble: 0.07f, alphaBoost: 1.4f, additive: false);
+
+        private static Material FireBreathCoreMat()
+        {
+            if (s_fireBreathCoreBallMat != null) return s_fireBreathCoreBallMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_fireBreathCoreBallMat = new Material(sh);
+            var c = new Color(1.0f, 0.92f, 0.52f, 1.0f);
+            if (s_fireBreathCoreBallMat.HasProperty("_BaseColor")) s_fireBreathCoreBallMat.SetColor("_BaseColor", c);
+            if (s_fireBreathCoreBallMat.HasProperty("_Color")) s_fireBreathCoreBallMat.SetColor("_Color", c);
+            return s_fireBreathCoreBallMat;
+        }
+
+        private static Material FireBreathGlowMat()
+        {
+            if (s_fireBreathGlowMat != null) return s_fireBreathGlowMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_fireBreathGlowMat = new Material(sh);
+            var c = new Color(1.0f, 0.52f, 0.08f, 0.42f);
+            if (s_fireBreathGlowMat.HasProperty("_BaseColor")) s_fireBreathGlowMat.SetColor("_BaseColor", c);
+            if (s_fireBreathGlowMat.HasProperty("_Color")) s_fireBreathGlowMat.SetColor("_Color", c);
+            if (s_fireBreathGlowMat.HasProperty("_Surface")) s_fireBreathGlowMat.SetFloat("_Surface", 1f);
+            if (s_fireBreathGlowMat.HasProperty("_ZWrite")) s_fireBreathGlowMat.SetFloat("_ZWrite", 0f);
+            if (s_fireBreathGlowMat.HasProperty("_SrcBlend")) s_fireBreathGlowMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (s_fireBreathGlowMat.HasProperty("_DstBlend")) s_fireBreathGlowMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            if (s_fireBreathGlowMat.HasProperty("_Cull")) s_fireBreathGlowMat.SetInt("_Cull", 0);
+            s_fireBreathGlowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            s_fireBreathGlowMat.renderQueue = 3007;
+            return s_fireBreathGlowMat;
+        }
+
+        private static Material FireGroundGlowMat()
+        {
+            if (s_fireGroundGlowMat != null) return s_fireGroundGlowMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            s_fireGroundGlowMat = new Material(sh);
+            var c = new Color(1.0f, 0.44f, 0.06f, 0.28f);
+            if (s_fireGroundGlowMat.HasProperty("_BaseColor")) s_fireGroundGlowMat.SetColor("_BaseColor", c);
+            if (s_fireGroundGlowMat.HasProperty("_Color")) s_fireGroundGlowMat.SetColor("_Color", c);
+            if (s_fireGroundGlowMat.HasProperty("_Surface")) s_fireGroundGlowMat.SetFloat("_Surface", 1f);
+            if (s_fireGroundGlowMat.HasProperty("_ZWrite")) s_fireGroundGlowMat.SetFloat("_ZWrite", 0f);
+            if (s_fireGroundGlowMat.HasProperty("_SrcBlend")) s_fireGroundGlowMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (s_fireGroundGlowMat.HasProperty("_DstBlend")) s_fireGroundGlowMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            s_fireGroundGlowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            s_fireGroundGlowMat.renderQueue = 3003;
+            return s_fireGroundGlowMat;
+        }
+
+        /// <summary>Sculpted flame breath jet cone along +Z (0 at mouth nozzle
+        /// -> 1 at flame plume tip), with 6-lobed cross-section so flames read
+        /// as organic tongues rather than a rigid cylinder.</summary>
+        private static Mesh FireBreathConeMesh()
+        {
+            if (s_fireBreathConeMesh != null) return s_fireBreathConeMesh;
+            const int seg = 24;
+            const int rings = 12;
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            for (int j = 0; j <= rings; j++)
+            {
+                float t = j / (float)rings; // 0 = mouth, 1 = tip
+                // Profile: narrow nozzle at mouth -> wide roaring belly -> tapered plume tip
+                float env = t < 0.45f
+                    ? Mathf.Lerp(0.08f, 0.36f, Mathf.SmoothStep(0f, 1f, t / 0.45f))
+                    : Mathf.Lerp(0.36f, 0.02f, Mathf.Pow((t - 0.45f) / 0.55f, 1.3f));
+                for (int i = 0; i <= seg; i++)
+                {
+                    float u = i / (float)seg;
+                    float a = u * Mathf.PI * 2f;
+                    float lobe = 1f + 0.16f * Mathf.Sin(a * 6f + t * 5f) * Mathf.Sin(t * Mathf.PI);
+                    float r = env * lobe;
+                    verts.Add(new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.85f, t));
+                    uvs.Add(new Vector2(u, t));
+                }
+            }
+            int row = seg + 1;
+            for (int j = 0; j < rings; j++)
+            {
+                for (int i = 0; i < seg; i++)
+                {
+                    int a = j * row + i, b = a + row;
+                    tris.Add(a); tris.Add(b); tris.Add(b + 1);
+                    tris.Add(a); tris.Add(b + 1); tris.Add(a + 1);
+                }
+            }
+            s_fireBreathConeMesh = new Mesh { name = "FireBreathCone" };
+            s_fireBreathConeMesh.vertices = verts.ToArray();
+            s_fireBreathConeMesh.uv = uvs.ToArray();
+            s_fireBreathConeMesh.triangles = tris.ToArray();
+            s_fireBreathConeMesh.RecalculateNormals();
+            s_fireBreathConeMesh.RecalculateBounds();
+            return s_fireBreathConeMesh;
+        }
+
+        /// <summary>Sculpted comet/teardrop fire tail extending backward along -Z
+        /// (0 at fire head -> -1.35 at tail tip) with sinuous ribbon curve.</summary>
+        private static Mesh FireTailMesh()
+        {
+            if (s_fireTailMesh != null) return s_fireTailMesh;
+            const int seg = 18;
+            const int rings = 12;
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            for (int j = 0; j <= rings; j++)
+            {
+                float t = j / (float)rings; // 0 = head, 1 = tail tip
+                float r = 0.24f * Mathf.Pow(1f - t, 0.78f) * (0.35f + 0.65f * Mathf.Sin(Mathf.Clamp01(t * 1.4f + 0.2f) * Mathf.PI * 0.65f));
+                if (j == 0) r = 0.14f;
+                float z = -t * 1.35f;
+                for (int i = 0; i <= seg; i++)
+                {
+                    float u = i / (float)seg;
+                    float a = u * Mathf.PI * 2f;
+                    float rib = 1f + 0.18f * Mathf.Sin(a * 4f + t * 6f) * t;
+                    verts.Add(new Vector3(Mathf.Cos(a) * r * rib, Mathf.Sin(a) * r * 0.85f * rib, z));
+                    uvs.Add(new Vector2(u, t));
+                }
+            }
+            int row = seg + 1;
+            for (int j = 0; j < rings; j++)
+            {
+                for (int i = 0; i < seg; i++)
+                {
+                    int a = j * row + i, b = a + row;
+                    tris.Add(a); tris.Add(b + 1); tris.Add(b);
+                    tris.Add(a); tris.Add(a + 1); tris.Add(b + 1);
+                }
+            }
+            s_fireTailMesh = new Mesh { name = "FireTail" };
+            s_fireTailMesh.vertices = verts.ToArray();
+            s_fireTailMesh.uv = uvs.ToArray();
+            s_fireTailMesh.triangles = tris.ToArray();
+            s_fireTailMesh.RecalculateNormals();
+            s_fireTailMesh.RecalculateBounds();
+            return s_fireTailMesh;
+        }
+
+        private GameObject RentInactive(List<GameObject> pool)
+        {
+            foreach (var g in pool)
+            {
+                if (!g.activeSelf) { g.SetActive(true); return g; }
+            }
+            return null;
+        }
+
+        /// <summary>Spawns a mouth-anchored roaring fire breath burst for the
+        /// Dragon Turtle, tracking the live mouth position and forward vector
+        /// every frame so flame shape, glow, tail, and mouth stay synchronized.</summary>
+        public void SpawnFireBreath(UnitView attacker, Vector3 targetWorld, float txHtml, float tzHtml)
+        {
+            EnsureFirePools();
+            var coreGo = RentInactive(_fireBreathCorePool);
+            var outerGo = RentInactive(_fireBreathOuterPool);
+            var mouthGlowGo = RentInactive(_fireBreathMouthGlowPool);
+            var groundGlowGo = RentInactive(_fireBreathGroundGlowPool);
+            if (coreGo == null && outerGo == null) return;
+
+            InitFirePart(coreGo, FireFlameCoreMat(), FireBreathConeMesh());
+            InitFirePart(outerGo, FireFlameOuterMat(), FireBreathConeMesh());
+            InitFirePart(mouthGlowGo, FireBreathGlowMat());
+            InitFirePart(groundGlowGo, FireGroundGlowMat());
+
+            targetWorld.y = TryGetIslandHeight(targetWorld.x, targetWorld.z, out var islY)
+                ? islY + 0.28f : 0.24f;
+
+            var jet = new FireBreathJet
+            {
+                Attacker = attacker,
+                FallbackTarget = targetWorld,
+                Age = 0f,
+                Duration = 0.62f,
+                CoreGo = coreGo,
+                OuterGo = outerGo,
+                MouthGlowGo = mouthGlowGo,
+                GroundGlowGo = groundGlowGo
+            };
+            PositionFireBreathJet(ref jet);
+            _fireBreaths.Add(jet);
+        }
+
+        private void PositionFireBreathJet(ref FireBreathJet j)
+        {
+            Vector3 origin;
+            Vector3 mouthFwd;
+            if (j.Attacker != null && j.Attacker.gameObject.activeInHierarchy)
+            {
+                j.Attacker.TryGetMouthWorld(out origin, out mouthFwd);
+            }
+            else
+            {
+                origin = j.LastOrigin != Vector3.zero ? j.LastOrigin : j.FallbackTarget - Vector3.forward;
+                mouthFwd = j.LastForward != Vector3.zero ? j.LastForward : Vector3.forward;
+            }
+
+            Vector3 toTarget = j.FallbackTarget - origin;
+            float dist = Mathf.Clamp(new Vector2(toTarget.x, toTarget.z).magnitude, 0.75f, 1.85f);
+            // Synchronize horizontal fire direction with live mouth direction,
+            // tilting pitch smoothly toward the target elevation (e.g. air troops).
+            Vector3 horizFwd = new Vector3(mouthFwd.x, 0f, mouthFwd.z);
+            if (horizFwd.sqrMagnitude < 0.0001f) horizFwd = new Vector3(toTarget.x, 0f, toTarget.z);
+            if (horizFwd.sqrMagnitude < 0.0001f) horizFwd = Vector3.forward;
+            horizFwd.Normalize();
+            float dy = Mathf.Clamp(toTarget.y - origin.y, -0.35f, 0.85f);
+            Vector3 dir = (horizFwd * dist + Vector3.up * dy).normalized;
+
+            j.LastOrigin = origin;
+            j.LastForward = dir;
+
+            float k = Mathf.Clamp01(j.Age / Mathf.Max(0.01f, j.Duration));
+            // Quick ignition surge -> roaring hold -> clean taper off
+            float reach = k < 0.22f ? Mathf.Lerp(0.32f, 1.0f, k / 0.22f)
+                        : k < 0.78f ? 1.0f
+                        : Mathf.Lerp(1.0f, 0.25f, (k - 0.78f) / 0.22f);
+            float width = k < 0.20f ? Mathf.Lerp(0.55f, 1.05f, k / 0.20f)
+                        : k < 0.78f ? 1.0f + 0.10f * Mathf.Sin(_waveTime * 28f)
+                        : Mathf.Lerp(1.0f, 0.20f, (k - 0.78f) / 0.22f);
+
+            Quaternion rot = Quaternion.LookRotation(dir, Vector3.up);
+            float len = dist * reach;
+
+            // Note: projectilePrefab's child Sphere carries 0.12 local scale,
+            // whereas FireBreathConeMesh is 1 m long in mesh space (multiplied
+            // by 0.12 on the child). Multiply by 8.33 so 1.0 unit == 1.0 m!
+            const float invChild = 1f / 0.12f;
+
+            if (j.CoreGo != null)
+            {
+                j.CoreGo.transform.position = origin;
+                j.CoreGo.transform.rotation = rot;
+                j.CoreGo.transform.localScale = new Vector3(0.75f * width * invChild, 0.75f * width * invChild, len * 0.78f * invChild);
+            }
+            if (j.OuterGo != null)
+            {
+                j.OuterGo.transform.position = origin;
+                j.OuterGo.transform.rotation = rot;
+                j.OuterGo.transform.localScale = new Vector3(1.18f * width * invChild, 1.10f * width * invChild, len * invChild);
+            }
+            if (j.MouthGlowGo != null)
+            {
+                float gp = 1f + 0.20f * Mathf.Sin(_waveTime * 32f);
+                j.MouthGlowGo.transform.position = origin + dir * 0.16f;
+                j.MouthGlowGo.transform.rotation = rot;
+                j.MouthGlowGo.transform.localScale = new Vector3(3.4f * width * gp, 3.4f * width * gp, 4.4f * width * gp);
+            }
+            if (j.GroundGlowGo != null)
+            {
+                Vector3 groundPos = origin + horizFwd * (len * 0.45f);
+                groundPos.y = TryGetIslandHeight(groundPos.x, groundPos.z, out var ih) ? ih + 0.04f : 0.05f;
+                j.GroundGlowGo.transform.position = groundPos;
+                j.GroundGlowGo.transform.rotation = Quaternion.identity;
+                j.GroundGlowGo.transform.localScale = new Vector3(6.5f * width, 0.25f, 8.5f * reach);
+            }
+
+            // Continuous spark & smoke plume shedding along the jet direction
+            if (Time.frameCount % 2 == 0)
+            {
+                Vector3 right = Vector3.Cross(Vector3.up, horizFwd).normalized;
+                float lat = Mathf.Sin(_waveTime * 23f + j.Age * 17f) * 0.14f;
+                SpawnBlastPuff(origin + dir * (len * 0.35f) + right * lat, s_spark,
+                    life: 0.30f, startScale: 0.14f, grow: 0.08f, rise: 0.45f,
+                    drift: dir * 1.6f + right * (lat * 2f));
+                if (Time.frameCount % 4 == 0)
+                    SpawnBlastPuff(origin + dir * (len * 0.85f), s_smokeDark,
+                        life: 0.55f, startScale: 0.26f, grow: 0.55f, rise: 0.85f,
+                        drift: dir * 0.5f);
+            }
+        }
+
+        private void UpdateFireBreaths(float dt)
+        {
+            for (int i = _fireBreaths.Count - 1; i >= 0; i--)
+            {
+                var j = _fireBreaths[i];
+                j.Age += dt;
+                if (j.Age >= j.Duration)
+                {
+                    if (j.CoreGo != null) j.CoreGo.SetActive(false);
+                    if (j.OuterGo != null) j.OuterGo.SetActive(false);
+                    if (j.MouthGlowGo != null) j.MouthGlowGo.SetActive(false);
+                    if (j.GroundGlowGo != null) j.GroundGlowGo.SetActive(false);
+                    _fireBreaths.RemoveAt(i);
+                    continue;
+                }
+                PositionFireBreathJet(ref j);
+                _fireBreaths[i] = j;
+            }
+        }
+
+        /// <summary>Fiery burst when a FireBreath projectile impacts its target.</summary>
+        public void SpawnFireBreathImpact(Vector3 pos, float radiusM)
+        {
+            if (_puffPool.Count == 0 && projectilePrefab != null)
+                EnsurePool(_puffPool, projectilePrefab, 48);
+            float r = Mathf.Clamp(radiusM, 0.35f, 1.1f);
+            pos.y = Mathf.Max(0.25f, pos.y);
+            SpawnBlastPuff(pos, s_blastFlash, life: 0.26f, startScale: r * 0.65f,
+                grow: r * 2.2f, rise: 0.5f, drift: Vector3.zero);
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * 2.39996f;
+                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                SpawnBlastPuff(pos + dir * 0.08f, s_spark,
+                    life: 0.38f, startScale: 0.16f, grow: 0.22f, rise: 1.2f,
+                    drift: dir * (0.7f + 0.3f * Mathf.Abs(Mathf.Sin(i * 3.1f))));
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * 1.57f + 0.3f;
+                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                SpawnBlastPuff(pos + dir * 0.15f, s_smokeDark,
+                    life: 0.7f, startScale: r * 0.38f, grow: r * 0.7f, rise: 0.75f,
+                    drift: dir * 0.25f);
+            }
+        }
 
         private static Material s_fireGlowMat;
 
@@ -2227,6 +2736,7 @@ namespace PirateRoyale.View
                 "kraken" => new Color(0.75f, 0.52f, 0.99f),
                 "arrow" => new Color(0.82f, 0.84f, 0.88f),
                 "water_jelly" => new Color(0.22f, 0.86f, 1f),
+                "firebreath" => new Color(1f, 0.56f, 0.12f),
                 "fireball" => new Color(1f, 0.52f, 0.14f),
                 _ => new Color(0.99f, 0.88f, 0.28f)
             };
@@ -2398,6 +2908,13 @@ namespace PirateRoyale.View
             _cannonballs.Clear();
             foreach (var g in _fireGlowPool) g.SetActive(false);
             _fireGlowActive = 0;
+            foreach (var g in _fireTailPool) g.SetActive(false);
+            _fireTailActive = 0;
+            foreach (var g in _fireBreathCorePool) g.SetActive(false);
+            foreach (var g in _fireBreathOuterPool) g.SetActive(false);
+            foreach (var g in _fireBreathMouthGlowPool) g.SetActive(false);
+            foreach (var g in _fireBreathGroundGlowPool) g.SetActive(false);
+            _fireBreaths.Clear();
             foreach (var p in _puffs) p.Go.SetActive(false);
             _puffs.Clear();
 

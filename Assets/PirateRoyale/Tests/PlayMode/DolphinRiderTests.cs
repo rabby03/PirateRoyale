@@ -39,7 +39,7 @@ namespace PirateRoyale.PlayTests
             bc.Sim.PlayerElixir = 10f;
             bc.Sim.EnemyElixir = 10f;
             Assert.That(bc.Sim.TryDeploy(Side.Player, "dolphin_rider", -240f, 220f, -1, out _), Is.True);
-            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "trained_shark", -240f, -200f, -1, out _), Is.True);
+            Assert.That(bc.Sim.TryDeploy(Side.Enemy, "pirate_archer", -240f, -200f, -1, out _), Is.True);
             for (int i = 0; i < 30; i++) yield return null;
 
             UnitView view = null;
@@ -99,7 +99,7 @@ namespace PirateRoyale.PlayTests
             RenderProof(view, "swim");
 
             // Face-ram attack against a side-parked water enemy.
-            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "trained_shark" && e.Side == Side.Enemy);
+            var prey = bc.Sim.Entities.FirstOrDefault(e => e.CardId == "pirate_archer" && e.Side == Side.Enemy);
             Assert.That(prey, Is.Not.Null);
             prey.Speed = 0f;
             prey.Dmg = 0f;
@@ -161,8 +161,9 @@ namespace PirateRoyale.PlayTests
             string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Logs", $"dolphin_rider_proof_{tag}.png"));
             File.WriteAllBytes(path, tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
-            Object.DestroyImmediate(rt);
+            cam.targetTexture = null;
             Object.DestroyImmediate(camGo);
+            Object.DestroyImmediate(rt);
         }
     }
 }

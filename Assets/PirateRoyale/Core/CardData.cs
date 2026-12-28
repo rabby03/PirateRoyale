@@ -92,6 +92,8 @@ namespace PirateRoyale.Core
         // body circle. This envelope covers both the nose and the boy; it is
         // a collision envelope, not a placement radius.
         public float DolphinCollisionRadius = 82f;
+        public float DolphinJumpDuration = 0.72f, DolphinJumpCooldown = 0.55f;
+        public float DolphinJumpTriggerDistance = 24f, DolphinJumpLaneWidth = 58f;
         // Megalodon visual hull clearance (exact snout tip at peak bite lunge), in HTML units.
         public float MegalodonCollisionRadius = 132f;
         // Dragon Turtle visual hull clearance (shell + head envelope), in HTML units.
@@ -154,6 +156,10 @@ namespace PirateRoyale.Core
             b.IslandCollideRx = c.islandCollideRx; b.IslandCollideRz = c.islandCollideRz;
             b.IslandAvoidMargin = c.islandAvoidMargin;
             b.DolphinCollisionRadius = c.dolphinCollisionRadius;
+            b.DolphinJumpDuration = c.dolphinJumpDuration;
+            b.DolphinJumpCooldown = c.dolphinJumpCooldown;
+            b.DolphinJumpTriggerDistance = c.dolphinJumpTriggerDistance;
+            b.DolphinJumpLaneWidth = c.dolphinJumpLaneWidth;
             b.MegalodonCollisionRadius = c.megalodonCollisionRadius;
             b.DragonTurtleCollisionRadius = c.dragonTurtleCollisionRadius;
             b.DeployBoundX = c.deployBoundX; b.DeployBoundZ = c.deployBoundZ; b.GroupOffsetX = c.groupOffsetX; b.GroupOffsetAltZ = c.groupOffsetAltZ;

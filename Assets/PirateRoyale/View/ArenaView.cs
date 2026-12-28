@@ -2556,7 +2556,9 @@ namespace PirateRoyale.View
         private static Material SplashCrownMat()
         {
             if (s_splashCrownMat != null) return s_splashCrownMat;
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            var sh = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Standard");
             s_splashCrownMat = new Material(sh)
             {
                 color = new Color(0.62f, 0.84f, 0.94f, 0.38f),
@@ -2568,17 +2570,37 @@ namespace PirateRoyale.View
                 s_splashCrownMat.SetColor("_Color", new Color(0.62f, 0.84f, 0.94f, 0.38f));
             if (s_splashCrownMat.HasProperty("_Cull"))
                 s_splashCrownMat.SetInt("_Cull", 0);
+            ConfigureTransparentWaterMaterial(s_splashCrownMat,
+                new Color(0.62f, 0.84f, 0.94f, 0.32f));
             s_splashCrownMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             if (s_splashCrownMat.HasProperty("_Surface"))
                 s_splashCrownMat.SetFloat("_Surface", 1f);
             return s_splashCrownMat;
         }
 
+        private static void ConfigureTransparentWaterMaterial(Material mat, Color color)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.92f);
+            if (mat.HasProperty("_SpecularHighlights")) mat.SetFloat("_SpecularHighlights", 1f);
+            if (mat.HasProperty("_EnvironmentReflections")) mat.SetFloat("_EnvironmentReflections", 1f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = 3000;
+        }
+
         private void EnsureSplashPools()
         {
             if (_dropletPool.Count == 0)
             {
-                var mat = ProjMat("splash_drop", new Color(0.78f, 0.92f, 0.98f));
+                var mat = SplashDropMat();
                 for (int i = 0; i < 180; i++)
                 {
                     var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -2610,6 +2632,22 @@ namespace PirateRoyale.View
                     _crownPool.Add(go);
                 }
             }
+        }
+
+        private static Material SplashDropMat()
+        {
+            const string key = "__splash_drop_pbr";
+            if (s_projMats.TryGetValue(key, out var existing))
+                return existing;
+
+            var sh = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Standard");
+            var mat = new Material(sh);
+            ConfigureTransparentWaterMaterial(mat,
+                new Color(0.72f, 0.92f, 0.98f, 0.42f));
+            s_projMats[key] = mat;
+            return mat;
         }
 
         /// <summary>Big, tall splash thrown up when a hull goes under: a crown
@@ -2671,6 +2709,77 @@ namespace PirateRoyale.View
                     PeakH = 1.05f * size + 0.25f,
                     BaseX = rx * 2f * 1.15f,
                     BaseZ = rz * 2f * 1.1f
+                });
+            }
+        }
+
+        /// <summary>
+        /// Compact impact splash for a troop striking another unit that is
+        /// floating on the water.  It intentionally uses the same pooled
+        /// droplets and gravity as a sinking hull, but with a lower launch
+        /// envelope so a normal hit reads as displaced spray rather than a
+        /// ship-sized explosion.
+        /// </summary>
+        public void SpawnCombatSplash(Vector3 worldPos, float size = 0.46f)
+        {
+            EnsureSplashPools();
+            size = Mathf.Clamp(size, 0.35f, 1.05f);
+            float sq = Mathf.Sqrt(size);
+            worldPos.y = 0.03f;
+
+            int count = Mathf.Clamp(Mathf.RoundToInt(24f * size), 9, 30);
+            float radius = 0.18f + size * 0.24f;
+            for (int i = 0; i < count; i++)
+            {
+                GameObject go = null;
+                foreach (var candidate in _dropletPool)
+                {
+                    if (!candidate.activeSelf) { go = candidate; break; }
+                }
+                if (go == null) break;
+
+                float angle = (i / (float)count) * Mathf.PI * 2f +
+                    Mathf.Sin(i * 1.91f) * 0.22f;
+                float spread = radius * (0.6f + 0.55f * Mathf.Abs(Mathf.Sin(i * 2.37f)));
+                Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                float upward = (1.5f + 1.45f * Mathf.Abs(Mathf.Sin(i * 2.11f))) * sq;
+                float outward = (0.55f + 0.7f * Mathf.Abs(Mathf.Cos(i * 1.67f))) * sq;
+                float dropletSize = (0.035f + 0.055f * Mathf.Abs(Mathf.Sin(i * 1.43f))) *
+                    (0.8f + 0.35f * size);
+
+                go.SetActive(true);
+                go.transform.position = worldPos + radial * spread;
+                go.transform.rotation = Quaternion.identity;
+                go.transform.localScale = new Vector3(
+                    dropletSize, dropletSize * 1.45f, dropletSize);
+                _droplets.Add(new Droplet
+                {
+                    Go = go,
+                    Vel = radial * outward + Vector3.up * upward,
+                    Age = 0f,
+                    BaseScale = dropletSize
+                });
+            }
+
+            // A short-lived low crown sells the contact point and leaves the
+            // propagating ripple in WaterSurfaceController to carry the wake.
+            GameObject crownGo = null;
+            foreach (var candidate in _crownPool)
+            {
+                if (!candidate.activeSelf) { crownGo = candidate; break; }
+            }
+            if (crownGo != null)
+            {
+                crownGo.SetActive(true);
+                crownGo.transform.position = worldPos;
+                crownGo.transform.rotation = Quaternion.identity;
+                _crowns.Add(new SplashCrown
+                {
+                    Go = crownGo,
+                    Age = 0f,
+                    PeakH = 0.42f * sq,
+                    BaseX = radius * 1.8f,
+                    BaseZ = radius * 1.8f
                 });
             }
         }

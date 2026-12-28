@@ -118,18 +118,19 @@ Material:
     - _GlossMapScale: 0
     - _Glossiness: 0
     - _GlossyReflections: 0
-    - _Metallic: 0.173
+    - _Metallic: 0.02
     - _OcclusionStrength: 1
     - _Opacity: 0.64
     - _Parallax: 0.005
     - _QueueOffset: 0
     - _ReceiveShadows: 1
-    - _ReflectionStrength: 0.492
+    - _ReflectionProbeStrength: 1
+    - _ReflectionStrength: 0.85
     - _RefractionStrength: 0.3
     - _RippleStrength: 0.6
     - _SampleGI: 0
     - _ShorelineWidth: 0.8
-    - _Smoothness: 0.537
+    - _Smoothness: 0.9
     - _SmoothnessTextureChannel: 0
     - _SparkleStrength: 0.589
     - _SpecularHighlights: 1

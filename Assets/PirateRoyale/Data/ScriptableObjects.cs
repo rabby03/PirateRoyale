@@ -104,6 +104,15 @@ namespace PirateRoyale.Data
         public float islandAvoidMargin = 18f;
         [Tooltip("Dolphin Rider's full dolphin-and-rider visual clearance in HTML units. Covers the nose and boy; affects troop separation only, not deployment spacing.")]
         public float dolphinCollisionRadius = 82f;
+        [Header("Dolphin Rider Jump")]
+        [Tooltip("How long Dolphin Rider stays airborne while clearing a mine or friendly troop.")]
+        public float dolphinJumpDuration = 0.72f;
+        [Tooltip("Cooldown after a Dolphin Rider jump before it can jump again.")]
+        public float dolphinJumpCooldown = 0.55f;
+        [Tooltip("Extra forward look-ahead, in HTML units, used to start a jump before contact.")]
+        public float dolphinJumpTriggerDistance = 24f;
+        [Tooltip("Maximum sideways miss from the Dolphin Rider's travel line for a jump obstacle.")]
+        public float dolphinJumpLaneWidth = 58f;
         [Tooltip("Megalodon's visual hull clearance in HTML units (exact snout tip at peak bite lunge). Used by troop/ship separation, attack distance, and island avoidance.")]
         public float megalodonCollisionRadius = 132f;
         [Tooltip("Dragon Turtle's visual hull clearance in HTML units (shell + head envelope). Used by troop/ship separation, island clearance, and attack distance so hulls never overlap.")]

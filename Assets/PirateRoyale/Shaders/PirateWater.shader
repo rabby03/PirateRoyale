@@ -20,6 +20,7 @@ Shader "PirateRoyale/Water"
         _ShorelineWidth ("Shoreline Foam Width", Range(0, 3)) = 0.8
         _Smoothness ("Smoothness", Range(0, 1)) = 0.92
         _Metallic ("Metallic", Range(0, 1)) = 0.08
+        _ReflectionProbeStrength ("Reflection Probe Strength", Range(0, 2)) = 1
         _GlintStrength ("Broad Glint", Range(0, 1)) = 0.14
         _RippleStrength ("Fragment Ripple", Range(0, 2)) = 0.5
         _SparkleStrength ("Sparkle", Range(0, 1)) = 0.35
@@ -42,6 +43,7 @@ Shader "PirateRoyale/Water"
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/GlobalIllumination.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -63,6 +65,7 @@ Shader "PirateRoyale/Water"
                 half _ShorelineWidth;
                 half _Smoothness;
                 half _Metallic;
+                half _ReflectionProbeStrength;
                 half _GlintStrength;
                 half _RippleStrength;
                 half _SparkleStrength;
@@ -212,10 +215,13 @@ Shader "PirateRoyale/Water"
                 half3 lightDir = normalize(mainLight.direction);
                 half ndl = saturate(dot(normal, -lightDir));
                 half facing = saturate(dot(normal, viewDir));
-                // Steep portrait camera => facing stays high, so pow4 fresnel
-                // was ~0 and reflections never showed. Pow2.5 plus a distance
-                // horizon term gives the far water its lighter sky tone.
-                half fresnel = pow(1.0 - facing, 2.5);
+                // Dielectric water has a low normal-incidence reflectance and
+                // becomes reflective at grazing angles.  Use Schlick Fresnel
+                // rather than a purely artistic pow curve so the reflection
+                // response remains physically plausible as the wave normal
+                // changes.
+                half f0 = lerp(0.02h, 0.08h, saturate(_Metallic));
+                half fresnel = f0 + (1.0h - f0) * pow(1.0h - facing, 5.0h);
                 half distHorizon = smoothstep(6.0, 26.0, camDist) * 0.38;
 
                 // --- large-scale depth variation (domain-warped value noise)
@@ -235,8 +241,18 @@ Shader "PirateRoyale/Water"
                 water = lerp(water, _ShallowColor.rgb, shallowMask * 0.55);
 
                 water = lerp(water, _SurfaceColor.rgb, saturate(ndl * 0.55 + fresnel * 0.7));
-                half3 reflection = lerp(_HorizonColor.rgb, _SkyColor.rgb, saturate(normal.y * 0.5 + 0.5));
-                water = lerp(water, reflection, saturate(fresnel * _ReflectionStrength + distHorizon * _ReflectionStrength * 0.6));
+                half3 fallbackReflection = lerp(_HorizonColor.rgb, _SkyColor.rgb, saturate(normal.y * 0.5 + 0.5));
+                half3 probeReflection = GlossyEnvironmentReflection(
+                    reflect(-viewDir, normal), input.positionWS,
+                    saturate(1.0h - _Smoothness), 1.0h);
+                // Reflection probes are authoritative when present; retain a
+                // restrained sky fallback for scenes without a baked/runtime
+                // probe so the sea never turns black.
+                half probeLuma = dot(probeReflection, half3(0.2126h, 0.7152h, 0.0722h));
+                half3 reflection = lerp(fallbackReflection, probeReflection,
+                    saturate(probeLuma * 4.0h) * _ReflectionProbeStrength);
+                water = lerp(water, reflection,
+                    saturate(fresnel * _ReflectionStrength + distHorizon * _ReflectionStrength * 0.6h));
 
                 float2 screenUV = input.screenPos.xy / max(0.0001, input.screenPos.w);
                 float2 refractUV = saturate(screenUV + normal.xz * _RefractionStrength * 0.08);

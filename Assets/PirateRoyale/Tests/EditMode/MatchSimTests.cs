@@ -1332,11 +1332,10 @@ namespace PirateRoyale.Tests
                 $"dolphin actually touches the troop, no hover gap (dist={dist:F1}, touching={touching:F1})");
         }
 
-        [Test] public void DolphinRider_TouchesMineAndSetsItOff()
+        [Test] public void DolphinRider_JumpsOverMineWithoutDetonating()
         {
-            // Reported bug: the dolphin never touched enemy mines. Separation
-            // held it 110+ from the mine centre while the fuse needed <=60,
-            // so the mine could never be proximity-triggered by contact.
+            // Dolphin Rider clears a mine in the air instead of being stopped
+            // by its surface collision/fuse. The mine remains armed behind it.
             var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_mines"));
             sim.EnemyAiCd = 999f;
             Assert.That(sim.TryDeploy(Side.Player, "dolphin_rider", -260f, 180f, -1, out _), Is.True);
@@ -1348,24 +1347,38 @@ namespace PirateRoyale.Tests
             mine.X = -260f; mine.Z = 60f;
             for (int i = 1; i < mines.Count; i++) { mines[i].X = 350f; mines[i].Z = -450f; }
 
-            float dolHp0 = dolphin.Hp;
-            bool exploded = false;
-            float minDist = float.MaxValue;
-            for (int i = 0; i < 60 * 20 && !exploded; i++)
+            bool jumped = false;
+            for (int i = 0; i < 60 * 4; i++)
             {
                 sim.Tick();
-                if (mine.Hp > 0f)
-                    minDist = Math.Min(minDist, MatchSim.Dist(dolphin.X, dolphin.Z, mine.X, mine.Z));
-                if (sim.Events.Any(ev => ev.Type == SimEventType.Explosion)) exploded = true;
+                jumped |= dolphin.IsJumping;
             }
-            Assert.That(exploded, Is.True, "dolphin touching the mine sets it off");
-            // Touching distance = dolphin nose reach (82) + mine mesh radius (28).
-            Assert.That(minDist, Is.LessThanOrEqualTo(sim.Bal.DolphinCollisionRadius + 28f + 3f),
-                $"dolphin closes to touching distance on the mine (minDist={minDist:F1})");
-            // Blast reach is body-edge based: at touching distance the
-            // dolphin's nose is on the mine, so it must take blast damage
-            // (centre-to-centre splash 95 < touching 110 made it immune).
-            Assert.That(dolphin.Hp, Is.LessThan(dolHp0), "mine blast damages the dolphin at touching distance");
+            Assert.That(jumped, Is.True, "dolphin enters its jump clearance window");
+            Assert.That(mine.Alive, Is.True, "mine is not triggered by the jump");
+            Assert.That(dolphin.Hp, Is.EqualTo(dolphin.MaxHp), "jump clears the mine without taking blast damage");
+        }
+
+        [Test] public void DolphinRider_JumpsOverFriendlyWaterTroop()
+        {
+            var sim = NewSim(SmallIslandBal(), enemyDeck: Eight("sea_mines"));
+            sim.EnemyAiCd = 999f;
+            Assert.That(sim.TryDeploy(Side.Player, "dolphin_rider", -260f, 180f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Player, "pirate_archer", -260f, 100f, -1, out _), Is.True);
+            Assert.That(sim.TryDeploy(Side.Enemy, "pirate_archer", -260f, -220f, -1, out _), Is.True);
+            var dolphin = Find(sim, "dolphin_rider", Side.Player);
+            var ally = sim.Entities.First(e => e.CardId == "pirate_archer" && e.Side == Side.Player);
+            var enemy = sim.Entities.First(e => e.CardId == "pirate_archer" && e.Side == Side.Enemy);
+            dolphin.X = ally.X = enemy.X = -260f;
+            dolphin.Z = 180f; ally.Z = 100f; enemy.Z = -220f;
+            bool jumped = false;
+            for (int i = 0; i < 60 * 4; i++)
+            {
+                sim.Tick();
+                jumped |= dolphin.IsJumping;
+            }
+            Assert.That(jumped, Is.True, "dolphin starts a jump in front of its ally");
+            Assert.That(dolphin.Z, Is.LessThan(ally.Z - sim.Bal.DolphinCollisionRadius),
+                "dolphin clears the friendly troop instead of stopping behind it");
         }
 
         [Test] public void Megalodon_TakesMineDamageWhenTouching()

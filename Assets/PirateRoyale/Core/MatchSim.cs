@@ -32,6 +32,8 @@ namespace PirateRoyale.Core
         public float X, Z, Amount;
         public string Text;
         public bool Heavy; // screen-shake worthy
+        /// <summary>Projectile impact overlapped a living water unit.</summary>
+        public bool WaterImpact;
         public string AttackerCardId;
         public float Tx, Tz;
         public int ProjKindInt; // (int)ProjKind of the attacker, 0 = melee/instant
@@ -70,6 +72,10 @@ namespace PirateRoyale.Core
         /// so the tangent direction never flip-flops tick to tick (that
         /// oscillation made obstructed ships flicker).</summary>
         public sbyte IslandSide;
+        /// <summary>Dolphin Rider is airborne while clearing a mine or allied troop.</summary>
+        public float JumpT, JumpDuration, JumpCooldown;
+        public int JumpObstacleId;
+        public bool IsJumping => JumpT > 0f;
         public bool Alive => Hp > 0f;
     }
 
@@ -819,6 +825,10 @@ namespace PirateRoyale.Core
                 var e = Entities[i];
                 if (e.Hp <= 0f) continue;
                 if (e.Mine) { UpdateMine(e, dt); continue; }
+                if (e.JumpCooldown > 0f) e.JumpCooldown -= dt;
+                if (e.JumpT > 0f) e.JumpT = Math.Max(0f, e.JumpT - dt);
+                if (e.CardId == "dolphin_rider" && e.JumpObstacleId != 0 && !DolphinObstacleStillNear(e))
+                    e.JumpObstacleId = 0;
                 if (!e.IsShip)
                 {
                     e.LifeT -= dt;
@@ -871,6 +881,10 @@ namespace PirateRoyale.Core
                         best = Dist(blocker.X, blocker.Z, e.X, e.Z);
                     }
                 }
+
+                if (e.CardId == "dolphin_rider" && !e.IsJumping &&
+                    e.JumpCooldown <= 0f && e.Speed > 0f)
+                    TryStartDolphinJump(e, target);
 
                 if (target != null && best <= EffectiveAttackRange(e, target))
                 {
@@ -987,6 +1001,81 @@ namespace PirateRoyale.Core
             }
         }
 
+        /// <summary>Starts a Dolphin Rider jump before it reaches a mine or
+        /// one of its own surface troops. The obstacle is intentionally
+        /// limited to the travel corridor: the dolphin still collides with
+        /// enemies and can attack them normally instead of hopping every
+        /// time a fight begins.</summary>
+        private void TryStartDolphinJump(Entity dolphin, Entity target)
+        {
+            float goalX = target != null && target.TerrainType != Terrain.Island
+                ? target.X
+                : (dolphin.X < 0f ? -Bal.LaneX : Bal.LaneX);
+            float goalZ = target != null && target.TerrainType != Terrain.Island
+                ? target.Z
+                : (dolphin.Side == Side.Player ? Bal.GoalZPlayer : Bal.GoalZEnemy);
+            float dx = goalX - dolphin.X, dz = goalZ - dolphin.Z;
+            float length = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (length < 0.001f) return;
+            dx /= length; dz /= length;
+
+            Entity obstacle = null;
+            float nearest = float.MaxValue;
+            foreach (var other in Entities)
+            {
+                if (other == dolphin || other.Hp <= 0f) continue;
+                bool mine = other.Mine && other.Side != dolphin.Side;
+                bool friendlyTroop = other.Side == dolphin.Side &&
+                    !other.Mine && !other.IsShip &&
+                    other.TerrainType != Terrain.Air &&
+                    other.TerrainType != Terrain.Island;
+                if (!mine && !friendlyTroop) continue;
+
+                float ox = other.X - dolphin.X, oz = other.Z - dolphin.Z;
+                float forward = ox * dx + oz * dz;
+                if (forward < 0f) continue;
+                float lateral = Math.Abs(ox * dz - oz * dx);
+                float clearance = VisualHalfRadius(dolphin) + VisualHalfRadius(other);
+                if (lateral > Bal.DolphinJumpLaneWidth + clearance) continue;
+                float trigger = clearance + Bal.DolphinJumpTriggerDistance;
+                if (forward > trigger) continue;
+                if (forward < nearest) { nearest = forward; obstacle = other; }
+            }
+
+            if (obstacle == null) return;
+            dolphin.JumpDuration = Math.Max(0.1f, Bal.DolphinJumpDuration);
+            dolphin.JumpCooldown = Math.Max(0f, Bal.DolphinJumpCooldown);
+            dolphin.JumpT = dolphin.JumpDuration;
+            dolphin.JumpObstacleId = obstacle.Id;
+        }
+
+        private bool DolphinObstacleStillNear(Entity dolphin)
+        {
+            Entity obstacle = null;
+            foreach (var e in Entities)
+                if (e.Id == dolphin.JumpObstacleId) { obstacle = e; break; }
+            if (obstacle == null || obstacle.Hp <= 0f) return false;
+            return Dist(dolphin.X, dolphin.Z, obstacle.X, obstacle.Z) <=
+                VisualHalfRadius(dolphin) + VisualHalfRadius(obstacle) + Bal.DolphinJumpTriggerDistance;
+        }
+
+        private bool DolphinObstacleAhead(Entity dolphin, Entity obstacle)
+        {
+            float goalX = dolphin.X < 0f ? -Bal.LaneX : Bal.LaneX;
+            float goalZ = dolphin.Side == Side.Player ? Bal.GoalZPlayer : Bal.GoalZEnemy;
+            float dx = goalX - dolphin.X, dz = goalZ - dolphin.Z;
+            float len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len < 0.001f) return false;
+            dx /= len; dz /= len;
+            float ox = obstacle.X - dolphin.X, oz = obstacle.Z - dolphin.Z;
+            float forward = ox * dx + oz * dz;
+            float lateral = Math.Abs(ox * dz - oz * dx);
+            float clearance = VisualHalfRadius(dolphin) + VisualHalfRadius(obstacle);
+            return forward >= 0f &&
+                forward <= clearance + Bal.DolphinJumpTriggerDistance &&
+                lateral <= Bal.DolphinJumpLaneWidth + clearance;
+        }
+
         /// <summary>Proximity fuse: an enemy (non-air) inside Range lights
         /// the fuse; after MineFuseDelay the mine detonates. Enemy-only
         /// blast (defensive card) — friendly units are never harmed.
@@ -1008,6 +1097,13 @@ namespace PirateRoyale.Core
             {
                 if (o.Side == e.Side || o.Hp <= 0f) continue;
                 if (o.TerrainType == Terrain.Air) continue;
+                // A jumping Dolphin Rider is clearing this mine in the air;
+                // do not light the proximity fuse while it is above the
+                // obstacle. The next mine can still be jumped after cooldown.
+                if (o.CardId == "dolphin_rider" &&
+                    (o.IsJumping || o.JumpObstacleId == e.Id ||
+                     (o.JumpCooldown <= 0f && DolphinObstacleAhead(o, e))))
+                    continue;
                 float trigger = Math.Max(e.Range, SeparationDistance(e, o) + 2f);
                 if (Dist(o.X, o.Z, e.X, e.Z) <= trigger)
                 {
@@ -1151,8 +1247,23 @@ namespace PirateRoyale.Core
                 if (d <= p.Spd * dt + Bal.ProjectileHitSlack)
                 {
                     float r = p.Radius > 0f ? p.Radius : Bal.DefaultProjectileSplash;
+                    bool waterImpact = false;
+                    foreach (var o in Entities)
+                    {
+                        if (o.Side != p.Side && o.Hp > 0f &&
+                            o.TerrainType == Terrain.Water &&
+                            Dist(o.X, o.Z, p.Tx, p.Tz) <= r)
+                        {
+                            waterImpact = true;
+                            break;
+                        }
+                    }
                     Emit(SimEventType.ProjectileHit, p.Side, 0, p.ColorKey, p.Tx, p.Tz, r, null,
                         p.SpellKind == SpellProjKind.Anchor || p.SpellKind == SpellProjKind.KrakenTentacle || p.SpellKind == SpellProjKind.Keg);
+                    int impactEventIndex = Events.Count - 1;
+                    var impactEvent = Events[impactEventIndex];
+                    impactEvent.WaterImpact = waterImpact;
+                    Events[impactEventIndex] = impactEvent;
                     foreach (var o in Entities)
                     {
                         if (o.Side == p.Side || o.Hp <= 0f) continue;
@@ -1258,6 +1369,13 @@ namespace PirateRoyale.Core
                 {
                     var b = ents[j];
                     if (b.Hp <= 0f) continue;
+                    // The Dolphin's jump is the intentional exception to
+                    // surface separation: it must be able to pass through a
+                    // mine or friendly troop instead of being pushed backward
+                    // by the overlap solver during the airborne window.
+                    if ((a.CardId == "dolphin_rider" && (a.IsJumping || a.JumpObstacleId == b.Id)) ||
+                        (b.CardId == "dolphin_rider" && (b.IsJumping || b.JumpObstacleId == a.Id)))
+                        continue;
                     if ((a.IsShip || b.IsShip) && !IsHullUnit(a) && !IsHullUnit(b)) continue;
                     if (aAir != (b.TerrainType == Terrain.Air)) continue;
 

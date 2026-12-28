@@ -114,6 +114,8 @@ namespace PirateRoyale.View
         private float _fwdAccelSmooth;
         private float _prevSpeedAlong;
         private float _plungeCooldown;
+        private float _tailSplashCooldown;
+        private bool _wasJumping;
 
         /// <summary>True while this unit is floating on water (drives event splashes).</summary>
         public bool OnWaterNow { get; private set; }
@@ -1171,6 +1173,8 @@ namespace PirateRoyale.View
             _prevSpeedAlong = 0f;
             _prevYawDeg = entity.Side == Side.Player ? 0f : 180f;
             _plungeCooldown = 0f;
+            _tailSplashCooldown = 0f;
+            _wasJumping = false;
             _floatParams = ShipFloatParams.ForClass(
                 entity.Role == UnitRole.King ? ShipFloatClass.King :
                 entity.CardId == "sideboat" ? ShipFloatClass.Skiff :
@@ -1432,6 +1436,17 @@ namespace PirateRoyale.View
 
             transform.position = position;
 
+            // Dolphin Rider takeoff spray is view-only; the sim owns the
+            // airborne clearance window and X/Z movement below.
+            if (entity.CardId == "dolphin_rider" && entity.IsJumping && !_wasJumping &&
+                _water != null)
+            {
+                Vector3 splashPos = position;
+                splashPos.y = 0f;
+                _water.EmitSplash(splashPos, 0.48f, 1.25f);
+                _arena?.SpawnCombatSplash(splashPos, 0.52f);
+            }
+
             // Equalise on-screen size across the arena in the perspective
             // tilt camera (far/enemy units would otherwise read ~1.4x smaller
             // than near/player ones). Hull shadows are children and follow;
@@ -1500,6 +1515,7 @@ namespace PirateRoyale.View
                 }
 
                 _wakeTimer -= Time.deltaTime;
+                _tailSplashCooldown -= Time.deltaTime;
 
                 if (_wakeTimer <= 0f)
                 {
@@ -1556,6 +1572,30 @@ namespace PirateRoyale.View
 
                         stern.y = 0f;
                         _water.EmitWake(stern, 0.42f * sizeScale, strength);
+
+                        // Dolphin Rider, Shark Dragon and Megalodon propel
+                        // themselves with a visible tail rather than a boat
+                        // stern. Give that tail its own wake and a small
+                        // ballistic spray so it visibly pushes the surface.
+                        if (entity.CardId == "dolphin_rider" ||
+                            entity.CardId == "shark_dragon" ||
+                            entity.CardId == "megalodon")
+                        {
+                            float tailReach = entity.CardId == "megalodon" ? 0.78f :
+                                entity.CardId == "shark_dragon" ? 0.62f : 0.54f;
+                            Vector3 tail = position - fwd * tailReach;
+                            tail.y = 0f;
+                            _water.EmitWake(tail, 0.28f * sizeScale,
+                                strength * 1.35f);
+                            if (_tailSplashCooldown <= 0f && _arena != null)
+                            {
+                                _water.EmitSplash(tail, 0.24f * sizeScale,
+                                    0.75f + speedK * 0.8f);
+                                _arena.SpawnCombatSplash(tail,
+                                    0.30f + speedK * 0.24f);
+                                _tailSplashCooldown = 0.22f;
+                            }
+                        }
 
                         // Bow wave: hulls push a V of water aside at the bow;
                         // skiffs/sharks throw a small splash instead.
@@ -1794,17 +1834,29 @@ namespace PirateRoyale.View
                     slopeAlong, speedAlong, _fwdAccelSmooth, yawRateRad, p);
 
                 Vector3 tp = transform.position;
-                tp.y = _floatBody.HeaveY;
+                float jumpOffset = 0f;
+                float jumpPitch = 0f;
+                if (entity.CardId == "dolphin_rider" && entity.IsJumping &&
+                    entity.JumpDuration > 0.01f)
+                {
+                    float progress = Mathf.Clamp01(1f - entity.JumpT / entity.JumpDuration);
+                    float arc = Mathf.Sin(progress * Mathf.PI);
+                    jumpOffset = arc * 0.62f;
+                    jumpPitch = Mathf.Sin(progress * Mathf.PI * 2f) * 18f;
+                }
+                tp.y = _floatBody.HeaveY + jumpOffset;
                 transform.position = tp;
 
                 // Body pitch + = bow up  -> Unity Euler X is bow-down positive.
                 // Body roll  + = starboard down -> Unity Euler Z lifts starboard.
                 transform.rotation = Quaternion.Euler(
-                    -_floatBody.PitchDeg,
+                    -_floatBody.PitchDeg + jumpPitch,
                     yawDeg,
                     -_floatBody.RollDeg
                 );
             }
+
+            _wasJumping = entity.IsJumping;
 
             _prevPos = transform.position;
             _hasPrev = true;

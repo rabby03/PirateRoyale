@@ -757,6 +757,12 @@ namespace PirateRoyale.View
 
                         // Projectiles striking water (or a hull floating on
                         // it) splash; hits on island sand do not.
+                        if (ev.WaterImpact)
+                        {
+                            Arena?.SpawnCombatSplash(
+                                ArenaView.ToUnity(ev.X, ev.Z),
+                                ev.Heavy ? 0.72f : 0.46f);
+                        }
                         WaterSplash(ev.X, ev.Z,
                             Mathf.Clamp(ev.Amount * 0.004f, 0.3f, 0.9f),
                             ev.Heavy ? 1.8f : 1.1f);
@@ -774,7 +780,17 @@ namespace PirateRoyale.View
                     case SimEventType.Hit:
                         // A heavy blow landing on a floating hull throws spray.
                         if (VictimOnWater(ev))
+                        {
+                            // Melee/ranged troop hits used to stop at the
+                            // shader ripple above.  Give the displaced water a
+                            // real ballistic burst too: ArenaView owns the
+                            // pooled droplets and gravity simulation, while
+                            // this event remains purely presentation-side.
+                            Arena?.SpawnCombatSplash(
+                                ArenaView.ToUnity(ev.X, ev.Z),
+                                ev.Heavy ? 0.72f : 0.46f);
                             WaterSplash(ev.X, ev.Z, 0.45f, ev.Heavy ? 1.5f : 0.9f);
+                        }
 
                         if (ev.Heavy)
                         {
